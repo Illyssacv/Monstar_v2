@@ -1,0 +1,770 @@
+openapi: 3.0.3
+info:
+  title: Mon Staring – Pet Shop API
+  version: 1.0.0
+  description: |
+    REST API của Mon Staring (Core Java HttpServer + PostgreSQL).
+
+    **Cách thử:** gọi `POST /auth/login` (vd. `manager01` / `123456`), copy `token`,
+    bấm **Authorize** và dán token vào.
+
+    Phân quyền: **MANAGER ⊇ CASHIER ⊇ ASSISTANT** – mỗi endpoint ghi quyền tối thiểu.
+    Lỗi luôn có dạng `{"error": "..."}`.
+servers:
+  - url: /api
+security:
+  - bearerAuth: []
+
+tags:
+  - name: Auth
+  - name: Categories
+  - name: Products
+  - name: Inventory
+  - name: Orders
+  - name: Customers
+  - name: Employees
+  - name: Attendance
+  - name: Schedules
+  - name: Reports
+
+paths:
+  # ---------------- Auth ----------------
+  /auth/login:
+    post:
+      tags: [Auth]
+      summary: Đăng nhập (công khai)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LoginRequest' }
+            example: { username: manager01, password: '123456' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LoginResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /auth/logout:
+    post:
+      tags: [Auth]
+      summary: Đăng xuất – ASSISTANT
+      responses:
+        '204': { description: Đã hủy token }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /auth/me:
+    get:
+      tags: [Auth]
+      summary: Thông tin phiên hiện tại – ASSISTANT
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  employeeId: { type: integer }
+                  username: { type: string }
+                  fullName: { type: string }
+                  role: { $ref: '#/components/schemas/Role' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  # ---------------- Categories ----------------
+  /categories:
+    get:
+      tags: [Categories]
+      summary: Danh sách danh mục – ASSISTANT
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Category' } }
+    post:
+      tags: [Categories]
+      summary: Thêm danh mục – MANAGER
+      requestBody: { $ref: '#/components/requestBodies/Category' }
+      responses:
+        '201': { $ref: '#/components/responses/CategoryOk' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /categories/{id}:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    put:
+      tags: [Categories]
+      summary: Sửa danh mục – MANAGER
+      requestBody: { $ref: '#/components/requestBodies/Category' }
+      responses:
+        '200': { $ref: '#/components/responses/CategoryOk' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [Categories]
+      summary: Xóa danh mục – MANAGER
+      responses:
+        '204': { description: Đã xóa }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  # ---------------- Products ----------------
+  /products:
+    get:
+      tags: [Products]
+      summary: Tìm sản phẩm – ASSISTANT
+      parameters:
+        - { name: q, in: query, schema: { type: string }, description: Tên hoặc barcode }
+        - { name: categoryId, in: query, schema: { type: integer } }
+      responses:
+        '200': { $ref: '#/components/responses/ProductList' }
+    post:
+      tags: [Products]
+      summary: Thêm sản phẩm – MANAGER
+      requestBody: { $ref: '#/components/requestBodies/Product' }
+      responses:
+        '201': { $ref: '#/components/responses/ProductOk' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /products/low-stock:
+    get:
+      tags: [Products]
+      summary: Sản phẩm sắp hết hàng – ASSISTANT
+      parameters:
+        - { name: threshold, in: query, schema: { type: integer, default: 10 } }
+      responses:
+        '200': { $ref: '#/components/responses/ProductList' }
+  /products/barcode/{code}:
+    get:
+      tags: [Products]
+      summary: Tìm sản phẩm theo barcode – ASSISTANT
+      parameters:
+        - { name: code, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { $ref: '#/components/responses/ProductOk' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /products/{id}:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    get:
+      tags: [Products]
+      summary: Chi tiết sản phẩm – ASSISTANT
+      responses:
+        '200': { $ref: '#/components/responses/ProductOk' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [Products]
+      summary: Sửa sản phẩm (cần `version` – optimistic lock) – MANAGER
+      requestBody: { $ref: '#/components/requestBodies/Product' }
+      responses:
+        '200': { $ref: '#/components/responses/ProductOk' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    delete:
+      tags: [Products]
+      summary: Xóa sản phẩm – MANAGER
+      responses:
+        '204': { description: Đã xóa }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  # ---------------- Inventory ----------------
+  /inventory/adjust:
+    post:
+      tags: [Inventory]
+      summary: Nhập / xuất / kiểm kê kho – ASSISTANT
+      description: |
+        `IMPORT`: +quantity · `EXPORT`: −quantity · `ADJUST`: quantity âm hoặc dương (chênh lệch kiểm kê).
+        Trả về sản phẩm sau khi cập nhật tồn kho.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/InventoryRequest' }
+            example: { productId: 1, type: IMPORT, quantity: 20, note: Nhập hàng NCC }
+      responses:
+        '200': { $ref: '#/components/responses/ProductOk' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /inventory/transactions:
+    get:
+      tags: [Inventory]
+      summary: Lịch sử kho – ASSISTANT
+      parameters:
+        - { name: productId, in: query, schema: { type: integer } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/InventoryTransaction' } }
+
+  # ---------------- Orders ----------------
+  /orders/checkout:
+    post:
+      tags: [Orders]
+      summary: Thanh toán POS (một transaction) – CASHIER
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CheckoutRequest' }
+            example:
+              customerId: null
+              items: [ { productId: 1, quantity: 2 } ]
+              discount: 0
+              paymentMethod: CASH
+              note: ''
+      responses:
+        '201': { $ref: '#/components/responses/OrderOk' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /orders:
+    get:
+      tags: [Orders]
+      summary: Tìm hóa đơn – CASHIER
+      parameters:
+        - { name: from, in: query, schema: { type: string, format: date }, description: 'Mặc định: to − 30 ngày' }
+        - { name: to, in: query, schema: { type: string, format: date }, description: 'Mặc định: hôm nay' }
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/OrderStatus' } }
+        - { name: q, in: query, schema: { type: string }, description: Mã hóa đơn / tên khách }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Order' } }
+  /orders/{id}:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    get:
+      tags: [Orders]
+      summary: Chi tiết hóa đơn – CASHIER
+      responses:
+        '200': { $ref: '#/components/responses/OrderOk' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [Orders]
+      summary: Xóa mềm hóa đơn – MANAGER
+      responses:
+        '204': { description: Đã xóa }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /orders/{id}/status:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    put:
+      tags: [Orders]
+      summary: Đổi trạng thái (PAID → CANCELLED sẽ hoàn kho) – CASHIER
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { $ref: '#/components/schemas/OrderStatus' }
+            example: { status: CANCELLED }
+      responses:
+        '200': { $ref: '#/components/responses/OrderOk' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  # ---------------- Customers ----------------
+  /customers:
+    get:
+      tags: [Customers]
+      summary: Tìm khách hàng – CASHIER
+      parameters:
+        - { name: q, in: query, schema: { type: string }, description: Tên / SĐT }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Customer' } }
+    post:
+      tags: [Customers]
+      summary: Thêm khách hàng – CASHIER
+      requestBody: { $ref: '#/components/requestBodies/Customer' }
+      responses:
+        '201': { $ref: '#/components/responses/CustomerOk' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /customers/{id}:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    get:
+      tags: [Customers]
+      summary: Chi tiết khách hàng – CASHIER
+      responses:
+        '200': { $ref: '#/components/responses/CustomerOk' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [Customers]
+      summary: Sửa khách hàng – CASHIER
+      requestBody: { $ref: '#/components/requestBodies/Customer' }
+      responses:
+        '200': { $ref: '#/components/responses/CustomerOk' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [Customers]
+      summary: Xóa khách hàng – CASHIER
+      responses:
+        '204': { description: Đã xóa }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  # ---------------- Employees ----------------
+  /employees:
+    get:
+      tags: [Employees]
+      summary: Danh sách nhân viên – MANAGER
+      parameters:
+        - { name: q, in: query, schema: { type: string } }
+        - { name: all, in: query, schema: { type: boolean }, description: true = gồm cả tài khoản đã khóa }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Employee' } }
+    post:
+      tags: [Employees]
+      summary: Thêm nhân viên – MANAGER
+      requestBody: { $ref: '#/components/requestBodies/Employee' }
+      responses:
+        '201': { $ref: '#/components/responses/EmployeeOk' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /employees/{id}:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    get:
+      tags: [Employees]
+      summary: Chi tiết nhân viên – MANAGER
+      responses:
+        '200': { $ref: '#/components/responses/EmployeeOk' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [Employees]
+      summary: Sửa nhân viên (password / cardCode để trống = giữ nguyên) – MANAGER
+      requestBody: { $ref: '#/components/requestBodies/Employee' }
+      responses:
+        '200': { $ref: '#/components/responses/EmployeeOk' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [Employees]
+      summary: Khóa tài khoản (INACTIVE) – MANAGER
+      responses:
+        '204': { description: Đã khóa }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  # ---------------- Attendance ----------------
+  /attendance/scan:
+    post:
+      tags: [Attendance]
+      summary: Quét thẻ check-in / check-out – ASSISTANT
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [cardCode]
+              properties:
+                cardCode: { type: string }
+            example: { cardCode: NV001 }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  action: { type: string, enum: [CHECK_IN, CHECK_OUT] }
+                  record: { $ref: '#/components/schemas/Attendance' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /attendance:
+    get:
+      tags: [Attendance]
+      summary: Bảng chấm công – MANAGER
+      parameters:
+        - { name: from, in: query, schema: { type: string, format: date }, description: 'Mặc định: to − 6 ngày' }
+        - { name: to, in: query, schema: { type: string, format: date }, description: 'Mặc định: hôm nay' }
+        - { name: employeeId, in: query, schema: { type: integer } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Attendance' } }
+
+  # ---------------- Schedules ----------------
+  /shift-types:
+    get:
+      tags: [Schedules]
+      summary: Danh sách ca làm – ASSISTANT
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/ShiftType' } }
+  /schedules:
+    get:
+      tags: [Schedules]
+      summary: Lịch làm (không phải MANAGER chỉ thấy lịch của mình) – ASSISTANT
+      parameters:
+        - { name: from, in: query, schema: { type: string, format: date }, description: 'Mặc định: hôm nay' }
+        - { name: to, in: query, schema: { type: string, format: date }, description: 'Mặc định: from + 6 ngày' }
+        - { name: employeeId, in: query, schema: { type: integer }, description: Chỉ MANAGER dùng được }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Schedule' } }
+    post:
+      tags: [Schedules]
+      summary: Phân ca – MANAGER
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ScheduleRequest' }
+            example: { employeeId: 2, shiftTypeId: 1, workDate: '2026-12-08' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Schedule' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /schedules/{id}:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    delete:
+      tags: [Schedules]
+      summary: Xóa ca – MANAGER
+      responses:
+        '204': { description: Đã xóa }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  # ---------------- Reports ----------------
+  /reports/sales:
+    get:
+      tags: [Reports]
+      summary: Báo cáo doanh thu – MANAGER
+      parameters:
+        - { name: from, in: query, schema: { type: string, format: date }, description: 'Mặc định: ngày 1 của tháng' }
+        - { name: to, in: query, schema: { type: string, format: date }, description: 'Mặc định: hôm nay' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SalesReport' }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: Token lấy từ POST /auth/login
+
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema: { type: integer }
+
+  requestBodies:
+    Category:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Category' }
+          example: { name: Thức ăn cho chó, description: '' }
+    Product:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ProductRequest' }
+          example: { categoryId: 1, name: Royal Canin Mini Adult 2kg, barcode: '8930000000001', price: 350000, stockQuantity: 20, unit: túi, description: '', imageUrl: null, version: 0 }
+    Customer:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Customer' }
+          example: { fullName: Nguyễn Văn A, phone: '0901234567', email: null, address: null }
+    Employee:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/EmployeeRequest' }
+          example: { fullName: Trần Thị B, username: cashier02, password: '123456', role: CASHIER, phone: '0907654321', email: null, cardCode: NV004, status: ACTIVE }
+
+  responses:
+    BadRequest:
+      description: Dữ liệu không hợp lệ / vi phạm ràng buộc
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    Unauthorized:
+      description: Chưa đăng nhập / token hết hạn / sai mật khẩu
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    Forbidden:
+      description: Không đủ quyền / tài khoản bị khóa
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    NotFound:
+      description: Không tìm thấy
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    Conflict:
+      description: Trùng dữ liệu / hết hàng / xung đột version
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    CategoryOk:
+      description: OK
+      content: { application/json: { schema: { $ref: '#/components/schemas/Category' } } }
+    ProductOk:
+      description: OK
+      content: { application/json: { schema: { $ref: '#/components/schemas/Product' } } }
+    ProductList:
+      description: OK
+      content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Product' } } } }
+    OrderOk:
+      description: OK
+      content: { application/json: { schema: { $ref: '#/components/schemas/Order' } } }
+    CustomerOk:
+      description: OK
+      content: { application/json: { schema: { $ref: '#/components/schemas/Customer' } } }
+    EmployeeOk:
+      description: OK
+      content: { application/json: { schema: { $ref: '#/components/schemas/Employee' } } }
+
+  schemas:
+    Error:
+      type: object
+      properties:
+        error: { type: string }
+    Role:
+      type: string
+      enum: [ASSISTANT, CASHIER, MANAGER]
+    OrderStatus:
+      type: string
+      enum: [PENDING, PAID, CANCELLED]
+
+    LoginRequest:
+      type: object
+      required: [username, password]
+      properties:
+        username: { type: string }
+        password: { type: string, format: password }
+    LoginResponse:
+      type: object
+      properties:
+        token: { type: string }
+        employeeId: { type: integer }
+        username: { type: string }
+        fullName: { type: string }
+        role: { $ref: '#/components/schemas/Role' }
+
+    Category:
+      type: object
+      required: [name]
+      properties:
+        id: { type: integer, readOnly: true }
+        name: { type: string }
+        description: { type: string, nullable: true }
+
+    Product:
+      type: object
+      properties:
+        id: { type: integer }
+        categoryId: { type: integer }
+        categoryName: { type: string }
+        name: { type: string }
+        barcode: { type: string, nullable: true }
+        price: { type: number }
+        stockQuantity: { type: integer }
+        unit: { type: string, nullable: true }
+        description: { type: string, nullable: true }
+        imageUrl: { type: string, nullable: true }
+        version: { type: integer }
+    ProductRequest:
+      type: object
+      required: [categoryId, name, price]
+      properties:
+        categoryId: { type: integer }
+        name: { type: string }
+        barcode: { type: string, nullable: true }
+        price: { type: number }
+        stockQuantity: { type: integer }
+        unit: { type: string, nullable: true }
+        description: { type: string, nullable: true }
+        imageUrl: { type: string, nullable: true }
+        version: { type: integer, description: Bắt buộc khi sửa (optimistic lock) }
+
+    InventoryRequest:
+      type: object
+      required: [productId, type, quantity]
+      properties:
+        productId: { type: integer }
+        type: { type: string, enum: [IMPORT, EXPORT, ADJUST] }
+        quantity: { type: integer, description: Khác 0; chỉ ADJUST được âm }
+        note: { type: string, nullable: true }
+    InventoryTransaction:
+      type: object
+      properties:
+        id: { type: integer }
+        productId: { type: integer }
+        productName: { type: string }
+        employeeId: { type: integer }
+        employeeName: { type: string }
+        type: { type: string, enum: [IMPORT, EXPORT, ADJUST, SALE] }
+        quantity: { type: integer, description: Số lượng thay đổi (âm = trừ kho) }
+        note: { type: string, nullable: true }
+        createdAt: { type: string, format: date-time }
+
+    CheckoutRequest:
+      type: object
+      required: [items, paymentMethod]
+      properties:
+        customerId: { type: integer, nullable: true, description: null = khách lẻ }
+        items:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            required: [productId, quantity]
+            properties:
+              productId: { type: integer }
+              quantity: { type: integer, minimum: 1 }
+        discount: { type: number, default: 0 }
+        paymentMethod: { type: string, enum: [CASH, QR, CARD] }
+        note: { type: string, nullable: true }
+    Order:
+      type: object
+      properties:
+        id: { type: integer }
+        code: { type: string }
+        customerId: { type: integer, nullable: true }
+        customerName: { type: string, nullable: true }
+        employeeId: { type: integer }
+        employeeName: { type: string }
+        totalAmount: { type: number }
+        discount: { type: number }
+        finalAmount: { type: number }
+        paymentMethod: { type: string, enum: [CASH, QR, CARD] }
+        status: { $ref: '#/components/schemas/OrderStatus' }
+        note: { type: string, nullable: true }
+        createdAt: { type: string, format: date-time }
+        items:
+          type: array
+          nullable: true
+          items: { $ref: '#/components/schemas/OrderItem' }
+    OrderItem:
+      type: object
+      properties:
+        productId: { type: integer }
+        productName: { type: string }
+        quantity: { type: integer }
+        unitPrice: { type: number }
+        subtotal: { type: number }
+
+    Customer:
+      type: object
+      required: [fullName]
+      properties:
+        id: { type: integer, readOnly: true }
+        fullName: { type: string }
+        phone: { type: string, nullable: true }
+        email: { type: string, nullable: true }
+        address: { type: string, nullable: true }
+        loyaltyPoints: { type: integer, readOnly: true }
+
+    Employee:
+      type: object
+      properties:
+        id: { type: integer }
+        fullName: { type: string }
+        username: { type: string }
+        role: { $ref: '#/components/schemas/Role' }
+        phone: { type: string, nullable: true }
+        email: { type: string, nullable: true }
+        status: { type: string, enum: [ACTIVE, INACTIVE] }
+        createdAt: { type: string, format: date-time }
+    EmployeeRequest:
+      type: object
+      required: [fullName, username, role]
+      properties:
+        fullName: { type: string }
+        username: { type: string }
+        password: { type: string, format: password, description: Bắt buộc khi thêm; để trống khi sửa = giữ nguyên }
+        role: { $ref: '#/components/schemas/Role' }
+        phone: { type: string, nullable: true }
+        email: { type: string, nullable: true }
+        cardCode: { type: string, nullable: true, description: Lưu dạng SHA-256; để trống khi sửa = giữ nguyên }
+        status: { type: string, enum: [ACTIVE, INACTIVE], default: ACTIVE }
+
+    Attendance:
+      type: object
+      properties:
+        id: { type: integer }
+        employeeId: { type: integer }
+        employeeName: { type: string }
+        workDate: { type: string, format: date }
+        checkIn: { type: string, format: date-time }
+        checkOut: { type: string, format: date-time, nullable: true }
+
+    ShiftType:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        startTime: { type: string, example: '08:00:00' }
+        endTime: { type: string, example: '12:00:00' }
+    Schedule:
+      type: object
+      properties:
+        id: { type: integer }
+        employeeId: { type: integer }
+        employeeName: { type: string }
+        shiftTypeId: { type: integer }
+        shiftName: { type: string }
+        startTime: { type: string, example: '08:00:00' }
+        endTime: { type: string, example: '12:00:00' }
+        workDate: { type: string, format: date }
+    ScheduleRequest:
+      type: object
+      required: [employeeId, shiftTypeId, workDate]
+      properties:
+        employeeId: { type: integer }
+        shiftTypeId: { type: integer }
+        workDate: { type: string, format: date }
+
+    SalesReport:
+      type: object
+      properties:
+        from: { type: string, format: date }
+        to: { type: string, format: date }
+        summary:
+          type: object
+          properties:
+            orderCount: { type: integer }
+            revenue: { type: number }
+            averageOrder: { type: number }
+        byDay:
+          type: array
+          items:
+            type: object
+            properties:
+              date: { type: string, format: date }
+              orderCount: { type: integer }
+              revenue: { type: number }
+        topProducts:
+          type: array
+          description: Top 5 sản phẩm bán chạy
+          items:
+            type: object
+            properties:
+              productId: { type: integer }
+              name: { type: string }
+              quantity: { type: integer }
+              revenue: { type: number }

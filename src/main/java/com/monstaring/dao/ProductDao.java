@@ -1,0 +1,165 @@
+package com.monstaring.dao;
+
+import com.monstaring.dto.ProductRequest;
+import com.monstaring.model.Product;
+
+import java.math.BigDecimal;
+import java.sql.*;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+
+public class ProductDao {
+
+    private static final String SELECT = """
+            SELECT p.id, p.category_id, c.name AS category_name, p.name, p.barcode, p.price,
+                   p.stock_quantity, p.unit, p.description, p.image_url, p.version
+            FROM products p JOIN categories c ON c.id = p.category_id
+            WHERE p.deleted = FALSE
+            """;
+
+    /** Tìm kiếm theo tên/barcode (ILIKE = LIKE không phân biệt hoa thường) + lọc danh mục. */
+    public List<Product> search(Connection c, String keyword, Integer categoryId) throws SQLException {
+        StringBuilder sql = new StringBuilder(SELECT);
+        List<Object> params = new ArrayList<>();
+        if (keyword != null) {
+            sql.append(" AND (p.name ILIKE ? OR p.barcode = ?)");
+            params.add("%" + keyword + "%");
+            params.add(keyword);
+        }
+        if (categoryId != null) {
+            sql.append(" AND p.category_id = ?");
+            params.add(categoryId);
+        }
+        sql.append(" ORDER BY p.name");
+        try (PreparedStatement ps = c.prepareStatement(sql.toString())) {
+            for (int i = 0; i < params.size(); i++) ps.setObject(i + 1, params.get(i));
+            try (ResultSet rs = ps.executeQuery()) {
+                List<Product> list = new ArrayList<>();
+                while (rs.next()) list.add(map(rs));
+                return list;
+            }
+        }
+    }
+
+    public Optional<Product> findById(Connection c, int id) throws SQLException {
+        try (PreparedStatement ps = c.prepareStatement(SELECT + " AND p.id = ?")) {
+            ps.setInt(1, id);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? Optional.of(map(rs)) : Optional.empty();
+            }
+        }
+    }
+
+    public Optional<Product> findByBarcode(Connection c, String barcode) throws SQLException {
+        try (PreparedStatement ps = c.prepareStatement(SELECT + " AND p.barcode = ?")) {
+            ps.setString(1, barcode);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? Optional.of(map(rs)) : Optional.empty();
+            }
+        }
+    }
+
+    public int insert(Connection c, ProductRequest r) throws SQLException {
+        String sql = """
+                INSERT INTO products (category_id, name, barcode, price, stock_quantity, unit, description, image_url)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id
+                """;
+        try (PreparedStatement ps = c.prepareStatement(sql)) {
+            ps.setInt(1, r.categoryId());
+            ps.setString(2, r.name());
+            ps.setString(3, blankToNull(r.barcode()));
+            ps.setBigDecimal(4, r.price());
+            ps.setInt(5, r.stockQuantity() == null ? 0 : r.stockQuantity());
+            ps.setString(6, r.unit() == null ? "cái" : r.unit());
+            ps.setString(7, r.description());
+            ps.setString(8, r.imageUrl());
+            try (ResultSet rs = ps.executeQuery()) {
+                rs.next();
+                return rs.getInt(1);
+            }
+        }
+    }
+
+    /**
+     * Sửa thông tin (không sửa tồn kho ở đây – tồn kho đi qua InventoryService).
+     * Optimistic lock: chỉ cập nhật khi version khớp; trả về false nếu ai đó vừa sửa trước.
+     */
+    public boolean update(Connection c, int id, ProductRequest r) throws SQLException {
+        String sql = """
+                UPDATE products SET category_id = ?, name = ?, barcode = ?, price = ?, unit = ?,
+                       description = ?, image_url = ?, version = version + 1
+                WHERE id = ? AND version = ? AND deleted = FALSE
+                """;
+        try (PreparedStatement ps = c.prepareStatement(sql)) {
+            ps.setInt(1, r.categoryId());
+            ps.setString(2, r.name());
+            ps.setString(3, blankToNull(r.barcode()));
+            ps.setBigDecimal(4, r.price());
+            ps.setString(5, r.unit() == null ? "cái" : r.unit());
+            ps.setString(6, r.description());
+            ps.setString(7, r.imageUrl());
+            ps.setInt(8, id);
+            ps.setInt(9, r.version());
+            return ps.executeUpdate() == 1;
+        }
+    }
+
+    public boolean softDelete(Connection c, int id) throws SQLException {
+        try (PreparedStatement ps = c.prepareStatement("UPDATE products SET deleted = TRUE WHERE id = ? AND deleted = FALSE")) {
+            ps.setInt(1, id);
+            return ps.executeUpdate() == 1;
+        }
+    }
+
+    /**
+     * Cộng/trừ tồn kho an toàn: điều kiện "stock_quantity + delta >= 0" nằm ngay trong UPDATE,
+     * PostgreSQL khóa dòng nên 2 thu ngân bán cùng lúc cũng không thể làm âm kho.
+     * @return giá bán hiện tại nếu thành công, null nếu không đủ hàng / không tồn tại.
+     */
+    public BigDecimal changeStock(Connection c, int productId, int delta) throws SQLException {
+        String sql = """
+                UPDATE products SET stock_quantity = stock_quantity + ?, version = version + 1
+                WHERE id = ? AND deleted = FALSE AND stock_quantity + ? >= 0
+                RETURNING price
+                """;
+        try (PreparedStatement ps = c.prepareStatement(sql)) {
+            ps.setInt(1, delta);
+            ps.setInt(2, productId);
+            ps.setInt(3, delta);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? rs.getBigDecimal(1) : null;
+            }
+        }
+    }
+
+    public List<Product> findLowStock(Connection c, int threshold) throws SQLException {
+        try (PreparedStatement ps = c.prepareStatement(SELECT + " AND p.stock_quantity <= ? ORDER BY p.stock_quantity")) {
+            ps.setInt(1, threshold);
+            try (ResultSet rs = ps.executeQuery()) {
+                List<Product> list = new ArrayList<>();
+                while (rs.next()) list.add(map(rs));
+                return list;
+            }
+        }
+    }
+
+    private static String blankToNull(String s) {
+        return (s == null || s.isBlank()) ? null : s.trim();
+    }
+
+    private Product map(ResultSet rs) throws SQLException {
+        return new Product(
+                rs.getInt("id"),
+                rs.getInt("category_id"),
+                rs.getString("category_name"),
+                rs.getString("name"),
+                rs.getString("barcode"),
+                rs.getBigDecimal("price"),
+                rs.getInt("stock_quantity"),
+                rs.getString("unit"),
+                rs.getString("description"),
+                rs.getString("image_url"),
+                rs.getInt("version"));
+    }
+}

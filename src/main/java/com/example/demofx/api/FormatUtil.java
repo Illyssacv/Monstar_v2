@@ -1,0 +1,62 @@
+package com.example.demofx.api;
+
+import java.math.BigDecimal;
+import java.text.NumberFormat;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.OffsetDateTime;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.util.Locale;
+
+public final class FormatUtil {
+
+    private static final Locale VI_VN = Locale.of("vi", "VN");
+    private static final DateTimeFormatter DT_FMT = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm")
+            .withZone(ZoneId.systemDefault());
+    private static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("HH:mm")
+            .withZone(ZoneId.systemDefault());
+    private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+
+    private FormatUtil() {}
+
+    public static String money(BigDecimal amount) {
+        if (amount == null) return "0 ₫";
+        NumberFormat nf = NumberFormat.getNumberInstance(VI_VN);
+        nf.setMaximumFractionDigits(0);
+        return nf.format(amount) + " ₫";
+    }
+
+    public static String money(long amount) {
+        return money(BigDecimal.valueOf(amount));
+    }
+
+    public static String dateTime(Instant instant) {
+        return instant == null ? "" : DT_FMT.format(instant);
+    }
+
+    public static String dateTime(OffsetDateTime odt) {
+        return odt == null ? "" : DT_FMT.format(odt.toInstant());
+    }
+
+    public static String time(Instant instant) {
+        return instant == null ? "—" : TIME_FMT.format(instant);
+    }
+
+    public static String time(OffsetDateTime odt) {
+        return odt == null ? "—" : TIME_FMT.format(odt.toInstant());
+    }
+
+    public static String time(LocalTime time) {
+        return time == null ? "" : time.format(DateTimeFormatter.ofPattern("HH:mm"));
+    }
+
+    public static String date(LocalDate date) {
+        return date == null ? "" : DATE_FMT.format(date);
+    }
+
+    public static String isoDate(LocalDate date) {
+        return date == null ? "" : date.toString();
+    }
+}

@@ -1,0 +1,228 @@
+package com.example.demofx.ui;
+
+import com.example.demofx.api.ApiClient;
+import com.example.demofx.api.FormatUtil;
+import com.example.demofx.api.FxAsync;
+import com.example.demofx.api.SessionContext;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.monstaring.dto.StatusRequest;
+import com.monstaring.model.Order;
+import com.monstaring.model.OrderItem;
+import com.monstaring.model.Role;
+import javafx.collections.FXCollections;
+import javafx.geometry.Pos;
+import javafx.scene.control.*;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.VBox;
+import javafx.util.StringConverter;
+
+import java.time.LocalDate;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * UC-07 Quản lý hóa đơn (Cashier+ xem & hủy; Manager xóa mềm).
+ */
+public class OrdersView extends VBox {
+
+    private static final Map<String, String> STATUS_LABELS = Map.of(
+            "PAID", "Đã thanh toán",
+            "PENDING", "Chờ",
+            "CANCELLED", "Đã hủy"
+    );
+
+    private final SessionContext session;
+    private final Label banner = UiHelper.banner();
+    private final DatePicker fromPicker = new DatePicker(LocalDate.now().withDayOfMonth(1));
+    private final DatePicker toPicker = new DatePicker(LocalDate.now());
+    private final ComboBox<String> statusCombo = new ComboBox<>();
+    private final TextField queryField = new TextField();
+    private final TableView<Order> table = new TableView<>();
+    private final VBox detailCard = new VBox(10);
+
+    public OrdersView(SessionContext session) {
+        this.session = session;
+        UiHelper.pad(this);
+
+        statusCombo.getItems().addAll("", "PAID", "PENDING", "CANCELLED");
+        statusCombo.setValue("");
+        statusCombo.setConverter(new StringConverter<>() {
+            @Override
+            public String toString(String s) {
+                return (s == null || s.isEmpty()) ? "Mọi trạng thái" : STATUS_LABELS.getOrDefault(s, s);
+            }
+
+            @Override
+            public String fromString(String s) {
+                return s;
+            }
+        });
+
+        queryField.setPromptText("Mã HĐ, tên/SĐT khách...");
+        HBox.setHgrow(queryField, Priority.ALWAYS);
+        queryField.setOnAction(e -> load());
+
+        Button filterBtn = UiHelper.primaryBtn("Lọc");
+        filterBtn.setOnAction(e -> load());
+
+        HBox toolbar = new HBox(8, fromPicker, toPicker, statusCombo, queryField, filterBtn);
+        toolbar.setAlignment(Pos.CENTER_LEFT);
+
+        buildTable();
+        detailCard.getStyleClass().add("card");
+        detailCard.setPrefWidth(390);
+        detailCard.setMinWidth(350);
+        showEmptyDetail();
+
+        HBox split = new HBox(16, table, detailCard);
+        HBox.setHgrow(table, Priority.ALWAYS);
+        VBox.setVgrow(split, Priority.ALWAYS);
+
+        getChildren().addAll(UiHelper.pageHeader("Hóa đơn"), toolbar, banner, split);
+        load();
+    }
+
+    private void buildTable() {
+        table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
+        table.setPlaceholder(new Label("Không có hóa đơn"));
+        table.getColumns().add(UiHelper.textCol("Mã HĐ", Order::code, 140));
+        table.getColumns().add(UiHelper.textCol("Thời gian", o -> FormatUtil.dateTime(o.createdAt()), 130));
+        table.getColumns().add(UiHelper.textCol("Khách", o -> o.customerName() == null ? "Khách lẻ" : o.customerName(), 130));
+        table.getColumns().add(UiHelper.textCol("Thu ngân", Order::employeeName, 130));
+        table.getColumns().add(UiHelper.numCol("Thành tiền", o -> FormatUtil.money(o.finalAmount()), 110));
+
+        TableColumn<Order, String> statusCol = new TableColumn<>("Trạng thái");
+        statusCol.setPrefWidth(120);
+        statusCol.setCellValueFactory(cd -> new javafx.beans.property.SimpleStringProperty(cd.getValue().status()));
+        statusCol.setCellFactory(col -> new TableCell<>() {
+            @Override
+            protected void updateItem(String status, boolean empty) {
+                super.updateItem(status, empty);
+                if (empty || status == null) {
+                    setGraphic(null);
+                    return;
+                }
+                String cls = switch (status) {
+                    case "PAID" -> "badge-ok";
+                    case "CANCELLED" -> "badge-danger";
+                    default -> "badge-neutral";
+                };
+                setGraphic(UiHelper.badge(STATUS_LABELS.getOrDefault(status, status), cls));
+            }
+        });
+        table.getColumns().add(statusCol);
+
+        table.getSelectionModel().selectedItemProperty().addListener((obs, o, selected) -> {
+            if (selected != null) loadDetail(selected.id());
+        });
+    }
+
+    private void showEmptyDetail() {
+        detailCard.getChildren().setAll(
+                UiHelper.sectionTitle("Chi tiết hóa đơn"),
+                new Label("Chọn một hóa đơn bên trái để xem chi tiết.")
+        );
+    }
+
+    private void loadDetail(int orderId) {
+        FxAsync.run(
+                () -> session.api().get("/orders/" + orderId, Order.class),
+                this::renderDetail,
+                err -> UiHelper.showError(banner, err)
+        );
+    }
+
+    private void renderDetail(Order d) {
+        detailCard.getChildren().clear();
+
+        Label meta = new Label(FormatUtil.dateTime(d.createdAt())
+                + " · " + d.paymentMethod()
+                + " · " + STATUS_LABELS.getOrDefault(d.status(), d.status()));
+        meta.getStyleClass().add("muted");
+        meta.setWrapText(true);
+
+        TableView<OrderItem> itemTable = new TableView<>();
+        itemTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
+        itemTable.setPrefHeight(220);
+        itemTable.getColumns().add(UiHelper.textCol("Sản phẩm", OrderItem::productName, 170));
+        itemTable.getColumns().add(UiHelper.numCol("SL", i -> "x" + i.quantity(), 50));
+        itemTable.getColumns().add(UiHelper.numCol("Thành tiền", i -> FormatUtil.money(i.subtotal()), 100));
+        if (d.items() != null) {
+            itemTable.setItems(FXCollections.observableArrayList(d.items()));
+        }
+
+        HBox rowTotal = new HBox(new Label("Tổng"), UiHelper.spacer(), new Label(FormatUtil.money(d.totalAmount())));
+        HBox rowDiscount = new HBox(new Label("Giảm giá"), UiHelper.spacer(), new Label("-" + FormatUtil.money(d.discount())));
+        Label finTitle = new Label("Thành tiền");
+        finTitle.getStyleClass().add("total-big");
+        Label finVal = new Label(FormatUtil.money(d.finalAmount()));
+        finVal.getStyleClass().add("total-big");
+        HBox rowFinal = new HBox(finTitle, UiHelper.spacer(), finVal);
+
+        HBox actions = new HBox(8);
+        if ("PAID".equals(d.status())) {
+            Button cancelBtn = UiHelper.dangerBtn("Hủy hóa đơn");
+            cancelBtn.setOnAction(e -> cancelOrder(d));
+            actions.getChildren().add(cancelBtn);
+        }
+        if (session.can(Role.MANAGER)) {
+            Button delBtn = UiHelper.ghostBtn("Xóa (ẩn)");
+            delBtn.setOnAction(e -> deleteOrder(d));
+            actions.getChildren().add(delBtn);
+        }
+
+        detailCard.getChildren().addAll(
+                UiHelper.sectionTitle(d.code()),
+                meta,
+                itemTable,
+                rowTotal,
+                rowDiscount,
+                rowFinal,
+                actions
+        );
+    }
+
+    private void cancelOrder(Order o) {
+        if (!UiHelper.confirm("Hủy hóa đơn", "Hủy hóa đơn " + o.code() + "? Hàng sẽ được hoàn lại kho.")) return;
+        UiHelper.hideBanner(banner);
+        FxAsync.run(
+                () -> session.api().put("/orders/" + o.id() + "/status", new StatusRequest("CANCELLED"), Order.class),
+                updated -> {
+                    UiHelper.showSuccess(banner, "Đã hủy hóa đơn " + updated.code() + " và hoàn kho.");
+                    renderDetail(updated);
+                    load();
+                },
+                err -> UiHelper.showError(banner, err)
+        );
+    }
+
+    private void deleteOrder(Order o) {
+        if (!UiHelper.confirm("Xóa hóa đơn", "Xóa (ẩn) hóa đơn " + o.code() + "?")) return;
+        UiHelper.hideBanner(banner);
+        FxAsync.runVoid(
+                () -> session.api().delete("/orders/" + o.id()),
+                () -> {
+                    UiHelper.showSuccess(banner, "Đã xóa hóa đơn " + o.code());
+                    showEmptyDetail();
+                    load();
+                },
+                err -> UiHelper.showError(banner, err)
+        );
+    }
+
+    private void load() {
+        Map<String, Object> params = new LinkedHashMap<>();
+        params.put("from", FormatUtil.isoDate(fromPicker.getValue()));
+        params.put("to", FormatUtil.isoDate(toPicker.getValue()));
+        params.put("status", statusCombo.getValue());
+        params.put("q", queryField.getText());
+
+        FxAsync.run(
+                () -> session.api().get("/orders" + ApiClient.qs(params), new TypeReference<List<Order>>() {}),
+                list -> table.setItems(FXCollections.observableArrayList(list)),
+                err -> UiHelper.showError(banner, err)
+        );
+    }
+}

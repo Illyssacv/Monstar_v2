@@ -1,0 +1,41 @@
+package com.monstaring.service;
+
+import com.monstaring.dao.ScheduleDao;
+import com.monstaring.db.Database;
+import com.monstaring.dto.ScheduleRequest;
+import com.monstaring.http.ApiException;
+import com.monstaring.model.Schedule;
+import com.monstaring.model.ShiftType;
+
+import java.sql.SQLException;
+import java.time.LocalDate;
+import java.util.List;
+
+/** Phân ca làm việc (thuộc UC-04 Staff Management). */
+public class ScheduleService {
+
+    private final ScheduleDao dao;
+
+    public ScheduleService(ScheduleDao dao) { this.dao = dao; }
+
+    public List<ShiftType> shiftTypes() throws SQLException {
+        return Database.run(dao::findShiftTypes);
+    }
+
+    public List<Schedule> list(LocalDate from, LocalDate to, Integer employeeId) throws SQLException {
+        if (to.isBefore(from)) throw ApiException.badRequest("Ngày kết thúc phải sau ngày bắt đầu");
+        return Database.run(c -> dao.findByRange(c, from, to, employeeId));
+    }
+
+    public Schedule create(ScheduleRequest r) throws SQLException {
+        int empId = Validate.required(r.employeeId(), "Nhân viên");
+        int shiftId = Validate.required(r.shiftTypeId(), "Ca làm");
+        LocalDate date = Validate.required(r.workDate(), "Ngày làm");
+        int id = Database.run(c -> dao.insert(c, empId, shiftId, date));
+        return list(date, date, empId).stream().filter(s -> s.id() == id).findFirst().orElseThrow();
+    }
+
+    public void delete(int id) throws SQLException {
+        if (!Database.run(c -> dao.delete(c, id))) throw ApiException.notFound("Không tìm thấy lịch #" + id);
+    }
+}
