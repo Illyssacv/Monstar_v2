@@ -20,6 +20,13 @@ public class StaffOpsHandler {
         this.schedules = schedules;
     }
 
+    /**
+     * Đăng ký các endpoint chấm công và phân ca:
+     * {@code POST /api/attendance/scan}, {@code GET /api/shift-types}, {@code GET /api/schedules} (ASSISTANT+);
+     * {@code GET /api/attendance}, {@code POST/DELETE /api/schedules[/{id}]} (MANAGER).
+     *
+     * @param r router HTTP trung tâm
+     */
     public void register(Router r) {
         // Máy chấm công (đăng nhập bằng một tài khoản bất kỳ ở quầy) gửi mã thẻ lên
         r.post("/api/attendance/scan", Role.ASSISTANT, ctx -> ctx.ok(attendance.scan(ctx.body(ScanRequest.class).cardCode())));

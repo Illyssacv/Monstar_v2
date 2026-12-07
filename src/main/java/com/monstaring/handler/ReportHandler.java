@@ -13,6 +13,12 @@ public class ReportHandler {
 
     public ReportHandler(ReportService service) { this.service = service; }
 
+    /**
+     * Đăng ký endpoint báo cáo doanh thu (UC-01, chỉ MANAGER):
+     * {@code GET /api/reports/sales?from=YYYY-MM-DD&to=YYYY-MM-DD}.
+     *
+     * @param r router HTTP trung tâm
+     */
     public void register(Router r) {
         // GET /api/reports/sales?from=2026-12-01&to=2026-12-31
         r.get("/api/reports/sales", Role.MANAGER, ctx -> {

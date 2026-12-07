@@ -59,6 +59,12 @@ Chỉ chạy backend (không UI): Run `com.monstaring.Main`, rồi đặt `api.e
 
 Mã thẻ chấm công mẫu: `NV001`, `NV002`, `NV003`.
 
+## 4. Tài liệu API
+
+- Tài liệu REST API chi tiết (kèm JSON request/response và ví dụ PowerShell): [docs/API.md](docs/API.md)
+- Đặc tả OpenAPI 3.0: [src/main/resources/swagger/openapi.yaml](src/main/resources/swagger/openapi.yaml) — xem trực tiếp tại <http://localhost:8080/swagger/>, hoặc import link `http://localhost:8080/swagger/openapi.yaml` vào Postman / Insomnia
+
+
 ## 2. Cấu trúc code
 
 ```

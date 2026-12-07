@@ -28,6 +28,14 @@ public final class BackendServer {
 
     private BackendServer() {}
 
+    /**
+     * Khởi động HTTP REST API server và kết nối pool HikariCP tới PostgreSQL.
+     * Nếu server đã chạy sẵn trong tiến trình hiện tại thì trả về instance đang chạy.
+     *
+     * @param config cấu hình đọc từ {@code application.properties} / biến môi trường
+     * @return instance {@link HttpServer} đang lắng nghe tại {@code /api}
+     * @throws Exception nếu không kết nối được database hoặc cổng mạng đã bị chiếm ({@link java.net.BindException})
+     */
     public static synchronized HttpServer start(AppConfig config) throws Exception {
         if (server != null) return server;
 
@@ -115,6 +123,9 @@ public final class BackendServer {
         }
     }
 
+    /**
+     * Dừng HTTP server (nếu đang chạy) và đóng toàn bộ kết nối trong {@link Database}.
+     */
     public static synchronized void stop() {
         if (server != null) {
             server.stop(1);

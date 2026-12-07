@@ -1,0 +1,323 @@
+# Mon Staring – REST API Documentation
+
+> **Base URL mặc định:** `http://localhost:8080/api`
+> **Định dạng dữ liệu:** JSON (`Content-Type: application/json; charset=utf-8`)
+> **Đặc tả OpenAPI 3.0:** [openapi.yaml](../src/main/resources/swagger/openapi.yaml) — Swagger UI tại `http://localhost:8080/swagger/`, import vào Postman / Insomnia qua `http://localhost:8080/swagger/openapi.yaml`.
+
+---
+
+## 1. Xác thực & Phân quyền
+
+- Mọi endpoint (trừ `POST /api/auth/login`) yêu cầu HTTP header:
+  ```http
+  Authorization: Bearer <token>
+  ```
+- Token ngẫu nhiên 256-bit, tự động gia hạn khi có request và hết hạn sau `session.timeout-minutes` phút không hoạt động (mặc định 480 phút).
+- Phân quyền kế thừa theo thứ bậc:
+  - `MANAGER` ⊇ `CASHIER` ⊇ `ASSISTANT`
+  - Endpoint yêu cầu `ASSISTANT` cho phép cả `CASHIER` và `MANAGER`.
+  - Endpoint yêu cầu `CASHIER` cho phép cả `MANAGER`.
+  - Endpoint yêu cầu `MANAGER` chỉ cho phép `MANAGER`.
+
+### Tài khoản mẫu (từ `database/02_seed.sql`)
+
+| Username | Password | Role | Mã thẻ chấm công |
+|---|---|---|---|
+| `manager01` | `123456` | `MANAGER` | `NV001` |
+| `cashier01` | `123456` | `CASHIER` | `NV002` |
+| `assistant01` | `123456` | `ASSISTANT` | `NV003` |
+
+---
+
+## 2. Quy ước mã lỗi HTTP
+
+Mọi lỗi đều trả về JSON theo cấu trúc:
+```json
+{
+  "error": "Thông báo lỗi chi tiết bằng tiếng Việt"
+}
+```
+
+| HTTP Status | Ý nghĩa |
+|---|---|
+| `400 Bad Request` | Dữ liệu đầu vào sai hoặc thiếu trường bắt buộc |
+| `401 Unauthorized` | Thiếu token, token không hợp lệ hoặc đã hết hạn |
+| `403 Forbidden` | Tài khoản không đủ quyền (`Role`) để truy cập endpoint |
+| `404 Not Found` | Không tìm thấy bản ghi theo `id` / `barcode` / `cardCode` |
+| `409 Conflict` | Trùng dữ liệu UNIQUE, hết hàng / âm kho, xung đột Optimistic Lock (`version`), hoặc đã check-out |
+| `500 Internal Server Error` | Lỗi hệ thống hoặc lỗi kết nối PostgreSQL |
+
+---
+
+## 3. Danh sách Endpoints
+
+### 3.1. Xác thực (`/auth`)
+
+#### `POST /api/auth/login` *(Công khai)*
+Đăng nhập bằng username và password (Argon2id).
+- **Request:**
+  ```json
+  { "username": "manager01", "password": "123456" }
+  ```
+- **Response `200 OK`:**
+  ```json
+  {
+    "token": "a1b2c3...",
+    "employeeId": 1,
+    "username": "manager01",
+    "fullName": "Hoàng Trọng Nghĩa",
+    "role": "MANAGER"
+  }
+  ```
+
+#### `POST /api/auth/logout` *(ASSISTANT+)*
+Thu hồi token phiên hiện tại.
+- **Response:** `204 No Content`
+
+#### `GET /api/auth/me` *(ASSISTANT+)*
+Lấy thông tin người dùng đang đăng nhập từ token.
+- **Response `200 OK`:**
+  ```json
+  { "employeeId": 1, "username": "manager01", "fullName": "Hoàng Trọng Nghĩa", "role": "MANAGER" }
+  ```
+
+---
+
+### 3.2. Danh mục sản phẩm (`/categories` – UC-03)
+
+| Method | Path | Quyền | Mô tả |
+|---|---|---|---|
+| `GET` | `/api/categories` | `ASSISTANT` | Lấy danh sách danh mục chưa xóa |
+| `POST` | `/api/categories` | `MANAGER` | Tạo danh mục mới (`201 Created`) |
+| `PUT` | `/api/categories/{id}` | `MANAGER` | Cập nhật danh mục |
+| `DELETE` | `/api/categories/{id}` | `MANAGER` | Xóa mềm danh mục (`204 No Content`) |
+
+- **Request body (`POST` / `PUT`):**
+  ```json
+  { "name": "Thức ăn cho chó", "description": "Hạt, pate, snack cho chó" }
+  ```
+- **Response:**
+  ```json
+  { "id": 1, "name": "Thức ăn cho chó", "description": "Hạt, pate, snack cho chó" }
+  ```
+
+---
+
+### 3.3. Sản phẩm (`/products` – UC-02, UC-09)
+
+| Method | Path | Quyền | Mô tả |
+|---|---|---|---|
+| `GET` | `/api/products` | `ASSISTANT` | Tìm kiếm theo `?q=&categoryId=` |
+| `GET` | `/api/products/low-stock` | `ASSISTANT` | Sản phẩm tồn kho `<= threshold` (mặc định `10`) |
+| `GET` | `/api/products/barcode/{code}` | `ASSISTANT` | Tra cứu sản phẩm theo mã barcode |
+| `GET` | `/api/products/{id}` | `ASSISTANT` | Chi tiết sản phẩm theo ID |
+| `POST` | `/api/products` | `MANAGER` | Thêm sản phẩm mới (`201 Created`) |
+| `PUT` | `/api/products/{id}` | `MANAGER` | Cập nhật sản phẩm (hỗ trợ Optimistic Lock qua `version`) |
+| `DELETE` | `/api/products/{id}` | `MANAGER` | Xóa mềm sản phẩm (`204 No Content`) |
+
+- **Request body (`POST` / `PUT`):**
+  ```json
+  {
+    "categoryId": 1,
+    "name": "Hạt Royal Canin Mini Adult 2kg",
+    "barcode": "8935000000011",
+    "price": 420000,
+    "stockQuantity": 25,
+    "unit": "túi",
+    "description": "Dành cho chó nhỏ trưởng thành",
+    "imageUrl": null,
+    "version": 0
+  }
+  ```
+  > Khi `PUT`, gửi kèm `version` hiện tại của sản phẩm. Nếu có người khác đã cập nhật trước đó, server trả về `409 Conflict`.
+
+---
+
+### 3.4. Kho hàng (`/inventory` – UC-08)
+
+#### `POST /api/inventory/adjust` *(ASSISTANT+)*
+Tạo phiếu nhập / xuất / điều chỉnh kho (chạy trong transaction, chặn tồn kho âm).
+- **Request:**
+  ```json
+  {
+    "productId": 1,
+    "type": "IMPORT",
+    "quantity": 10,
+    "note": "Nhập hàng đợt 2"
+  }
+  ```
+  - `type`: `IMPORT` (cộng kho), `EXPORT` (trừ kho), `ADJUST` (điều chỉnh kiểm kê, hỗ trợ số dương hoặc âm).
+- **Response `200 OK`:** đối tượng `Product` với `stockQuantity` mới.
+
+#### `GET /api/inventory/transactions` *(ASSISTANT+)*
+Lấy lịch sử biến động kho.
+- **Query params:** `productId` *(tùy chọn)* – lọc theo sản phẩm.
+- **Response `200 OK`:** mảng `InventoryTransaction` (`id`, `productId`, `productName`, `employeeId`, `employeeName`, `type`, `quantity`, `note`, `createdAt`).
+
+---
+
+### 3.5. Bán hàng POS & Hóa đơn (`/orders` – UC-05, UC-07)
+
+#### `POST /api/orders/checkout` *(CASHIER+)*
+Thanh toán giỏ hàng POS trong **một transaction duy nhất**: trừ kho chống âm, tạo hóa đơn + chi tiết, ghi lịch sử kho `SALE`, cộng điểm thưởng cho khách hàng (nếu có).
+- **Request:**
+  ```json
+  {
+    "customerId": 1,
+    "items": [
+      { "productId": 1, "quantity": 1 },
+      { "productId": 2, "quantity": 2 }
+    ],
+    "discount": 10000,
+    "paymentMethod": "CASH",
+    "note": "Khách mua mang về"
+  }
+  ```
+  - `customerId`: `null` nếu là khách lẻ.
+  - `paymentMethod`: `CASH` | `QR` | `CARD`.
+- **Response `201 Created`:** đối tượng `Order` đầy đủ kèm danh sách `items`.
+
+#### `GET /api/orders` *(CASHIER+)*
+Tra cứu danh sách hóa đơn.
+- **Query params:**
+  - `from` (`YYYY-MM-DD`, mặc định `to - 30 ngày`)
+  - `to` (`YYYY-MM-DD`, mặc định hôm nay)
+  - `status` (`PAID` | `PENDING` | `CANCELLED`)
+  - `q` (mã hóa đơn, tên hoặc SĐT khách hàng)
+
+#### `GET /api/orders/{id}` *(CASHIER+)*
+Xem chi tiết hóa đơn kèm danh sách `items`.
+
+#### `PUT /api/orders/{id}/status` *(CASHIER+)*
+Đổi trạng thái hóa đơn. Nếu hủy hóa đơn đang `PAID` sang `CANCELLED`, hệ thống tự động hoàn lại tồn kho và ghi lịch sử kho.
+- **Request:**
+  ```json
+  { "status": "CANCELLED" }
+  ```
+
+#### `DELETE /api/orders/{id}` *(MANAGER)*
+Xóa mềm (ẩn) hóa đơn. Trả `204 No Content`.
+
+---
+
+### 3.6. Khách hàng (`/customers` – UC-06)
+
+| Method | Path | Quyền | Mô tả |
+|---|---|---|---|
+| `GET` | `/api/customers` | `CASHIER` | Tìm khách theo `?q=` (tên hoặc SĐT) |
+| `GET` | `/api/customers/{id}` | `CASHIER` | Chi tiết khách hàng |
+| `POST` | `/api/customers` | `CASHIER` | Tạo khách hàng (`201 Created`) |
+| `PUT` | `/api/customers/{id}` | `CASHIER` | Cập nhật thông tin khách |
+| `DELETE` | `/api/customers/{id}` | `CASHIER` | Xóa mềm khách (`204 No Content`) |
+
+- **Request body (`POST` / `PUT`):**
+  ```json
+  {
+    "fullName": "Trần Thị Mai",
+    "phone": "0912345678",
+    "email": "mai.tran@gmail.com",
+    "address": "Hà Đông, Hà Nội"
+  }
+  ```
+
+---
+
+### 3.7. Chấm công & Phân ca (`/attendance`, `/schedules`, `/shift-types`)
+
+| Method | Path | Quyền | Mô tả |
+|---|---|---|---|
+| `POST` | `/api/attendance/scan` | `ASSISTANT` | Quét thẻ (`{"cardCode": "NV001"}`): tự động `CHECK_IN` hoặc `CHECK_OUT` |
+| `GET` | `/api/attendance` | `MANAGER` | Xem bảng chấm công theo `?from=&to=&employeeId=` (mặc định 7 ngày gần nhất) |
+| `GET` | `/api/shift-types` | `ASSISTANT` | Danh sách các loại ca (`Ca sáng`, `Ca chiều`, `Ca tối`) |
+| `GET` | `/api/schedules` | `ASSISTANT` | Lịch làm theo `?from=&to=&employeeId=` (nhân viên thường chỉ xem lịch của mình; Manager xem tất cả) |
+| `POST` | `/api/schedules` | `MANAGER` | Phân ca mới (`201 Created`) |
+| `DELETE` | `/api/schedules/{id}` | `MANAGER` | Xóa phân ca (`204 No Content`) |
+
+- **Request `POST /api/attendance/scan`:**
+  ```json
+  { "cardCode": "NV001" }
+  ```
+- **Response `200 OK`:**
+  ```json
+  {
+    "action": "CHECK_IN",
+    "record": {
+      "id": 1,
+      "employeeId": 1,
+      "employeeName": "Hoàng Trọng Nghĩa",
+      "workDate": "2026-12-08",
+      "checkIn": "2026-12-08T08:00:00+07:00",
+      "checkOut": null
+    }
+  }
+  ```
+- **Request `POST /api/schedules`:**
+  ```json
+  { "employeeId": 2, "shiftTypeId": 1, "workDate": "2026-12-09" }
+  ```
+
+---
+
+### 3.8. Nhân viên (`/employees` – UC-04)
+
+| Method | Path | Quyền | Mô tả |
+|---|---|---|---|
+| `GET` | `/api/employees` | `MANAGER` | Danh sách nhân viên (`?q=&all=true` để hiện cả tài khoản `INACTIVE`) |
+| `GET` | `/api/employees/{id}` | `MANAGER` | Chi tiết nhân viên |
+| `POST` | `/api/employees` | `MANAGER` | Tạo tài khoản nhân viên (`201 Created`) |
+| `PUT` | `/api/employees/{id}` | `MANAGER` | Cập nhật (`password`, `cardCode` để trống = giữ nguyên) |
+| `DELETE` | `/api/employees/{id}` | `MANAGER` | Khóa tài khoản (`status = INACTIVE`) và thu hồi session (`204 No Content`) |
+
+- **Request body (`POST` / `PUT`):**
+  ```json
+  {
+    "fullName": "Nguyễn Văn A",
+    "username": "staff02",
+    "password": "secret",
+    "role": "CASHIER",
+    "phone": "0901234567",
+    "email": "staff02@monstaring.vn",
+    "cardCode": "NV004",
+    "status": "ACTIVE"
+  }
+  ```
+
+---
+
+### 3.9. Báo cáo doanh thu (`/reports/sales` – UC-01)
+
+#### `GET /api/reports/sales` *(MANAGER)*
+Thống kê doanh thu từ các hóa đơn `PAID` chưa bị xóa.
+- **Query params:**
+  - `from` (`YYYY-MM-DD`, mặc định đầu tháng hiện tại)
+  - `to` (`YYYY-MM-DD`, mặc định hôm nay)
+- **Response `200 OK`:**
+  ```json
+  {
+    "summary": { "orderCount": 12, "revenue": 5420000, "averageOrder": 451667 },
+    "byDay": [
+      { "date": "2026-12-07", "orderCount": 3, "revenue": 1250000 }
+    ],
+    "topProducts": [
+      { "productId": 1, "name": "Hạt Royal Canin Mini Adult 2kg", "quantity": 5, "revenue": 2100000 }
+    ]
+  }
+  ```
+
+---
+
+## 4. Ví dụ test nhanh bằng PowerShell
+
+```powershell
+# 1. Đăng nhập lấy token
+$login = Invoke-RestMethod -Method Post -Uri http://localhost:8080/api/auth/login `
+  -ContentType "application/json" `
+  -Body '{"username":"manager01","password":"123456"}'
+$headers = @{ Authorization = "Bearer $($login.token)" }
+
+# 2. Lấy danh sách sản phẩm
+Invoke-RestMethod -Uri http://localhost:8080/api/products -Headers $headers
+
+# 3. Xem báo cáo doanh thu
+Invoke-RestMethod -Uri "http://localhost:8080/api/reports/sales?from=2026-12-01&to=2026-12-31" -Headers $headers
+```

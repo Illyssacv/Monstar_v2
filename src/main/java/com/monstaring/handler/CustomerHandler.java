@@ -12,6 +12,12 @@ public class CustomerHandler {
 
     public CustomerHandler(CustomerService service) { this.service = service; }
 
+    /**
+     * Đăng ký các endpoint quản lý khách hàng (UC-06, quyền CASHIER+):
+     * {@code GET/POST /api/customers} và {@code GET/PUT/DELETE /api/customers/{id}}.
+     *
+     * @param r router HTTP trung tâm
+     */
     public void register(Router r) {
         r.get("/api/customers", Role.CASHIER, ctx -> ctx.ok(service.search(ctx.query("q"))));
         r.get("/api/customers/{id}", Role.CASHIER, ctx -> ctx.ok(service.get(ctx.pathInt("id"))));

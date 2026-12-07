@@ -25,6 +25,11 @@ public final class ApiClient {
     private volatile String token;
     private volatile Runnable onUnauthorized;
 
+    /**
+     * Khởi tạo client trỏ tới một REST API base URL.
+     *
+     * @param baseUrl đường dẫn gốc của API (ví dụ {@code http://localhost:8080/api})
+     */
     public ApiClient(String baseUrl) {
         this.baseUrl = baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl;
         this.http = HttpClient.newBuilder()
@@ -32,26 +37,49 @@ public final class ApiClient {
                 .build();
     }
 
+    /** @return đường dẫn gốc API hiện tại (không có dấu {@code /} cuối) */
     public String getBaseUrl() {
         return baseUrl;
     }
 
+    /**
+     * Thay đổi đường dẫn gốc API ở runtime (ví dụ từ màn hình đăng nhập).
+     *
+     * @param baseUrl đường dẫn gốc API mới
+     */
     public void setBaseUrl(String baseUrl) {
         this.baseUrl = baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl;
     }
 
+    /**
+     * Thiết lập Bearer token cho các request tiếp theo.
+     *
+     * @param token chuỗi token nhận từ {@code POST /auth/login}, hoặc {@code null} khi đăng xuất
+     */
     public void setToken(String token) {
         this.token = token;
     }
 
+    /** @return Bearer token hiện tại, hoặc {@code null} nếu chưa đăng nhập */
     public String getToken() {
         return token;
     }
 
+    /**
+     * Đăng ký callback được gọi khi server trả về {@code 401 Unauthorized} (hết phiên đăng nhập).
+     *
+     * @param onUnauthorized hàm xử lý điều hướng về màn hình đăng nhập
+     */
     public void setOnUnauthorized(Runnable onUnauthorized) {
         this.onUnauthorized = onUnauthorized;
     }
 
+    /**
+     * Chuyển map tham số thành chuỗi query string đã URL-encode (bỏ qua giá trị null hoặc rỗng).
+     *
+     * @param params cặp tên – giá trị tham số truy vấn
+     * @return chuỗi dạng {@code ?k1=v1&k2=v2} hoặc chuỗi rỗng nếu không có tham số hợp lệ
+     */
     public static String qs(Map<String, ?> params) {
         if (params == null || params.isEmpty()) return "";
         StringJoiner joiner = new StringJoiner("&");
@@ -66,30 +94,91 @@ public final class ApiClient {
         return s.isEmpty() ? "" : "?" + s;
     }
 
+    /**
+     * Gửi HTTP GET và ánh xạ phản hồi JSON sang đối tượng kiểu {@code type}.
+     *
+     * @param path đường dẫn tương đối (ví dụ {@code /products/1})
+     * @param type lớp đích để deserialize
+     * @param <T>  kiểu dữ liệu trả về
+     * @return đối tượng đã parse, hoặc {@code null} nếu phản hồi rỗng
+     * @throws ApiClientException nếu lỗi kết nối hoặc server trả mã lỗi
+     */
     public <T> T get(String path, Class<T> type) {
         return send("GET", path, null, body -> JsonUtil.MAPPER.readValue(body, type));
     }
 
+    /**
+     * Gửi HTTP GET cho kiểu generic (như {@code List<Product>}).
+     *
+     * @param path đường dẫn tương đối kèm query string nếu có
+     * @param type {@link TypeReference} mô tả kiểu generic đích
+     * @param <T>  kiểu dữ liệu trả về
+     * @return đối tượng đã parse
+     * @throws ApiClientException nếu lỗi kết nối hoặc server trả mã lỗi
+     */
     public <T> T get(String path, TypeReference<T> type) {
         return send("GET", path, null, body -> JsonUtil.MAPPER.readValue(body, type));
     }
 
+    /**
+     * Gửi HTTP POST kèm body JSON và parse kết quả trả về.
+     *
+     * @param path    đường dẫn tương đối
+     * @param payload đối tượng sẽ serialize thành JSON (có thể {@code null})
+     * @param type    lớp đích để deserialize phản hồi
+     * @param <T>     kiểu dữ liệu trả về
+     * @return đối tượng đã parse
+     * @throws ApiClientException nếu lỗi kết nối hoặc server trả mã lỗi
+     */
     public <T> T post(String path, Object payload, Class<T> type) {
         return send("POST", path, payload, body -> type == Void.class ? null : JsonUtil.MAPPER.readValue(body, type));
     }
 
+    /**
+     * Gửi HTTP POST kèm body JSON và parse kết quả trả về dạng generic.
+     *
+     * @param path    đường dẫn tương đối
+     * @param payload đối tượng request body
+     * @param type    {@link TypeReference} mô tả kiểu generic đích
+     * @param <T>     kiểu dữ liệu trả về
+     * @return đối tượng đã parse
+     * @throws ApiClientException nếu lỗi kết nối hoặc server trả mã lỗi
+     */
     public <T> T post(String path, Object payload, TypeReference<T> type) {
         return send("POST", path, payload, body -> JsonUtil.MAPPER.readValue(body, type));
     }
 
+    /**
+     * Gửi HTTP POST không cần đọc body phản hồi (ví dụ {@code /auth/logout} trả {@code 204}).
+     *
+     * @param path    đường dẫn tương đối
+     * @param payload đối tượng request body (có thể {@code null})
+     * @throws ApiClientException nếu lỗi kết nối hoặc server trả mã lỗi
+     */
     public void postNoContent(String path, Object payload) {
         send("POST", path, payload, body -> null);
     }
 
+    /**
+     * Gửi HTTP PUT kèm body JSON và parse kết quả trả về.
+     *
+     * @param path    đường dẫn tương đối
+     * @param payload đối tượng cập nhật
+     * @param type    lớp đích để deserialize phản hồi
+     * @param <T>     kiểu dữ liệu trả về
+     * @return đối tượng sau cập nhật
+     * @throws ApiClientException nếu lỗi kết nối hoặc server trả mã lỗi
+     */
     public <T> T put(String path, Object payload, Class<T> type) {
         return send("PUT", path, payload, body -> JsonUtil.MAPPER.readValue(body, type));
     }
 
+    /**
+     * Gửi HTTP DELETE tới đường dẫn chỉ định.
+     *
+     * @param path đường dẫn tương đối (ví dụ {@code /products/5})
+     * @throws ApiClientException nếu lỗi kết nối hoặc server trả mã lỗi
+     */
     public void delete(String path) {
         send("DELETE", path, null, body -> null);
     }

@@ -12,6 +12,13 @@ public class ProductHandler {
 
     public ProductHandler(ProductService service) { this.service = service; }
 
+    /**
+     * Đăng ký các endpoint sản phẩm (UC-02 & UC-09):
+     * {@code GET /api/products}, {@code /low-stock}, {@code /barcode/{code}}, {@code /{id}} (ASSISTANT+);
+     * {@code POST/PUT/DELETE /api/products[/{id}]} (MANAGER).
+     *
+     * @param r router HTTP trung tâm
+     */
     public void register(Router r) {
         // GET /api/products?q=royal&categoryId=1
         r.get("/api/products", Role.ASSISTANT, ctx -> ctx.ok(service.search(ctx.query("q"), ctx.queryInt("categoryId"))));

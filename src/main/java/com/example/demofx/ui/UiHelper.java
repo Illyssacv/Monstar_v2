@@ -11,6 +11,10 @@ import javafx.scene.layout.VBox;
 
 import java.util.Optional;
 
+/**
+ * Tập hợp các factory method dựng nhanh control JavaFX đồng nhất theo {@code styles.css}
+ * (nút bấm, card, tiêu đề trang, banner thông báo, hộp thoại xác nhận, cột bảng).
+ */
 public final class UiHelper {
 
     private UiHelper() {}

@@ -12,6 +12,12 @@ public class CategoryHandler {
 
     public CategoryHandler(CategoryService service) { this.service = service; }
 
+    /**
+     * Đăng ký các endpoint danh mục sản phẩm (UC-03):
+     * {@code GET /api/categories} (ASSISTANT+); {@code POST/PUT/DELETE /api/categories[/{id}]} (MANAGER).
+     *
+     * @param r router HTTP trung tâm
+     */
     public void register(Router r) {
         r.get("/api/categories", Role.ASSISTANT, ctx -> ctx.ok(service.list()));
         r.post("/api/categories", Role.MANAGER, ctx -> ctx.created(service.create(ctx.body(Category.class))));

@@ -13,7 +13,6 @@ final class Validate {
         if (value == null || value.isBlank()) throw ApiException.badRequest(field + " không được để trống");
         return value.trim();
     }
-
     static <T> T required(T value, String field) {
         if (value == null) throw ApiException.badRequest(field + " không được để trống");
         return value;

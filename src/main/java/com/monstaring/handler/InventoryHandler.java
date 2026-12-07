@@ -12,6 +12,12 @@ public class InventoryHandler {
 
     public InventoryHandler(InventoryService service) { this.service = service; }
 
+    /**
+     * Đăng ký các endpoint quản lý kho (UC-08, quyền ASSISTANT+):
+     * {@code POST /api/inventory/adjust} và {@code GET /api/inventory/transactions}.
+     *
+     * @param r router HTTP trung tâm
+     */
     public void register(Router r) {
         r.post("/api/inventory/adjust", Role.ASSISTANT, ctx ->
                 ctx.ok(service.adjust(ctx.body(InventoryRequest.class), ctx.session().employeeId())));

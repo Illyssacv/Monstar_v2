@@ -106,6 +106,11 @@ public class MainShell extends BorderPane {
         navBox.getChildren().add(btn);
     }
 
+    /**
+     * Chuyển vùng nội dung trung tâm sang màn hình tương ứng với khóa route.
+     *
+     * @param key khóa định tuyến (ví dụ {@code products}, {@code pos}, {@code orders}, {@code reports})
+     */
     public void navigate(String key) {
         Supplier<Node> factory = routes.get(key);
         if (factory == null) {

@@ -15,6 +15,13 @@ public class OrderHandler {
 
     public OrderHandler(OrderService service) { this.service = service; }
 
+    /**
+     * Đăng ký các endpoint POS và hóa đơn (UC-05 & UC-07):
+     * {@code POST /api/orders/checkout}, {@code GET /api/orders[/{id}]},
+     * {@code PUT /api/orders/{id}/status} (CASHIER+); {@code DELETE /api/orders/{id}} (MANAGER).
+     *
+     * @param r router HTTP trung tâm
+     */
     public void register(Router r) {
         r.post("/api/orders/checkout", Role.CASHIER, ctx ->
                 ctx.created(service.checkout(ctx.body(CheckoutRequest.class), ctx.session().employeeId())));

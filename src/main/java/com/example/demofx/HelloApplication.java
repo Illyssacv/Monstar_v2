@@ -16,6 +16,13 @@ import javafx.stage.Stage;
 import java.net.BindException;
 import java.util.Objects;
 
+/**
+ * Điểm khởi chạy giao diện JavaFX của ứng dụng Mon Staring – Pet Shop Management.
+ * <p>
+ * Khi {@code api.embedded=true} trong {@code application.properties}, ứng dụng sẽ tự động
+ * khởi chạy {@link BackendServer} nội bộ trên luồng nền; nếu cổng đã được sử dụng, client sẽ
+ * kết nối trực tiếp tới API server đang chạy sẵn.
+ */
 public class HelloApplication extends Application {
 
     private Stage stage;

@@ -18,6 +18,12 @@ public class AuthHandler {
 
     public AuthHandler(AuthService service) { this.service = service; }
 
+    /**
+     * Đăng ký các endpoint xác thực vào {@link Router}:
+     * {@code POST /api/auth/login} (công khai), {@code POST /api/auth/logout}, {@code GET /api/auth/me}.
+     *
+     * @param r router HTTP trung tâm
+     */
     public void register(Router r) {
         r.publicPost("/api/auth/login", ctx -> ctx.ok(service.login(ctx.body(LoginRequest.class))));
 

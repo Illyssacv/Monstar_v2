@@ -12,10 +12,20 @@ import javafx.scene.control.TextField;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 
+/**
+ * Màn hình đăng nhập của ứng dụng JavaFX.
+ * Cho phép nhập tài khoản, mật khẩu, tùy chỉnh API Server URL và hiển thị trạng thái kết nối backend.
+ */
 public class LoginView extends StackPane {
 
     private final Label serverBanner = UiHelper.banner();
 
+    /**
+     * Khởi tạo màn hình đăng nhập.
+     *
+     * @param session        context phiên dùng để lưu token và thông tin người dùng sau khi đăng nhập
+     * @param onLoginSuccess callback chuyển sang {@link MainShell} khi xác thực thành công
+     */
     public LoginView(SessionContext session, Runnable onLoginSuccess) {
         getStyleClass().add("login-root");
         setAlignment(Pos.CENTER);
@@ -97,6 +107,12 @@ public class LoginView extends StackPane {
         javafx.application.Platform.runLater(usernameField::requestFocus);
     }
 
+    /**
+     * Cập nhật banner trạng thái kết nối tới API server trên màn hình đăng nhập.
+     *
+     * @param ok   {@code true} hiển thị banner thông tin, {@code false} hiển thị banner lỗi
+     * @param text nội dung thông báo trạng thái
+     */
     public void setServerStatus(boolean ok, String text) {
         if (ok) {
             UiHelper.showInfo(serverBanner, text);

@@ -10,6 +10,9 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
 
+/**
+ * Tiện ích định dạng tiền tệ VND và ngày giờ theo chuẩn hiển thị tiếng Việt cho giao diện JavaFX.
+ */
 public final class FormatUtil {
 
     private static final Locale VI_VN = Locale.of("vi", "VN");

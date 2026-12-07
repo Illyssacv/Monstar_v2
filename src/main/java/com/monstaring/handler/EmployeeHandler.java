@@ -12,6 +12,12 @@ public class EmployeeHandler {
 
     public EmployeeHandler(EmployeeService service) { this.service = service; }
 
+    /**
+     * Đăng ký các endpoint quản lý nhân viên (UC-04, chỉ MANAGER):
+     * {@code GET/POST /api/employees} và {@code GET/PUT/DELETE /api/employees/{id}}.
+     *
+     * @param r router HTTP trung tâm
+     */
     public void register(Router r) {
         r.get("/api/employees", Role.MANAGER, ctx ->
                 ctx.ok(service.list(ctx.query("q"), "true".equals(ctx.query("all")))));

@@ -20,6 +20,14 @@ public final class FxAsync {
 
     private FxAsync() {}
 
+    /**
+     * Thực thi tác vụ có giá trị trả về trên worker pool và đẩy callback về JavaFX Application Thread.
+     *
+     * @param work      tác vụ chạy nền (ví dụ gọi {@link ApiClient})
+     * @param onSuccess callback chạy trên UI thread khi thành công
+     * @param onError   callback chạy trên UI thread nhận thông báo lỗi khi thất bại
+     * @param <T>       kiểu kết quả trả về
+     */
     public static <T> void run(Callable<T> work, Consumer<T> onSuccess, Consumer<String> onError) {
         POOL.submit(() -> {
             try {
@@ -36,6 +44,13 @@ public final class FxAsync {
         });
     }
 
+    /**
+     * Thực thi tác vụ không có giá trị trả về trên worker pool.
+     *
+     * @param work      tác vụ chạy nền
+     * @param onSuccess callback chạy trên UI thread khi hoàn tất
+     * @param onError   callback chạy trên UI thread nhận thông báo lỗi khi thất bại
+     */
     public static void runVoid(ThrowingRunnable work, Runnable onSuccess, Consumer<String> onError) {
         run(() -> {
             work.run();
