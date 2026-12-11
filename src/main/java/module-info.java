@@ -5,7 +5,7 @@ module com.example.demofx {
     requires jdk.httpserver;
 
     requires com.zaxxer.hikari;
-    requires org.postgresql.jdbc;
+    requires mysql.connector.j;
     requires com.fasterxml.jackson.databind;
     requires com.fasterxml.jackson.datatype.jsr310;
     requires de.mkammerer.argon2;

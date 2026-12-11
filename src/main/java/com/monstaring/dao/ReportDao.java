@@ -11,7 +11,7 @@ import java.util.Map;
 public class ReportDao {
 
     private static final String PAID_IN_RANGE =
-            " o.status = 'PAID' AND o.deleted = FALSE AND o.created_at::date BETWEEN ? AND ? ";
+            " o.status = 'PAID' AND o.deleted = FALSE AND DATE(o.created_at) BETWEEN ? AND ? ";
 
     public Map<String, Object> summary(Connection c, LocalDate from, LocalDate to) throws SQLException {
         String sql = "SELECT count(*), COALESCE(sum(final_amount), 0), COALESCE(avg(final_amount), 0) FROM orders o WHERE" + PAID_IN_RANGE;
@@ -30,7 +30,7 @@ public class ReportDao {
     }
 
     public List<Map<String, Object>> revenueByDay(Connection c, LocalDate from, LocalDate to) throws SQLException {
-        String sql = "SELECT o.created_at::date AS day, count(*), sum(o.final_amount) FROM orders o WHERE"
+        String sql = "SELECT DATE(o.created_at) AS day, count(*), sum(o.final_amount) FROM orders o WHERE"
                 + PAID_IN_RANGE + " GROUP BY day ORDER BY day";
         try (PreparedStatement ps = c.prepareStatement(sql)) {
             ps.setObject(1, from);

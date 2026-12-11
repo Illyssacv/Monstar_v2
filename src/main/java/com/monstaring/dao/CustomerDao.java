@@ -2,6 +2,7 @@ package com.monstaring.dao;
 
 import com.monstaring.model.Customer;
 
+import com.monstaring.db.Database;
 import java.sql.*;
 import java.util.ArrayList;
 import java.util.List;
@@ -13,7 +14,7 @@ public class CustomerDao {
             "SELECT id, full_name, phone, email, address, loyalty_points FROM customers WHERE deleted = FALSE";
 
     public List<Customer> search(Connection c, String keyword) throws SQLException {
-        String sql = SELECT + (keyword != null ? " AND (full_name ILIKE ? OR phone LIKE ?)" : "") + " ORDER BY full_name";
+        String sql = SELECT + (keyword != null ? " AND (full_name LIKE ? OR phone LIKE ?)" : "") + " ORDER BY full_name";
         try (PreparedStatement ps = c.prepareStatement(sql)) {
             if (keyword != null) {
                 ps.setString(1, "%" + keyword + "%");
@@ -37,16 +38,13 @@ public class CustomerDao {
     }
 
     public int insert(Connection c, Customer cu) throws SQLException {
-        String sql = "INSERT INTO customers (full_name, phone, email, address) VALUES (?, ?, ?, ?) RETURNING id";
-        try (PreparedStatement ps = c.prepareStatement(sql)) {
+        String sql = "INSERT INTO customers (full_name, phone, email, address) VALUES (?, ?, ?, ?)";
+        try (PreparedStatement ps = c.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
             ps.setString(1, cu.fullName());
             ps.setString(2, cu.phone());
             ps.setString(3, cu.email());
             ps.setString(4, cu.address());
-            try (ResultSet rs = ps.executeQuery()) {
-                rs.next();
-                return rs.getInt(1);
-            }
+            return Database.insertId(ps);
         }
     }
 

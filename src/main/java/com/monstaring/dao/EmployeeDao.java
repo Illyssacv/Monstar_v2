@@ -3,6 +3,7 @@ package com.monstaring.dao;
 import com.monstaring.model.Employee;
 import com.monstaring.model.Role;
 
+import com.monstaring.db.Database;
 import java.sql.*;
 import java.util.ArrayList;
 import java.util.List;
@@ -48,7 +49,7 @@ public class EmployeeDao {
         List<Object> params = new ArrayList<>();
         if (!includeInactive) sql.append(" AND status = 'ACTIVE'");
         if (keyword != null) {
-            sql.append(" AND (full_name ILIKE ? OR username ILIKE ? OR phone ILIKE ?)");
+            sql.append(" AND (full_name LIKE ? OR username LIKE ? OR phone LIKE ?)");
             String k = "%" + keyword + "%";
             params.add(k); params.add(k); params.add(k);
         }
@@ -67,9 +68,9 @@ public class EmployeeDao {
                       String phone, String email, String barcodeHash) throws SQLException {
         String sql = """
                 INSERT INTO employees (full_name, username, password_hash, role, phone, email, barcode_hash)
-                VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id
+                VALUES (?, ?, ?, ?, ?, ?, ?)
                 """;
-        try (PreparedStatement ps = c.prepareStatement(sql)) {
+        try (PreparedStatement ps = c.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
             ps.setString(1, fullName);
             ps.setString(2, username);
             ps.setString(3, passwordHash);
@@ -77,10 +78,7 @@ public class EmployeeDao {
             ps.setString(5, phone);
             ps.setString(6, email);
             ps.setString(7, barcodeHash);
-            try (ResultSet rs = ps.executeQuery()) {
-                rs.next();
-                return rs.getInt(1);
-            }
+            return Database.insertId(ps);
         }
     }
 

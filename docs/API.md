@@ -45,7 +45,7 @@ Mọi lỗi đều trả về JSON theo cấu trúc:
 | `403 Forbidden` | Tài khoản không đủ quyền (`Role`) để truy cập endpoint |
 | `404 Not Found` | Không tìm thấy bản ghi theo `id` / `barcode` / `cardCode` |
 | `409 Conflict` | Trùng dữ liệu UNIQUE, hết hàng / âm kho, xung đột Optimistic Lock (`version`), hoặc đã check-out |
-| `500 Internal Server Error` | Lỗi hệ thống hoặc lỗi kết nối PostgreSQL |
+| `500 Internal Server Error` | Lỗi hệ thống hoặc lỗi kết nối MySQL |
 
 ---
 

@@ -1,41 +1,42 @@
 # Mon Staring – Quản lý Pet Shop
 
-JavaFX desktop + REST API viết bằng Core Java (`com.sun.net.httpserver`) + PostgreSQL. Một project Maven, chạy chung một tiến trình (hoặc tách backend ra chạy riêng).
+JavaFX desktop + REST API viết bằng Core Java (`com.sun.net.httpserver`) + MySQL. Một project Maven, chạy chung một tiến trình (hoặc tách backend ra chạy riêng).
 
 ```
-JavaFX UI  ──HTTP/JSON + Bearer token──►  HttpServer :8080/api  ──JDBC (HikariCP)──►  PostgreSQL pet_shop_db
+JavaFX UI  ──HTTP/JSON + Bearer token──►  HttpServer :8080/api  ──JDBC (HikariCP)──►  MySQL pet_shop_db
 (com.example.demofx)                      (com.monstaring)
 ```
 
 ## 1. Cài đặt & chạy (từng bước)
 
-**Yêu cầu:** JDK 21+, PostgreSQL 14+. Maven không cần cài (dùng `mvnw`).
+**Yêu cầu:** JDK 21+, MySQL 8.0+. Maven không cần cài (dùng `mvnw`).
 
 **Bước 1 – Tạo database**
 
 ```sql
-CREATE DATABASE pet_shop_db ENCODING 'UTF8';
+CREATE DATABASE pet_shop_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 ```
 
 **Bước 2 – Tạo bảng và dữ liệu mẫu** (chạy đúng thứ tự)
 
 ```powershell
-psql -U postgres -d pet_shop_db -f database/01_schema.sql
+mysql -u root -p --default-character-set=utf8mb4 pet_shop_db -e "source database/01_schema.sql"
 ```
 
 ```powershell
-psql -U postgres -d pet_shop_db -f database/02_seed.sql
+mysql -u root -p --default-character-set=utf8mb4 pet_shop_db -e "source database/02_seed.sql"
 ```
 
 **Bước 3 – Cấu hình kết nối** trong `src/main/resources/application.properties`
 
 ```properties
-db.url=jdbc:postgresql://localhost:5432/pet_shop_db
-db.username=postgres
-db.password=<mật khẩu postgres>
+db.url=jdbc:mysql://localhost:3306/pet_shop_db
+db.username=root
 api.embedded=true          # true: app JavaFX tự bật API server nội bộ
 api.base-url=http://localhost:8080/api
 ```
+
+Mật khẩu **không** để trong file trên: tạo `src/main/resources/application-local.properties` (đã gitignore) với dòng `db.password=<mật khẩu mysql>`.
 
 Mọi key đều ghi đè được bằng biến môi trường: `db.url` → `DB_URL`, `api.embedded` → `API_EMBEDDED`, …
 
@@ -85,7 +86,7 @@ src/main/java/
     db/ config/ security/ model/ dto/ util/
 ```
 
-Phân lớp backend: **Router → Handler → Service → DAO → PostgreSQL**. Handler không chứa SQL, DAO không chứa nghiệp vụ.
+Phân lớp backend: **Router → Handler → Service → DAO → MySQL**. Handler không chứa SQL, DAO không chứa nghiệp vụ.
 
 ## 3. Các luồng chính
 

@@ -5,10 +5,12 @@ import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 
 import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 import java.sql.SQLException;
 
 /**
- * Quản lý kết nối PostgreSQL (qua pool HikariCP) và transaction.
+ * Quản lý kết nối MySQL (qua pool HikariCP) và transaction.
  *
  * Cách dùng trong Service:
  *   Database.run(conn -> productDao.findAll(conn));          // 1 kết nối, auto-commit
@@ -61,6 +63,18 @@ public final class Database {
             } finally {
                 conn.setAutoCommit(true);
             }
+        }
+    }
+
+    /**
+     * Chạy INSERT (prepare với Statement.RETURN_GENERATED_KEYS) và trả về id AUTO_INCREMENT vừa sinh.
+     * Thay cho "INSERT ... RETURNING id".
+     */
+    public static int insertId(PreparedStatement ps) throws SQLException {
+        ps.executeUpdate();
+        try (ResultSet keys = ps.getGeneratedKeys()) {
+            if (!keys.next()) throw new SQLException("INSERT không trả về khóa tự sinh");
+            return keys.getInt(1);
         }
     }
 

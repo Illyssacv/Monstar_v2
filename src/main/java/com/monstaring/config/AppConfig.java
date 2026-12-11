@@ -19,6 +19,12 @@ public final class AppConfig {
         } catch (IOException e) {
             throw new IllegalStateException("Lỗi đọc application.properties", e);
         }
+        // File bí mật cục bộ (đã .gitignore), ghi đè application.properties: mật khẩu DB...
+        try (InputStream in = AppConfig.class.getClassLoader().getResourceAsStream("application-local.properties")) {
+            if (in != null) props.load(new java.io.InputStreamReader(in, java.nio.charset.StandardCharsets.UTF_8));
+        } catch (IOException e) {
+            throw new IllegalStateException("Lỗi đọc application-local.properties", e);
+        }
     }
 
     public String get(String key) {

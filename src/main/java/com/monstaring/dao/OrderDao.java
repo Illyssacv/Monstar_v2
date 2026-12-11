@@ -4,6 +4,7 @@ import com.monstaring.model.Order;
 import com.monstaring.model.OrderItem;
 
 import java.math.BigDecimal;
+import com.monstaring.db.Database;
 import java.sql.*;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -28,9 +29,9 @@ public class OrderDao {
         String sql = """
                 INSERT INTO orders (code, customer_id, employee_id, total_amount, discount, final_amount,
                                     payment_method, status, note)
-                VALUES (?, ?, ?, ?, ?, ?, ?, 'PAID', ?) RETURNING id
+                VALUES (?, ?, ?, ?, ?, ?, ?, 'PAID', ?)
                 """;
-        try (PreparedStatement ps = c.prepareStatement(sql)) {
+        try (PreparedStatement ps = c.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
             ps.setString(1, code);
             ps.setObject(2, customerId, Types.INTEGER);
             ps.setInt(3, employeeId);
@@ -39,10 +40,7 @@ public class OrderDao {
             ps.setBigDecimal(6, finalAmount);
             ps.setString(7, paymentMethod);
             ps.setString(8, note);
-            try (ResultSet rs = ps.executeQuery()) {
-                rs.next();
-                return rs.getInt(1);
-            }
+            return Database.insertId(ps);
         }
     }
 
@@ -66,12 +64,12 @@ public class OrderDao {
             throws SQLException {
         StringBuilder sql = new StringBuilder(SELECT);
         List<Object> params = new ArrayList<>();
-        sql.append(" AND o.created_at::date BETWEEN ? AND ?");
+        sql.append(" AND DATE(o.created_at) BETWEEN ? AND ?");
         params.add(from);
         params.add(to);
         if (status != null) { sql.append(" AND o.status = ?"); params.add(status); }
         if (keyword != null) {
-            sql.append(" AND (o.code ILIKE ? OR cu.full_name ILIKE ? OR cu.phone LIKE ?)");
+            sql.append(" AND (o.code LIKE ? OR cu.full_name LIKE ? OR cu.phone LIKE ?)");
             String k = "%" + keyword + "%";
             params.add(k); params.add(k); params.add(k);
         }

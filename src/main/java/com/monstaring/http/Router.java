@@ -134,31 +134,22 @@ public class Router implements HttpHandler {
         }
     }
 
-    /** Lỗi ràng buộc PostgreSQL -> HTTP status dễ hiểu. */
+    /** Lỗi ràng buộc MySQL (theo mã lỗi vendor) -> HTTP status dễ hiểu. */
     private int mapSqlStatus(SQLException e) {
-        String state = e.getSQLState();
-        if (state == null) return 500;
-        return switch (state) {
-            case "23505" -> 409;          // unique_violation
-            case "23503", "23514" -> 400; // foreign_key / check violation
+        return switch (e.getErrorCode()) {
+            case 1062 -> 409;               // ER_DUP_ENTRY
+            case 1451, 1452, 3819 -> 400;   // foreign key / check constraint violation
             default -> 500;
         };
     }
 
     private String mapSqlMessage(SQLException e) {
-        String state = e.getSQLState();
-        if ("23505".equals(state)) return "Dữ liệu bị trùng (đã tồn tại): " + detail(e);
-        if ("23503".equals(state)) return "Dữ liệu liên kết không hợp lệ: " + detail(e);
-        if ("23514".equals(state)) return "Giá trị không hợp lệ: " + detail(e);
-        return "Lỗi cơ sở dữ liệu";
-    }
-
-    private String detail(SQLException e) {
-        if (e instanceof org.postgresql.util.PSQLException p && p.getServerErrorMessage() != null) {
-            String d = p.getServerErrorMessage().getDetail();
-            return d != null ? d : p.getServerErrorMessage().getConstraint();
-        }
-        return e.getMessage();
+        return switch (e.getErrorCode()) {
+            case 1062 -> "Dữ liệu bị trùng (đã tồn tại): " + e.getMessage();
+            case 1451, 1452 -> "Dữ liệu liên kết không hợp lệ: " + e.getMessage();
+            case 3819 -> "Giá trị không hợp lệ: " + e.getMessage();
+            default -> "Lỗi cơ sở dữ liệu";
+        };
     }
 
     // ---------- Khớp đường dẫn ----------

@@ -2,6 +2,7 @@ package com.monstaring.dao;
 
 import com.monstaring.model.Attendance;
 
+import com.monstaring.db.Database;
 import java.sql.*;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -16,7 +17,7 @@ public class AttendanceDao {
             """;
 
     public Optional<Attendance> findToday(Connection c, int employeeId) throws SQLException {
-        try (PreparedStatement ps = c.prepareStatement(SELECT + " WHERE a.employee_id = ? AND a.work_date = CURRENT_DATE FOR UPDATE OF a")) {
+        try (PreparedStatement ps = c.prepareStatement(SELECT + " WHERE a.employee_id = ? AND a.work_date = CURRENT_DATE FOR UPDATE")) {
             ps.setInt(1, employeeId);
             try (ResultSet rs = ps.executeQuery()) {
                 return rs.next() ? Optional.of(map(rs)) : Optional.empty();
@@ -25,12 +26,9 @@ public class AttendanceDao {
     }
 
     public int checkIn(Connection c, int employeeId) throws SQLException {
-        try (PreparedStatement ps = c.prepareStatement("INSERT INTO attendance (employee_id) VALUES (?) RETURNING id")) {
+        try (PreparedStatement ps = c.prepareStatement("INSERT INTO attendance (employee_id, work_date) VALUES (?, CURDATE())", Statement.RETURN_GENERATED_KEYS)) {
             ps.setInt(1, employeeId);
-            try (ResultSet rs = ps.executeQuery()) {
-                rs.next();
-                return rs.getInt(1);
-            }
+            return Database.insertId(ps);
         }
     }
 

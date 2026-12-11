@@ -4,6 +4,7 @@ import com.monstaring.dto.ProductRequest;
 import com.monstaring.model.Product;
 
 import java.math.BigDecimal;
+import com.monstaring.db.Database;
 import java.sql.*;
 import java.util.ArrayList;
 import java.util.List;
@@ -18,12 +19,12 @@ public class ProductDao {
             WHERE p.deleted = FALSE
             """;
 
-    /** Tìm kiếm theo tên/barcode (ILIKE = LIKE không phân biệt hoa thường) + lọc danh mục. */
+    /** Tìm kiếm theo tên/barcode (LIKE với collation _ci không phân biệt hoa thường) + lọc danh mục. */
     public List<Product> search(Connection c, String keyword, Integer categoryId) throws SQLException {
         StringBuilder sql = new StringBuilder(SELECT);
         List<Object> params = new ArrayList<>();
         if (keyword != null) {
-            sql.append(" AND (p.name ILIKE ? OR p.barcode = ?)");
+            sql.append(" AND (p.name LIKE ? OR p.barcode = ?)");
             params.add("%" + keyword + "%");
             params.add(keyword);
         }
@@ -63,9 +64,9 @@ public class ProductDao {
     public int insert(Connection c, ProductRequest r) throws SQLException {
         String sql = """
                 INSERT INTO products (category_id, name, barcode, price, stock_quantity, unit, description, image_url)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 """;
-        try (PreparedStatement ps = c.prepareStatement(sql)) {
+        try (PreparedStatement ps = c.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
             ps.setInt(1, r.categoryId());
             ps.setString(2, r.name());
             ps.setString(3, blankToNull(r.barcode()));
@@ -74,10 +75,7 @@ public class ProductDao {
             ps.setString(6, r.unit() == null ? "cái" : r.unit());
             ps.setString(7, r.description());
             ps.setString(8, r.imageUrl());
-            try (ResultSet rs = ps.executeQuery()) {
-                rs.next();
-                return rs.getInt(1);
-            }
+            return Database.insertId(ps);
         }
     }
 
@@ -114,19 +112,23 @@ public class ProductDao {
 
     /**
      * Cộng/trừ tồn kho an toàn: điều kiện "stock_quantity + delta >= 0" nằm ngay trong UPDATE,
-     * PostgreSQL khóa dòng nên 2 thu ngân bán cùng lúc cũng không thể làm âm kho.
+     * DB khóa dòng nên 2 thu ngân bán cùng lúc cũng không thể làm âm kho.
      * @return giá bán hiện tại nếu thành công, null nếu không đủ hàng / không tồn tại.
      */
     public BigDecimal changeStock(Connection c, int productId, int delta) throws SQLException {
         String sql = """
                 UPDATE products SET stock_quantity = stock_quantity + ?, version = version + 1
                 WHERE id = ? AND deleted = FALSE AND stock_quantity + ? >= 0
-                RETURNING price
                 """;
         try (PreparedStatement ps = c.prepareStatement(sql)) {
             ps.setInt(1, delta);
             ps.setInt(2, productId);
             ps.setInt(3, delta);
+            if (ps.executeUpdate() == 0) return null;
+        }
+        // MySQL không có RETURNING: dòng đã bị UPDATE khóa trong transaction nên đọc lại giá vẫn nhất quán
+        try (PreparedStatement ps = c.prepareStatement("SELECT price FROM products WHERE id = ?")) {
+            ps.setInt(1, productId);
             try (ResultSet rs = ps.executeQuery()) {
                 return rs.next() ? rs.getBigDecimal(1) : null;
             }

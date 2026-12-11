@@ -2,6 +2,7 @@ package com.monstaring.dao;
 
 import com.monstaring.model.Category;
 
+import com.monstaring.db.Database;
 import java.sql.*;
 import java.util.ArrayList;
 import java.util.List;
@@ -29,14 +30,11 @@ public class CategoryDao {
     }
 
     public int insert(Connection c, String name, String description) throws SQLException {
-        String sql = "INSERT INTO categories (name, description) VALUES (?, ?) RETURNING id";
-        try (PreparedStatement ps = c.prepareStatement(sql)) {
+        String sql = "INSERT INTO categories (name, description) VALUES (?, ?)";
+        try (PreparedStatement ps = c.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
             ps.setString(1, name);
             ps.setString(2, description);
-            try (ResultSet rs = ps.executeQuery()) {
-                rs.next();
-                return rs.getInt(1);
-            }
+            return Database.insertId(ps);
         }
     }
 

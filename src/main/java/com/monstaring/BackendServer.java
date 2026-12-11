@@ -29,7 +29,7 @@ public final class BackendServer {
     private BackendServer() {}
 
     /**
-     * Khởi động HTTP REST API server và kết nối pool HikariCP tới PostgreSQL.
+     * Khởi động HTTP REST API server và kết nối pool HikariCP tới MySQL.
      * Nếu server đã chạy sẵn trong tiến trình hiện tại thì trả về instance đang chạy.
      *
      * @param config cấu hình đọc từ {@code application.properties} / biến môi trường

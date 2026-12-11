@@ -1,3 +1,4 @@
+SET NAMES utf8mb4;
 -- =====================================================================
 --  Dữ liệu mẫu. Mật khẩu của cả 3 tài khoản: 123456 (Argon2id)
 -- =====================================================================
@@ -34,7 +35,7 @@ INSERT INTO shift_types (name, start_time, end_time) VALUES
 ('Ca tối',  '17:30', '22:00');
 
 INSERT INTO schedules (employee_id, shift_type_id, work_date) VALUES
-(2, 1, CURRENT_DATE), (3, 2, CURRENT_DATE), (2, 2, CURRENT_DATE + 1);
+(2, 1, CURRENT_DATE), (3, 2, CURRENT_DATE), (2, 2, CURRENT_DATE + INTERVAL 1 DAY);
 
 -- Một hóa đơn mẫu
 INSERT INTO orders (code, customer_id, employee_id, total_amount, discount, final_amount, payment_method)
@@ -45,4 +46,4 @@ INSERT INTO order_details (order_id, product_id, quantity, unit_price, subtotal)
 (1, 4, 1,  45000,  45000);
 
 -- Mã thẻ chấm công mẫu: NV001 / NV002 / NV003 (lưu SHA-256, khớp HashUtil.sha256 bên Java)
-UPDATE employees SET barcode_hash = encode(sha256(convert_to('NV00' || id, 'UTF8')), 'hex');
+UPDATE employees SET barcode_hash = SHA2(CONCAT('NV00', id), 256);

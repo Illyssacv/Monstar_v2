@@ -64,7 +64,7 @@ public class HelloApplication extends Application {
                     },
                     msg -> loginView.setServerStatus(true, msg),
                     err -> loginView.setServerStatus(false,
-                            "Không khởi động được API nội bộ (" + err + "). Kiểm tra PostgreSQL & application.properties, hoặc chạy server riêng.")
+                            "Không khởi động được API nội bộ (" + err + "). Kiểm tra MySQL & application.properties, hoặc chạy server riêng.")
             );
         } else {
             loginView.setServerStatus(true, "Chế độ kết nối API server ngoài: " + apiBaseUrl);

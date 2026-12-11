@@ -3,6 +3,7 @@ package com.monstaring.dao;
 import com.monstaring.model.Schedule;
 import com.monstaring.model.ShiftType;
 
+import com.monstaring.db.Database;
 import java.sql.*;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -48,15 +49,12 @@ public class ScheduleDao {
     }
 
     public int insert(Connection c, int employeeId, int shiftTypeId, LocalDate workDate) throws SQLException {
-        String sql = "INSERT INTO schedules (employee_id, shift_type_id, work_date) VALUES (?, ?, ?) RETURNING id";
-        try (PreparedStatement ps = c.prepareStatement(sql)) {
+        String sql = "INSERT INTO schedules (employee_id, shift_type_id, work_date) VALUES (?, ?, ?)";
+        try (PreparedStatement ps = c.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
             ps.setInt(1, employeeId);
             ps.setInt(2, shiftTypeId);
             ps.setObject(3, workDate);
-            try (ResultSet rs = ps.executeQuery()) {
-                rs.next();
-                return rs.getInt(1);
-            }
+            return Database.insertId(ps);
         }
     }
 
