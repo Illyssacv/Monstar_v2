@@ -1,9 +1,13 @@
 # Mon Staring – Quản lý Pet Shop (Swing + MySQL)
 
-Ứng dụng desktop **Java Swing** (look and feel **FlatLaf**, có chế độ sáng / tối) kết nối thẳng **MySQL** qua JDBC. Không còn HTTP API: giao diện gọi trực tiếp tầng Service.
+Ứng dụng desktop **Java Swing** (look and feel **FlatLaf**, có chế độ sáng / tối) dùng **MySQL**, tổ chức theo **Clean Architecture**: nghiệp vụ không phụ thuộc vào MySQL hay Swing.
 
 ```
-Swing UI (com.monstaring.ui)  ──gọi hàm──►  Service  ──►  DAO (JDBC, HikariCP)  ──►  MySQL pet_shop_db
+presentation (Swing) ─┐
+                      ├─► application (use case + port) ─► domain (entity)
+infrastructure (JDBC, ┘        ▲ interface
+ Argon2, config) ──── hiện thực ┘
+bootstrap: ráp tất cả lại, chạy main()
 ```
 
 > Nhánh này (`feature/mysql-swing`) là bản Swing + MySQL. Bản PostgreSQL + JavaFX + REST API nằm ở nhánh `main`.
@@ -15,19 +19,19 @@ Swing UI (com.monstaring.ui)  ──gọi hàm──►  Service  ──►  DAO
 **Bước 1 – Tạo database**
 
 ```sql
-CREATE DATABASE pet_shop_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE DATABASE monstaring_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 ```
 
-> ⚠️ `01_schema.sql` **xóa (DROP) rồi tạo lại** các bảng. Nếu máy đã có database `pet_shop_db` của project khác, hãy đặt tên khác (vd. `monstaring_db`) và sửa `db.url` ở bước 3.
+> ⚠️ `01_schema.sql` **xóa (DROP) rồi tạo lại** các bảng – luôn chạy vào database riêng của app, đừng chạy vào database của project khác.
 
 **Bước 2 – Tạo bảng và dữ liệu mẫu** (đúng thứ tự)
 
 ```powershell
-mysql -u root -p --default-character-set=utf8mb4 pet_shop_db -e "source database/01_schema.sql"
+mysql -u root -p --default-character-set=utf8mb4 monstaring_db -e "source database/01_schema.sql"
 ```
 
 ```powershell
-mysql -u root -p --default-character-set=utf8mb4 pet_shop_db -e "source database/02_seed.sql"
+mysql -u root -p --default-character-set=utf8mb4 monstaring_db -e "source database/02_seed.sql"
 ```
 
 Không có `mysql` trong PATH thì mở 2 file này bằng MySQL Workbench / IntelliJ Database rồi chạy.
@@ -37,8 +41,10 @@ Không có `mysql` trong PATH thì mở 2 file này bằng MySQL Workbench / Int
 `src/main/resources/application.properties` (được commit):
 
 ```properties
-db.url=jdbc:mysql://localhost:3306/pet_shop_db
+db.url=jdbc:mysql://localhost:3306/monstaring_db
 db.username=root
+admin.username=admin      # tài khoản admin tự tạo khi khởi động
+admin.password=admin123
 ui.theme=light            # light | dark
 ```
 
@@ -48,7 +54,7 @@ Mật khẩu MySQL đặt trong file **`src/main/resources/application-local.pro
 db.password=<mật khẩu MySQL>
 ```
 
-Hoặc dùng biến môi trường: `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `UI_THEME`.
+Hoặc dùng biến môi trường: `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `ADMIN_USERNAME`, `ADMIN_PASSWORD`, `UI_THEME`.
 
 **Bước 4 – Chạy**
 
@@ -56,46 +62,55 @@ Hoặc dùng biến môi trường: `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `UI_
 .\mvnw.cmd compile exec:java
 ```
 
-Hoặc trong IntelliJ: Run `com.monstaring.App`.
+Hoặc trong IntelliJ: Run `com.monstaring.bootstrap.Main`.
 
-**Bước 5 – Đăng nhập** (mật khẩu chung `123456`)
+**Bước 5 – Đăng nhập**
+
+Lần khởi động đầu tiên app **tự tạo tài khoản admin** (vai trò MANAGER – toàn quyền) nếu chưa có: `admin` / `admin123`. Đổi mật khẩu ngay trong màn Nhân viên. Các tài khoản mẫu từ `02_seed.sql` dùng mật khẩu `123456`:
 
 | Tài khoản | Vai trò | Màn hình mở đầu |
 |---|---|---|
+| `admin` | MANAGER | Báo cáo |
 | `manager01` | MANAGER | Báo cáo |
 | `cashier01` | CASHIER | Bán hàng (POS) |
 | `assistant01` | ASSISTANT | Sản phẩm |
 
 Mã thẻ chấm công mẫu: `NV001`, `NV002`, `NV003`.
 
-## 2. Cấu trúc code
+## 2. Cấu trúc code (Clean Architecture)
+
+Quy tắc phụ thuộc: **chỉ hướng vào trong** – `domain` không import gì của tầng khác, `application` không biết JDBC / Swing, `presentation` không biết hạ tầng.
 
 ```
-database/            01_schema.sql, 02_seed.sql (MySQL)
-docs/                ERD
 src/main/java/com/monstaring/
-  App                 main(): cài FlatLaf, mở MainFrame
-  Services            kết nối DB + ráp DAO → Service; giữ người dùng đang đăng nhập
-  ui/
-    MainFrame         cửa sổ chính: kết nối DB ở nền → LoginPanel → Shell
-    LoginPanel        màn đăng nhập
-    Shell             sidebar menu theo quyền, nút sáng/tối, đăng xuất, thanh trạng thái
-    Ui                helper: chạy nền (SwingWorker), báo lỗi, form, combo, định dạng tiền/ngày
-    BeanTable         JTable hiển thị List<T>, khai báo cột bằng lambda
-    view/             9 màn hình *View
-  service/   nghiệp vụ + validate + transaction (ném AppException khi dữ liệu sai)
-  dao/       SQL thuần qua JDBC
-  db/ config/ security/ model/ dto/ util/
+  domain/                    LÕI – không phụ thuộc thư viện nào
+    model/                   entity: Product, Order, Employee, Role...
+    exception/               BusinessException (lỗi nghiệp vụ)
+  application/               USE CASE
+    service/                 AuthService, OrderService... + Validate
+    port/                    interface: XxxRepository, TransactionManager, PasswordHasher
+    dto/                     dữ liệu vào/ra của use case
+    auth/                    Session, SessionStore
+    AppServices              các use case giao cho tầng giao diện + người dùng đang đăng nhập
+  infrastructure/            HIỆN THỰC PORT
+    persistence/             Jdbc (HikariCP, transaction theo luồng, dịch lỗi MySQL), JdbcXxxRepository
+    security/                Argon2PasswordHasher
+    config/                  AppConfig (application.properties + application-local + biến môi trường)
+  presentation/swing/        GIAO DIỆN
+    MainFrame, LoginPanel, Shell, Ui, BeanTable, view/ (9 màn hình)
+  bootstrap/                 COMPOSITION ROOT
+    Main                     main(): FlatLaf, mở MainFrame
+    Container                tạo Jdbc → repository → service → AppServices; tạo admin mặc định
 ```
 
-Phân lớp: **View → Service → DAO → MySQL**. View không viết SQL, DAO không chứa nghiệp vụ.
+Ví dụ một luồng: `PosView` → `OrderService.checkout()` → `TransactionManager.inTransaction(...)` → `ProductRepository`, `OrderRepository`... (interface) → `JdbcProductRepository`, `JdbcOrderRepository` (MySQL). Đổi sang PostgreSQL chỉ cần viết lại `infrastructure/persistence`, không đụng service hay giao diện.
 
 ## 3. Các luồng chính
 
 ### Khởi động
 
-1. `App.main` đọc cấu hình, cài FlatLaf (accent `#2F6FED`, bo góc), mở `MainFrame`.
-2. `MainFrame` hiện `LoginPanel` ngay, đồng thời tạo `Services` ở luồng nền (khởi tạo HikariCP → MySQL).
+1. `bootstrap.Main` đọc cấu hình, cài FlatLaf (accent `#2F6FED`, bo góc), mở `MainFrame`.
+2. `MainFrame` hiện `LoginPanel` ngay, đồng thời ở luồng nền gọi `Container`: kết nối MySQL, ráp repository → service, tạo tài khoản admin nếu chưa có.
 3. Kết nối lỗi ⇒ nút Đăng nhập bị khóa, hiện lý do (sai mật khẩu, MySQL chưa chạy…).
 
 ### Đăng nhập & phân quyền
@@ -113,13 +128,13 @@ Trong màn Sản phẩm, chỉ MANAGER thấy nút Thêm/Sửa/Xóa; trong Hóa 
 
 ### Mọi thao tác dữ liệu
 
-View gọi `Ui.run(this, () -> service.xxx(...), kếtQuả -> ...)`: truy vấn chạy trên `SwingWorker` (giao diện không bị đơ), xong thì cập nhật bảng trên luồng giao diện. Lỗi nghiệp vụ (`AppException`) và lỗi MySQL (trùng dữ liệu 1062, khóa ngoại 1451/1452, CHECK 3819) hiện thành hộp thoại tiếng Việt. Thành công hiện ở thanh trạng thái dưới cùng.
+View gọi `Ui.run(this, () -> service.xxx(...), kếtQuả -> ...)`: truy vấn chạy trên `SwingWorker` (giao diện không bị đơ), xong thì cập nhật bảng trên luồng giao diện. Lỗi nghiệp vụ (`BusinessException`) hiện thành hộp thoại tiếng Việt; lỗi ràng buộc MySQL (trùng 1062, khóa ngoại 1451/1452, CHECK 3819) được `Jdbc` dịch sang `BusinessException` ngay ở tầng hạ tầng. Thành công hiện ở thanh trạng thái dưới cùng.
 
 ### Bán hàng (POS) – một transaction
 
 1. Quét barcode (khớp đúng 1 sản phẩm ⇒ tự vào giỏ) hoặc bấm ô sản phẩm.
 2. Chỉnh số lượng (+ / −), chọn khách, giảm giá, phương thức CASH / QR / CARD.
-3. `OrderService.checkout` trong **một transaction**: trừ kho có điều kiện (thiếu hàng ⇒ rollback), ghi `orders` + `order_details`, ghi `inventory_transactions` loại `SALE`, cộng điểm khách.
+3. `OrderService.checkout` trong **một transaction** (`TransactionManager.inTransaction`): trừ kho có điều kiện (thiếu hàng ⇒ rollback), ghi `orders` + `order_details`, ghi `inventory_transactions` loại `SALE`, cộng điểm khách.
 4. Hủy hóa đơn ở màn Hóa đơn ⇒ hoàn kho, ghi phiếu `ADJUST`.
 
 ### Kho hàng
@@ -149,8 +164,9 @@ Thao tác chung: chọn dòng rồi bấm **Sửa / Xóa**, hoặc **nhấp đú
 ## 5. Thêm một chức năng mới
 
 1. **DB:** thêm bảng/cột vào `database/01_schema.sql` (dữ liệu mẫu vào `02_seed.sql`).
-2. **Model / DTO:** `model/` (dữ liệu đọc ra), `dto/` (dữ liệu nhập vào).
-3. **DAO:** viết SQL trong `dao/XxxDao`.
-4. **Service:** nghiệp vụ + `Validate` + `Database.tx(...)` trong `service/XxxService`; dữ liệu sai thì ném `AppException`.
-5. **Ráp:** khởi tạo DAO + Service trong `Services`.
-6. **Màn hình:** tạo `ui/view/XxxView extends JPanel` (dùng `Ui.page`, `BeanTable`, `Ui.run`), thêm 1 dòng `addMenu(...)` trong `Shell` với quyền tối thiểu.
+2. **Domain:** entity trong `domain/model`.
+3. **Port:** khai báo `application/port/XxxRepository` (interface, không dùng kiểu của java.sql).
+4. **Use case:** `application/service/XxxService` – nghiệp vụ, `Validate`, `tx.inTransaction(...)` khi cần nhiều thao tác; dữ liệu sai thì ném `BusinessException`.
+5. **Hạ tầng:** `infrastructure/persistence/JdbcXxxRepository implements XxxRepository`, mỗi hàm bọc trong `jdbc.call(c -> ...)`.
+6. **Ráp:** tạo repository + service trong `bootstrap/Container`, thêm field vào `AppServices`.
+7. **Màn hình:** `presentation/swing/view/XxxView extends JPanel` (dùng `Ui.page`, `BeanTable`, `Ui.run`), thêm 1 dòng `addMenu(...)` trong `Shell`.
