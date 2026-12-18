@@ -2,7 +2,6 @@ package com.monstaring.service;
 
 import com.monstaring.dao.CategoryDao;
 import com.monstaring.db.Database;
-import com.monstaring.http.ApiException;
 import com.monstaring.model.Category;
 
 import java.sql.SQLException;
@@ -28,7 +27,7 @@ public class CategoryService {
     public Category update(int id, Category r) throws SQLException {
         String name = Validate.required(r.name(), "Tên danh mục");
         if (!Database.run(c -> dao.update(c, id, name, r.description()))) {
-            throw ApiException.notFound("Không tìm thấy danh mục #" + id);
+            throw AppException.notFound("Không tìm thấy danh mục #" + id);
         }
         return new Category(id, name, r.description());
     }
@@ -36,9 +35,9 @@ public class CategoryService {
     public void delete(int id) throws SQLException {
         Database.tx(c -> {
             if (dao.countActiveProducts(c, id) > 0) {
-                throw ApiException.conflict("Danh mục còn sản phẩm, hãy chuyển/xóa sản phẩm trước");
+                throw AppException.conflict("Danh mục còn sản phẩm, hãy chuyển/xóa sản phẩm trước");
             }
-            if (!dao.softDelete(c, id)) throw ApiException.notFound("Không tìm thấy danh mục #" + id);
+            if (!dao.softDelete(c, id)) throw AppException.notFound("Không tìm thấy danh mục #" + id);
             return null;
         });
     }

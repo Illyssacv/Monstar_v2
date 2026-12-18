@@ -6,7 +6,6 @@ import com.monstaring.dao.OrderDao;
 import com.monstaring.dao.ProductDao;
 import com.monstaring.db.Database;
 import com.monstaring.dto.CheckoutRequest;
-import com.monstaring.http.ApiException;
 import com.monstaring.model.Order;
 import com.monstaring.model.OrderItem;
 
@@ -47,7 +46,7 @@ public class OrderService {
      *  3. Ghi inventory_transactions (SALE), cộng điểm khách hàng
      */
     public Order checkout(CheckoutRequest req, int employeeId) throws SQLException {
-        if (req.items() == null || req.items().isEmpty()) throw ApiException.badRequest("Giỏ hàng đang trống");
+        if (req.items() == null || req.items().isEmpty()) throw AppException.badRequest("Giỏ hàng đang trống");
         String payment = req.paymentMethod() == null ? "CASH"
                 : Validate.oneOf(req.paymentMethod(), "Phương thức thanh toán", "CASH", "QR", "CARD");
         BigDecimal discount = req.discount() == null ? BigDecimal.ZERO : Validate.nonNegative(req.discount(), "Giảm giá");
@@ -61,7 +60,7 @@ public class OrderService {
 
         int orderId = Database.tx(c -> {
             if (req.customerId() != null && customerDao.findById(c, req.customerId()).isEmpty()) {
-                throw ApiException.badRequest("Khách hàng #" + req.customerId() + " không tồn tại");
+                throw AppException.badRequest("Khách hàng #" + req.customerId() + " không tồn tại");
             }
 
             List<OrderItem> items = new ArrayList<>();
@@ -72,14 +71,14 @@ public class OrderService {
                 if (price == null) {
                     String name = productDao.findById(c, pid).map(p -> p.name() + " (còn " + p.stockQuantity() + ")")
                             .orElse("#" + pid);
-                    throw ApiException.conflict("Không đủ tồn kho: " + name);
+                    throw AppException.conflict("Không đủ tồn kho: " + name);
                 }
                 BigDecimal subtotal = price.multiply(BigDecimal.valueOf(qty));
                 items.add(new OrderItem(pid, null, qty, price, subtotal));
                 total = total.add(subtotal);
             }
 
-            if (discount.compareTo(total) > 0) throw ApiException.badRequest("Giảm giá lớn hơn tổng tiền");
+            if (discount.compareTo(total) > 0) throw AppException.badRequest("Giảm giá lớn hơn tổng tiền");
             BigDecimal finalAmount = total.subtract(discount);
 
             int id = orderDao.insertOrder(c, newCode(), req.customerId(), employeeId, total, discount,
@@ -102,15 +101,15 @@ public class OrderService {
 
     public Order get(int id) throws SQLException {
         return Database.run(c -> orderDao.findById(c, id))
-                .orElseThrow(() -> ApiException.notFound("Không tìm thấy hóa đơn #" + id));
+                .orElseThrow(() -> AppException.notFound("Không tìm thấy hóa đơn #" + id));
     }
 
     /** Đổi trạng thái. Hủy hóa đơn đã thanh toán sẽ hoàn lại tồn kho và trừ điểm. */
     public Order changeStatus(int id, String newStatus, int employeeId) throws SQLException {
         Validate.oneOf(newStatus, "Trạng thái", "PENDING", "PAID", "CANCELLED");
         Database.tx(c -> {
-            Order o = orderDao.findById(c, id).orElseThrow(() -> ApiException.notFound("Không tìm thấy hóa đơn #" + id));
-            if ("CANCELLED".equals(o.status())) throw ApiException.conflict("Hóa đơn đã hủy, không thể đổi trạng thái");
+            Order o = orderDao.findById(c, id).orElseThrow(() -> AppException.notFound("Không tìm thấy hóa đơn #" + id));
+            if ("CANCELLED".equals(o.status())) throw AppException.conflict("Hóa đơn đã hủy, không thể đổi trạng thái");
 
             if ("CANCELLED".equals(newStatus) && "PAID".equals(o.status())) {
                 for (OrderItem it : o.items()) {
@@ -128,7 +127,7 @@ public class OrderService {
     }
 
     public void delete(int id) throws SQLException {
-        if (!Database.run(c -> orderDao.softDelete(c, id))) throw ApiException.notFound("Không tìm thấy hóa đơn #" + id);
+        if (!Database.run(c -> orderDao.softDelete(c, id))) throw AppException.notFound("Không tìm thấy hóa đơn #" + id);
     }
 
     private static String newCode() {

@@ -3,7 +3,6 @@ package com.monstaring.service;
 import com.monstaring.dao.EmployeeDao;
 import com.monstaring.db.Database;
 import com.monstaring.dto.EmployeeRequest;
-import com.monstaring.http.ApiException;
 import com.monstaring.model.Employee;
 import com.monstaring.security.PasswordHasher;
 import com.monstaring.security.SessionStore;
@@ -29,14 +28,14 @@ public class EmployeeService {
 
     public Employee get(int id) throws SQLException {
         return Database.run(c -> dao.findById(c, id))
-                .orElseThrow(() -> ApiException.notFound("Không tìm thấy nhân viên #" + id));
+                .orElseThrow(() -> AppException.notFound("Không tìm thấy nhân viên #" + id));
     }
 
     public Employee create(EmployeeRequest r) throws SQLException {
         String fullName = Validate.required(r.fullName(), "Họ tên");
         String username = Validate.required(r.username(), "Tên đăng nhập");
         String password = Validate.required(r.password(), "Mật khẩu");
-        if (password.length() < 6) throw ApiException.badRequest("Mật khẩu tối thiểu 6 ký tự");
+        if (password.length() < 6) throw AppException.badRequest("Mật khẩu tối thiểu 6 ký tự");
         Validate.required(r.role(), "Vai trò");
         String phone = Validate.phone(r.phone(), false);
         String cardCode = Validate.trimToNull(r.cardCode());
@@ -52,7 +51,7 @@ public class EmployeeService {
         Validate.required(r.role(), "Vai trò");
         String status = r.status() == null ? "ACTIVE" : Validate.oneOf(r.status(), "Trạng thái", "ACTIVE", "INACTIVE");
         String newPassword = Validate.trimToNull(r.password());
-        if (newPassword != null && newPassword.length() < 6) throw ApiException.badRequest("Mật khẩu tối thiểu 6 ký tự");
+        if (newPassword != null && newPassword.length() < 6) throw AppException.badRequest("Mật khẩu tối thiểu 6 ký tự");
         String cardCode = Validate.trimToNull(r.cardCode());
 
         Database.run(c -> dao.update(c, id, fullName, r.role(), Validate.phone(r.phone(), false),
@@ -64,8 +63,8 @@ public class EmployeeService {
     }
 
     public void deactivate(int id, int currentEmployeeId) throws SQLException {
-        if (id == currentEmployeeId) throw ApiException.badRequest("Không thể tự khóa tài khoản của chính mình");
-        if (!Database.run(c -> dao.deactivate(c, id))) throw ApiException.notFound("Không tìm thấy nhân viên #" + id);
+        if (id == currentEmployeeId) throw AppException.badRequest("Không thể tự khóa tài khoản của chính mình");
+        if (!Database.run(c -> dao.deactivate(c, id))) throw AppException.notFound("Không tìm thấy nhân viên #" + id);
         sessions.removeByEmployee(id);
     }
 }

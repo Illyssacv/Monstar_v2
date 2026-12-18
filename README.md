@@ -1,15 +1,16 @@
-# Mon Staring – Quản lý Pet Shop
+# Mon Staring – Quản lý Pet Shop (Swing + MySQL)
 
-JavaFX desktop + REST API viết bằng Core Java (`com.sun.net.httpserver`) + MySQL. Một project Maven, chạy chung một tiến trình (hoặc tách backend ra chạy riêng).
+Ứng dụng desktop **Java Swing** (look and feel **FlatLaf**, có chế độ sáng / tối) kết nối thẳng **MySQL** qua JDBC. Không còn HTTP API: giao diện gọi trực tiếp tầng Service.
 
 ```
-JavaFX UI  ──HTTP/JSON + Bearer token──►  HttpServer :8080/api  ──JDBC (HikariCP)──►  MySQL pet_shop_db
-(com.example.demofx)                      (com.monstaring)
+Swing UI (com.monstaring.ui)  ──gọi hàm──►  Service  ──►  DAO (JDBC, HikariCP)  ──►  MySQL pet_shop_db
 ```
 
-## 1. Cài đặt & chạy (từng bước)
+> Nhánh này (`feature/mysql-swing`) là bản Swing + MySQL. Bản PostgreSQL + JavaFX + REST API nằm ở nhánh `main`.
 
-**Yêu cầu:** JDK 21+, MySQL 8.0+. Maven không cần cài (dùng `mvnw`).
+## 1. Cài đặt & chạy
+
+**Yêu cầu:** JDK 21+, MySQL 8.0.16+. Maven không cần cài (dùng `mvnw`).
 
 **Bước 1 – Tạo database**
 
@@ -17,7 +18,9 @@ JavaFX UI  ──HTTP/JSON + Bearer token──►  HttpServer :8080/api  ──
 CREATE DATABASE pet_shop_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 ```
 
-**Bước 2 – Tạo bảng và dữ liệu mẫu** (chạy đúng thứ tự)
+> ⚠️ `01_schema.sql` **xóa (DROP) rồi tạo lại** các bảng. Nếu máy đã có database `pet_shop_db` của project khác, hãy đặt tên khác (vd. `monstaring_db`) và sửa `db.url` ở bước 3.
+
+**Bước 2 – Tạo bảng và dữ liệu mẫu** (đúng thứ tự)
 
 ```powershell
 mysql -u root -p --default-character-set=utf8mb4 pet_shop_db -e "source database/01_schema.sql"
@@ -27,28 +30,33 @@ mysql -u root -p --default-character-set=utf8mb4 pet_shop_db -e "source database
 mysql -u root -p --default-character-set=utf8mb4 pet_shop_db -e "source database/02_seed.sql"
 ```
 
-**Bước 3 – Cấu hình kết nối** trong `src/main/resources/application.properties`
+Không có `mysql` trong PATH thì mở 2 file này bằng MySQL Workbench / IntelliJ Database rồi chạy.
+
+**Bước 3 – Cấu hình kết nối**
+
+`src/main/resources/application.properties` (được commit):
 
 ```properties
 db.url=jdbc:mysql://localhost:3306/pet_shop_db
 db.username=root
-api.embedded=true          # true: app JavaFX tự bật API server nội bộ
-api.base-url=http://localhost:8080/api
+ui.theme=light            # light | dark
 ```
 
-Mật khẩu **không** để trong file trên: tạo `src/main/resources/application-local.properties` (đã gitignore) với dòng `db.password=<mật khẩu mysql>`.
+Mật khẩu MySQL đặt trong file **`src/main/resources/application-local.properties`** (đã `.gitignore`, không commit):
 
-Mọi key đều ghi đè được bằng biến môi trường: `db.url` → `DB_URL`, `api.embedded` → `API_EMBEDDED`, …
+```properties
+db.password=<mật khẩu MySQL>
+```
 
-**Bước 4 – Chạy ứng dụng**
+Hoặc dùng biến môi trường: `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `UI_THEME`.
+
+**Bước 4 – Chạy**
 
 ```powershell
-.\mvnw.cmd javafx:run
+.\mvnw.cmd compile exec:java
 ```
 
-Hoặc trong IntelliJ: Run `Launcher.java`.
-
-Chỉ chạy backend (không UI): Run `com.monstaring.Main`, rồi đặt `api.embedded=false` ở client.
+Hoặc trong IntelliJ: Run `com.monstaring.App`.
 
 **Bước 5 – Đăng nhập** (mật khẩu chung `123456`)
 
@@ -60,124 +68,89 @@ Chỉ chạy backend (không UI): Run `com.monstaring.Main`, rồi đặt `api.e
 
 Mã thẻ chấm công mẫu: `NV001`, `NV002`, `NV003`.
 
-## 4. Tài liệu API
-
-- Tài liệu REST API chi tiết (kèm JSON request/response và ví dụ PowerShell): [docs/API.md](docs/API.md)
-- Đặc tả OpenAPI 3.0: [src/main/resources/swagger/openapi.yaml](src/main/resources/swagger/openapi.yaml) — xem trực tiếp tại <http://localhost:8080/swagger/>, hoặc import link `http://localhost:8080/swagger/openapi.yaml` vào Postman / Insomnia
-
-
 ## 2. Cấu trúc code
 
 ```
-database/            01_schema.sql, 02_seed.sql
-src/main/resources/swagger/   openapi.yaml + index.html (Swagger UI tại /swagger/)
-docs/                ERD (png/svg/drawio)
-src/main/java/
-  com/example/demofx/        ── CLIENT (JavaFX)
-    Launcher, HelloApplication   khởi động app, bật API nội bộ, đổi màn Login ↔ MainShell
-    api/   ApiClient (HttpClient + Bearer), FxAsync (chạy nền), SessionContext
-    ui/    LoginView, MainShell (sidebar theo quyền) + 9 màn hình *View
-  com/monstaring/            ── BACKEND (REST API)
-    BackendServer, Main          ráp DAO → Service → Handler → Router, mở port
-    http/      Router (khớp route, CORS, kiểm tra token + quyền, map lỗi SQL → HTTP)
-    handler/   đọc request, gọi service, trả JSON
-    service/   nghiệp vụ + validate + transaction
-    dao/       SQL thuần qua JDBC
-    db/ config/ security/ model/ dto/ util/
+database/            01_schema.sql, 02_seed.sql (MySQL)
+docs/                ERD
+src/main/java/com/monstaring/
+  App                 main(): cài FlatLaf, mở MainFrame
+  Services            kết nối DB + ráp DAO → Service; giữ người dùng đang đăng nhập
+  ui/
+    MainFrame         cửa sổ chính: kết nối DB ở nền → LoginPanel → Shell
+    LoginPanel        màn đăng nhập
+    Shell             sidebar menu theo quyền, nút sáng/tối, đăng xuất, thanh trạng thái
+    Ui                helper: chạy nền (SwingWorker), báo lỗi, form, combo, định dạng tiền/ngày
+    BeanTable         JTable hiển thị List<T>, khai báo cột bằng lambda
+    view/             9 màn hình *View
+  service/   nghiệp vụ + validate + transaction (ném AppException khi dữ liệu sai)
+  dao/       SQL thuần qua JDBC
+  db/ config/ security/ model/ dto/ util/
 ```
 
-Phân lớp backend: **Router → Handler → Service → DAO → MySQL**. Handler không chứa SQL, DAO không chứa nghiệp vụ.
+Phân lớp: **View → Service → DAO → MySQL**. View không viết SQL, DAO không chứa nghiệp vụ.
 
 ## 3. Các luồng chính
 
 ### Khởi động
 
-1. `Launcher` → `HelloApplication.start()` đọc `application.properties`.
-2. Hiện `LoginView` ngay, đồng thời chạy nền `BackendServer.start()` nếu `api.embedded=true`.
-3. `BackendServer`: khởi tạo HikariCP → tạo DAO → Service → Handler → đăng ký route vào `Router` → mở `HttpServer` tại `/api`.
-4. Port 8080 đã bị chiếm (`BindException`) ⇒ client dùng luôn server đang chạy.
+1. `App.main` đọc cấu hình, cài FlatLaf (accent `#2F6FED`, bo góc), mở `MainFrame`.
+2. `MainFrame` hiện `LoginPanel` ngay, đồng thời tạo `Services` ở luồng nền (khởi tạo HikariCP → MySQL).
+3. Kết nối lỗi ⇒ nút Đăng nhập bị khóa, hiện lý do (sai mật khẩu, MySQL chưa chạy…).
 
 ### Đăng nhập & phân quyền
 
-1. `LoginView` gửi `POST /api/auth/login {username, password}`.
-2. `AuthService` tìm nhân viên, so mật khẩu bằng **Argon2id**, rồi chặn tài khoản không `ACTIVE` (`403`).
-3. Tạo token ngẫu nhiên 256-bit lưu trong `SessionStore` (RAM, hết hạn sau `session.timeout-minutes` không hoạt động).
-4. Client lưu token, mọi request sau gắn `Authorization: Bearer <token>`.
-5. `Router` kiểm tra token + quyền tối thiểu của route. Thứ bậc: **MANAGER ⊇ CASHIER ⊇ ASSISTANT**.
-6. Nhận `401` ⇒ client tự quay về màn đăng nhập.
+1. `AuthService.login` tìm nhân viên, so mật khẩu bằng **Argon2id**, chặn tài khoản không `ACTIVE`.
+2. `Shell` chỉ hiện menu mà vai trò được phép: **MANAGER ⊇ CASHIER ⊇ ASSISTANT**.
 
-### Bán hàng (POS checkout) – một transaction
+| Màn hình | Quyền tối thiểu |
+|---|---|
+| Sản phẩm, Kho hàng, Chấm công & Lịch | ASSISTANT |
+| Bán hàng (POS), Hóa đơn, Khách hàng | CASHIER |
+| Danh mục, Nhân viên, Báo cáo | MANAGER |
 
-1. Thu ngân quét barcode/chọn sản phẩm → giỏ hàng, chọn khách, giảm giá, phương thức CASH/QR/CARD.
-2. `POST /api/orders/checkout`.
-3. `OrderService.checkout` trong **một transaction**:
-   1. Trừ kho từng sản phẩm bằng `UPDATE … WHERE stock_quantity >= qty` — thiếu hàng ⇒ rollback toàn bộ.
-   2. Ghi `orders` + `order_details`.
-   3. Ghi `inventory_transactions` loại `SALE`, cộng điểm cho khách.
-4. Hủy hóa đơn (`PUT /api/orders/{id}/status`) ⇒ hoàn kho, ghi phiếu `ADJUST`.
+Trong màn Sản phẩm, chỉ MANAGER thấy nút Thêm/Sửa/Xóa; trong Hóa đơn chỉ MANAGER xóa được; trong Chấm công chỉ MANAGER phân ca và xem bảng chấm công.
+
+### Mọi thao tác dữ liệu
+
+View gọi `Ui.run(this, () -> service.xxx(...), kếtQuả -> ...)`: truy vấn chạy trên `SwingWorker` (giao diện không bị đơ), xong thì cập nhật bảng trên luồng giao diện. Lỗi nghiệp vụ (`AppException`) và lỗi MySQL (trùng dữ liệu 1062, khóa ngoại 1451/1452, CHECK 3819) hiện thành hộp thoại tiếng Việt. Thành công hiện ở thanh trạng thái dưới cùng.
+
+### Bán hàng (POS) – một transaction
+
+1. Quét barcode (khớp đúng 1 sản phẩm ⇒ tự vào giỏ) hoặc bấm ô sản phẩm.
+2. Chỉnh số lượng (+ / −), chọn khách, giảm giá, phương thức CASH / QR / CARD.
+3. `OrderService.checkout` trong **một transaction**: trừ kho có điều kiện (thiếu hàng ⇒ rollback), ghi `orders` + `order_details`, ghi `inventory_transactions` loại `SALE`, cộng điểm khách.
+4. Hủy hóa đơn ở màn Hóa đơn ⇒ hoàn kho, ghi phiếu `ADJUST`.
 
 ### Kho hàng
 
-`POST /api/inventory/adjust` (nhập / xuất / kiểm kê) → cập nhật tồn kho + ghi lịch sử. `CHECK (stock_quantity >= 0)` trong DB chặn âm kho; sửa sản phẩm dùng optimistic lock qua cột `version`.
+Phiếu `IMPORT` (+), `EXPORT` (−), `ADJUST` (± kiểm kê). `CHECK (stock_quantity >= 0)` chặn âm kho; sửa sản phẩm dùng optimistic lock (`version`).
 
 ### Chấm công
 
-`POST /api/attendance/scan {cardCode}` → băm **SHA-256** mã thẻ, tìm nhân viên → chưa check-in hôm nay thì check-in, đã check-in thì check-out, đã check-out rồi thì báo `409`.
+Quét mã thẻ → băm **SHA-256** → tìm nhân viên → chưa check-in thì check-in, đã check-in thì check-out, đã check-out thì báo lỗi.
 
-## 4. Danh sách API & Swagger
-
-**Swagger UI:** khi backend chạy, mở <http://localhost:8080/swagger/> (cần internet để tải giao diện Swagger từ CDN).
-
-1. Mở `POST /auth/login` → **Try it out** → Execute với `manager01` / `123456`.
-2. Copy `token` trong response → bấm **Authorize** (góc phải) → dán token.
-3. Gọi thử bất kỳ endpoint nào. Token được nhớ khi tải lại trang.
-
-Spec nằm ở `src/main/resources/swagger/openapi.yaml` (viết tay, OpenAPI 3.0). **Thêm/sửa route thì nhớ sửa file này.**
-
-Tiền tố `/api`. Cột quyền là vai trò tối thiểu.
-
-| Nhóm | Endpoint | Quyền |
-|---|---|---|
-| Auth | `POST /auth/login` | công khai |
-| | `POST /auth/logout`, `GET /auth/me` | ASSISTANT |
-| Danh mục | `GET /categories` | ASSISTANT |
-| | `POST /categories`, `PUT/DELETE /categories/{id}` | MANAGER |
-| Sản phẩm | `GET /products`, `/products/{id}`, `/products/low-stock`, `/products/barcode/{code}` | ASSISTANT |
-| | `POST /products`, `PUT/DELETE /products/{id}` | MANAGER |
-| Kho | `POST /inventory/adjust`, `GET /inventory/transactions` | ASSISTANT |
-| Hóa đơn | `POST /orders/checkout`, `GET /orders`, `GET /orders/{id}`, `PUT /orders/{id}/status` | CASHIER |
-| | `DELETE /orders/{id}` (xóa mềm) | MANAGER |
-| Khách hàng | `GET/POST /customers`, `GET/PUT/DELETE /customers/{id}` | CASHIER |
-| Nhân viên | `GET/POST /employees`, `GET/PUT/DELETE /employees/{id}` | MANAGER |
-| Chấm công | `POST /attendance/scan` | ASSISTANT |
-| | `GET /attendance` | MANAGER |
-| Lịch làm | `GET /shift-types`, `GET /schedules` | ASSISTANT |
-| | `POST /schedules`, `DELETE /schedules/{id}` | MANAGER |
-| Báo cáo | `GET /reports/sales` | MANAGER |
-
-Lỗi luôn trả `{"error": "..."}`. Lỗi ràng buộc DB: trùng → `409`, sai khóa ngoại / CHECK → `400`.
-
-## 5. Màn hình JavaFX
+## 4. Màn hình
 
 | Màn hình | Use case | Chức năng |
 |---|---|---|
-| `ProductsView` | UC-02, UC-09 | Tìm/lọc, cảnh báo tồn thấp, CRUD (Manager) |
-| `CategoriesView` | UC-03 | CRUD danh mục (Manager) |
-| `InventoryView` | UC-08 | Nhập/xuất/kiểm kê, hàng sắp hết (≤ 10), lịch sử kho |
-| `PosView` | UC-05 | Quét barcode, giỏ hàng, khách hàng, giảm giá, thanh toán |
-| `OrdersView` | UC-07 | Lọc, xem chi tiết, hủy (hoàn kho), xóa mềm |
-| `CustomersView` | UC-06 | CRUD, điểm thưởng |
-| `AttendanceView` | – | Quét thẻ, lịch 7 ngày, phân ca, bảng chấm công |
-| `EmployeesView` | UC-04 | Tài khoản, đổi mật khẩu/mã thẻ, khóa tài khoản |
-| `ReportsView` | UC-01 | KPI, biểu đồ doanh thu theo ngày, top sản phẩm |
+| `ProductsView` | UC-02, UC-09 | Tìm/lọc danh mục, tồn ≤ 10 tô đỏ, thêm/sửa/xóa (Manager) |
+| `CategoriesView` | UC-03 | Thêm/sửa/xóa danh mục |
+| `InventoryView` | UC-08 | Phiếu kho, danh sách sắp hết hàng, lịch sử kho |
+| `PosView` | UC-05 | Lưới sản phẩm, quét barcode, giỏ hàng, thanh toán |
+| `OrdersView` | UC-07 | Lọc theo ngày/trạng thái/từ khóa, chi tiết, hủy (hoàn kho), xóa mềm |
+| `CustomersView` | UC-06 | Tìm, thêm/sửa/xóa, điểm thưởng |
+| `AttendanceView` | – | Quét thẻ, lịch 7 ngày tới, phân ca, bảng chấm công 7 ngày qua |
+| `EmployeesView` | UC-04 | Tài khoản, đổi mật khẩu / mã thẻ, khóa tài khoản |
+| `ReportsView` | UC-01 | KPI, biểu đồ cột doanh thu theo ngày (Java2D), top 5 sản phẩm |
 
-## 6. Thêm một chức năng mới (quy trình)
+Thao tác chung: chọn dòng rồi bấm **Sửa / Xóa**, hoặc **nhấp đúp** để sửa. Nút **Giao diện sáng / tối** ở cuối sidebar.
 
-1. **DB:** thêm bảng/cột vào `database/01_schema.sql` (và dữ liệu vào `02_seed.sql`).
-2. **Model/DTO:** `com.monstaring.model` (dữ liệu trả về), `com.monstaring.dto` (body request).
+## 5. Thêm một chức năng mới
+
+1. **DB:** thêm bảng/cột vào `database/01_schema.sql` (dữ liệu mẫu vào `02_seed.sql`).
+2. **Model / DTO:** `model/` (dữ liệu đọc ra), `dto/` (dữ liệu nhập vào).
 3. **DAO:** viết SQL trong `dao/XxxDao`.
-4. **Service:** nghiệp vụ + `Validate` + transaction trong `service/XxxService`.
-5. **Handler:** đăng ký route với quyền tối thiểu trong `handler/XxxHandler.register(router)`.
-6. **Ráp:** khởi tạo DAO/Service/Handler trong `BackendServer.start()`.
-7. **Swagger:** thêm path + schema vào `src/main/resources/swagger/openapi.yaml`.
-8. **Client:** gọi qua `ApiClient` bên trong `FxAsync.run(...)`, tạo `ui/XxxView` và thêm mục vào `MainShell`.
+4. **Service:** nghiệp vụ + `Validate` + `Database.tx(...)` trong `service/XxxService`; dữ liệu sai thì ném `AppException`.
+5. **Ráp:** khởi tạo DAO + Service trong `Services`.
+6. **Màn hình:** tạo `ui/view/XxxView extends JPanel` (dùng `Ui.page`, `BeanTable`, `Ui.run`), thêm 1 dòng `addMenu(...)` trong `Shell` với quyền tối thiểu.

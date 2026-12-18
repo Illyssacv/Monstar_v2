@@ -3,7 +3,6 @@ package com.monstaring.service;
 import com.monstaring.dao.ScheduleDao;
 import com.monstaring.db.Database;
 import com.monstaring.dto.ScheduleRequest;
-import com.monstaring.http.ApiException;
 import com.monstaring.model.Schedule;
 import com.monstaring.model.ShiftType;
 
@@ -23,7 +22,7 @@ public class ScheduleService {
     }
 
     public List<Schedule> list(LocalDate from, LocalDate to, Integer employeeId) throws SQLException {
-        if (to.isBefore(from)) throw ApiException.badRequest("Ngày kết thúc phải sau ngày bắt đầu");
+        if (to.isBefore(from)) throw AppException.badRequest("Ngày kết thúc phải sau ngày bắt đầu");
         return Database.run(c -> dao.findByRange(c, from, to, employeeId));
     }
 
@@ -36,6 +35,6 @@ public class ScheduleService {
     }
 
     public void delete(int id) throws SQLException {
-        if (!Database.run(c -> dao.delete(c, id))) throw ApiException.notFound("Không tìm thấy lịch #" + id);
+        if (!Database.run(c -> dao.delete(c, id))) throw AppException.notFound("Không tìm thấy lịch #" + id);
     }
 }

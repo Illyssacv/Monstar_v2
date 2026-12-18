@@ -3,7 +3,6 @@ package com.monstaring.service;
 import com.monstaring.dao.AttendanceDao;
 import com.monstaring.dao.EmployeeDao;
 import com.monstaring.db.Database;
-import com.monstaring.http.ApiException;
 import com.monstaring.model.Attendance;
 import com.monstaring.model.Employee;
 import com.monstaring.util.HashUtil;
@@ -34,7 +33,7 @@ public class AttendanceService {
         String code = Validate.required(cardCode, "Mã thẻ");
         return Database.tx(c -> {
             Employee e = employeeDao.findByBarcodeHash(c, HashUtil.sha256(code))
-                    .orElseThrow(() -> ApiException.notFound("Thẻ không hợp lệ hoặc nhân viên đã nghỉ"));
+                    .orElseThrow(() -> AppException.notFound("Thẻ không hợp lệ hoặc nhân viên đã nghỉ"));
 
             var today = dao.findToday(c, e.id());
             String action;
@@ -47,7 +46,7 @@ public class AttendanceService {
                 dao.checkOut(c, attendanceId);
                 action = "CHECK_OUT";
             } else {
-                throw ApiException.conflict(e.fullName() + " đã check-out hôm nay rồi");
+                throw AppException.conflict(e.fullName() + " đã check-out hôm nay rồi");
             }
 
             Map<String, Object> result = new LinkedHashMap<>();

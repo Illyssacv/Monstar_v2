@@ -2,7 +2,6 @@ package com.monstaring.service;
 
 import com.monstaring.dao.ReportDao;
 import com.monstaring.db.Database;
-import com.monstaring.http.ApiException;
 
 import java.sql.SQLException;
 import java.time.LocalDate;
@@ -17,7 +16,7 @@ public class ReportService {
     public ReportService(ReportDao dao) { this.dao = dao; }
 
     public Map<String, Object> sales(LocalDate from, LocalDate to) throws SQLException {
-        if (to.isBefore(from)) throw ApiException.badRequest("Ngày kết thúc phải sau ngày bắt đầu");
+        if (to.isBefore(from)) throw AppException.badRequest("Ngày kết thúc phải sau ngày bắt đầu");
         return Database.run(c -> {
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("from", from);

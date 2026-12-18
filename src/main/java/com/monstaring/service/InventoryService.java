@@ -4,7 +4,6 @@ import com.monstaring.dao.InventoryDao;
 import com.monstaring.dao.ProductDao;
 import com.monstaring.db.Database;
 import com.monstaring.dto.InventoryRequest;
-import com.monstaring.http.ApiException;
 import com.monstaring.model.InventoryTransaction;
 import com.monstaring.model.Product;
 
@@ -26,7 +25,7 @@ public class InventoryService {
         int productId = Validate.required(r.productId(), "Sản phẩm");
         String type = Validate.oneOf(r.type(), "Loại phiếu", "IMPORT", "EXPORT", "ADJUST");
         Integer qty = Validate.required(r.quantity(), "Số lượng");
-        if (qty == 0 || (!"ADJUST".equals(type) && qty < 0)) throw ApiException.badRequest("Số lượng không hợp lệ");
+        if (qty == 0 || (!"ADJUST".equals(type) && qty < 0)) throw AppException.badRequest("Số lượng không hợp lệ");
 
         // IMPORT: +qty | EXPORT: -qty | ADJUST: qty có thể âm hoặc dương (kiểm kê)
         int delta = switch (type) {
@@ -37,7 +36,7 @@ public class InventoryService {
 
         Database.tx(c -> {
             if (productDao.changeStock(c, productId, delta) == null) {
-                throw ApiException.conflict("Không đủ tồn kho hoặc sản phẩm không tồn tại");
+                throw AppException.conflict("Không đủ tồn kho hoặc sản phẩm không tồn tại");
             }
             inventoryDao.insert(c, productId, employeeId, type, delta, r.note());
             return null;

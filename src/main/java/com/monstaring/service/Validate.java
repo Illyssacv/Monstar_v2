@@ -1,6 +1,5 @@
 package com.monstaring.service;
 
-import com.monstaring.http.ApiException;
 
 import java.math.BigDecimal;
 
@@ -10,39 +9,39 @@ final class Validate {
     private Validate() {}
 
     static String required(String value, String field) {
-        if (value == null || value.isBlank()) throw ApiException.badRequest(field + " không được để trống");
+        if (value == null || value.isBlank()) throw AppException.badRequest(field + " không được để trống");
         return value.trim();
     }
     static <T> T required(T value, String field) {
-        if (value == null) throw ApiException.badRequest(field + " không được để trống");
+        if (value == null) throw AppException.badRequest(field + " không được để trống");
         return value;
     }
 
     static String phone(String value, boolean required) {
         if (value == null || value.isBlank()) {
-            if (required) throw ApiException.badRequest("Số điện thoại không được để trống");
+            if (required) throw AppException.badRequest("Số điện thoại không được để trống");
             return null;
         }
         String v = value.trim();
-        if (!v.matches("0\\d{9,10}")) throw ApiException.badRequest("Số điện thoại không hợp lệ (bắt đầu bằng 0, 10–11 số)");
+        if (!v.matches("0\\d{9,10}")) throw AppException.badRequest("Số điện thoại không hợp lệ (bắt đầu bằng 0, 10–11 số)");
         return v;
     }
 
     static BigDecimal nonNegative(BigDecimal value, String field) {
         required(value, field);
-        if (value.signum() < 0) throw ApiException.badRequest(field + " không được âm");
+        if (value.signum() < 0) throw AppException.badRequest(field + " không được âm");
         return value;
     }
 
     static int positive(Integer value, String field) {
-        if (value == null || value <= 0) throw ApiException.badRequest(field + " phải lớn hơn 0");
+        if (value == null || value <= 0) throw AppException.badRequest(field + " phải lớn hơn 0");
         return value;
     }
 
     static String oneOf(String value, String field, String... allowed) {
         required(value, field);
         for (String a : allowed) if (a.equals(value)) return value;
-        throw ApiException.badRequest(field + " chỉ nhận: " + String.join(", ", allowed));
+        throw AppException.badRequest(field + " chỉ nhận: " + String.join(", ", allowed));
     }
 
     static String trimToNull(String s) {

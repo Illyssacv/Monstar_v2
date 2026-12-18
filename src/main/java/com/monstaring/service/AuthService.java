@@ -4,7 +4,6 @@ import com.monstaring.dao.EmployeeDao;
 import com.monstaring.db.Database;
 import com.monstaring.dto.LoginRequest;
 import com.monstaring.dto.LoginResponse;
-import com.monstaring.http.ApiException;
 import com.monstaring.model.Employee;
 import com.monstaring.security.PasswordHasher;
 import com.monstaring.security.Session;
@@ -27,13 +26,13 @@ public class AuthService {
         String password = Validate.required(req.password(), "Mật khẩu");
 
         Employee e = Database.run(c -> employeeDao.findByUsername(c, username))
-                .orElseThrow(() -> ApiException.unauthorized("Sai tên đăng nhập hoặc mật khẩu"));
+                .orElseThrow(() -> AppException.unauthorized("Sai tên đăng nhập hoặc mật khẩu"));
 
         if (!PasswordHasher.verify(e.passwordHash(), password)) {
-            throw ApiException.unauthorized("Sai tên đăng nhập hoặc mật khẩu");
+            throw AppException.unauthorized("Sai tên đăng nhập hoặc mật khẩu");
         }
         if (!"ACTIVE".equals(e.status())) {
-            throw ApiException.forbidden("Tài khoản đã bị khóa");
+            throw AppException.forbidden("Tài khoản đã bị khóa");
         }
 
         Session s = sessions.create(e.id(), e.username(), e.fullName(), e.role());

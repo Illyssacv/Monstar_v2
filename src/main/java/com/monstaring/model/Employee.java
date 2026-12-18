@@ -1,6 +1,5 @@
 package com.monstaring.model;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
 
 import java.time.OffsetDateTime;
 
@@ -9,7 +8,7 @@ public record Employee(
         Integer id,
         String fullName,
         String username,
-        @JsonIgnore String passwordHash,
+        String passwordHash,
         Role role,
         String phone,
         String email,
