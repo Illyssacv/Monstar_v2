@@ -35,6 +35,17 @@ public final class FormatUtil {
         return money(BigDecimal.valueOf(amount));
     }
 
+    /**
+     * Đọc số tiền VND người dùng gõ: "50000", "50.000", "50,000" hay "50 000" đều là năm mươi nghìn.
+     *
+     * @return số tiền, hoặc {@code null} nếu không đọc được (VND không có số lẻ nên "50.5" là sai)
+     */
+    public static BigDecimal parseMoney(String text) {
+        String t = text == null ? "" : text.trim();
+        if (!t.matches("\\d+|\\d{1,3}([., ])\\d{3}(\\1\\d{3})*")) return null;
+        return new BigDecimal(t.replaceAll("[., ]", ""));
+    }
+
     public static String dateTime(Instant instant) {
         return instant == null ? "" : DT_FMT.format(instant);
     }

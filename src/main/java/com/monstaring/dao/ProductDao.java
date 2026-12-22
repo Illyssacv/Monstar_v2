@@ -134,6 +134,16 @@ public class ProductDao {
         }
     }
 
+    /** Trả hàng về kho khi hủy đơn, kể cả sản phẩm đã bị ẩn sau khi bán. */
+    public void restock(Connection c, int productId, int quantity) throws SQLException {
+        String sql = "UPDATE products SET stock_quantity = stock_quantity + ?, version = version + 1 WHERE id = ?";
+        try (PreparedStatement ps = c.prepareStatement(sql)) {
+            ps.setInt(1, quantity);
+            ps.setInt(2, productId);
+            ps.executeUpdate();
+        }
+    }
+
     public List<Product> findLowStock(Connection c, int threshold) throws SQLException {
         try (PreparedStatement ps = c.prepareStatement(SELECT + " AND p.stock_quantity <= ? ORDER BY p.stock_quantity")) {
             ps.setInt(1, threshold);

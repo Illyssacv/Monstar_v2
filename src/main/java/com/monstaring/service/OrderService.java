@@ -119,7 +119,7 @@ public class OrderService {
 
         if ("CANCELLED".equals(newStatus)) {
             for (OrderItem it : sortedByProduct(o.items())) {
-                productDao.changeStock(c, it.productId(), it.quantity());
+                productDao.restock(c, it.productId(), it.quantity());
                 inventoryDao.insert(c, it.productId(), employeeId, "ADJUST", it.quantity(), "Hủy hóa đơn " + o.code());
             }
         }

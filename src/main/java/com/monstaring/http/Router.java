@@ -13,6 +13,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * Mini router thay cho Spring MVC:
@@ -28,10 +29,12 @@ public class Router implements HttpHandler {
 
     private final List<Route> routes = new ArrayList<>();
     private final Set<String> allowedOrigins;
+    private final Set<String> trustedProxies;
     private final SessionStore sessions;
 
-    public Router(Set<String> allowedOrigins, SessionStore sessions) {
+    public Router(Set<String> allowedOrigins, Set<String> trustedProxies, SessionStore sessions) {
         this.allowedOrigins = allowedOrigins;
+        this.trustedProxies = trustedProxies.stream().map(ClientIp::normalize).collect(Collectors.toSet());
         this.sessions = sessions;
     }
 
@@ -73,7 +76,8 @@ public class Router implements HttpHandler {
                 pathMatched = true;
                 if (!r.method().equalsIgnoreCase(method)) continue;
 
-                Ctx ctx = new Ctx(ex, params);
+                Ctx ctx = new Ctx(ex, params, ClientIp.resolve(ex.getRemoteAddress().getAddress(),
+                        ex.getRequestHeaders().get("X-Forwarded-For"), trustedProxies));
                 if (r.minRole() != null) authorize(ctx, r.minRole());
                 r.handler().handle(ctx);
                 status = ex.getResponseCode();

@@ -47,6 +47,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/LoginResponse' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
   /auth/logout:
@@ -453,7 +454,7 @@ paths:
   /reports/sales:
     get:
       tags: [Reports]
-      summary: Báo cáo doanh thu – MANAGER
+      summary: Báo cáo doanh thu theo ngày thu tiền – MANAGER
       parameters:
         - { name: from, in: query, schema: { type: string, format: date }, description: 'Mặc định: ngày 1 của tháng' }
         - { name: to, in: query, schema: { type: string, format: date }, description: 'Mặc định: hôm nay' }
@@ -490,6 +491,7 @@ paths:
         '201': { $ref: '#/components/responses/OnlineOrderOk' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
   /shop/orders/{token}:
     parameters: [ { $ref: '#/components/parameters/TrackingToken' } ]
     get:
@@ -591,6 +593,11 @@ components:
       content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
     Conflict:
       description: Trùng dữ liệu / hết hàng / xung đột version
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    TooManyRequests:
+      description: Quá giới hạn số lượt theo IP
+      headers:
+        Retry-After: { description: Số giây phải chờ, schema: { type: integer } }
       content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
     CategoryOk:
       description: OK

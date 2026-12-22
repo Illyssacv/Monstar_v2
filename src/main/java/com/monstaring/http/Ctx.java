@@ -1,6 +1,7 @@
 package com.monstaring.http;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.monstaring.security.RateLimiter;
 import com.monstaring.security.Session;
 import com.monstaring.util.JsonUtil;
 import com.sun.net.httpserver.HttpExchange;
@@ -22,10 +23,12 @@ public class Ctx {
     private final HttpExchange exchange;
     private final Map<String, String> pathParams;
     private final Map<String, String> queryParams;
+    private final String clientIp;
     private Session session;
 
-    public Ctx(HttpExchange exchange, Map<String, String> pathParams) {
+    public Ctx(HttpExchange exchange, Map<String, String> pathParams, String clientIp) {
         this.exchange = exchange;
+        this.clientIp = clientIp;
         this.pathParams = pathParams;
         this.queryParams = parseQuery(exchange.getRequestURI().getRawQuery());
     }
@@ -76,6 +79,19 @@ public class Ctx {
             throw new RuntimeException(e);
         }
     }
+
+    // ---------- Rate limit ----------
+    /** Tính một lượt cho IP của khách; quá giới hạn thì trả 429 kèm header Retry-After (giây). */
+    public void acquire(RateLimiter limiter) {
+        long wait = limiter.tryAcquire(clientIp);
+        if (wait == 0) return;
+        exchange.getResponseHeaders().set("Retry-After", String.valueOf(wait));
+        String when = wait < 60 ? wait + " giây" : (wait + 59) / 60 + " phút";
+        throw ApiException.tooManyRequests("Bạn thao tác quá nhiều lần, vui lòng thử lại sau " + when);
+    }
+
+    /** Trả lại lượt vừa tính bằng {@link #acquire}. */
+    public void release(RateLimiter limiter) { limiter.release(clientIp); }
 
     // ---------- Session ----------
     public Session session() { return session; }

@@ -45,6 +45,7 @@ Mọi lỗi đều trả về JSON theo cấu trúc:
 | `403 Forbidden` | Tài khoản không đủ quyền (`Role`) để truy cập endpoint |
 | `404 Not Found` | Không tìm thấy bản ghi theo `id` / `barcode` / `cardCode` |
 | `409 Conflict` | Trùng dữ liệu UNIQUE, hết hàng / âm kho, xung đột Optimistic Lock (`version`), hoặc đã check-out |
+| `429 Too Many Requests` | Quá giới hạn số lượt theo IP; header `Retry-After` cho biết số giây phải chờ |
 | `500 Internal Server Error` | Lỗi hệ thống hoặc lỗi kết nối PostgreSQL |
 
 ---
@@ -266,7 +267,7 @@ Xóa mềm (ẩn) hóa đơn. Trả `204 No Content`. Đơn đang `PENDING` tr�
 | `GET` | `/api/employees` | `MANAGER` | Danh sách nhân viên (`?q=&all=true` để hiện cả tài khoản `INACTIVE`) |
 | `GET` | `/api/employees/{id}` | `MANAGER` | Chi tiết nhân viên |
 | `POST` | `/api/employees` | `MANAGER` | Tạo tài khoản nhân viên (`201 Created`) |
-| `PUT` | `/api/employees/{id}` | `MANAGER` | Cập nhật (`password`, `cardCode` để trống = giữ nguyên) |
+| `PUT` | `/api/employees/{id}` | `MANAGER` | Cập nhật (`password`, `cardCode` để trống = giữ nguyên). Đổi vai trò, mật khẩu hoặc khóa thì nhân viên đó bị đăng xuất. Tự khóa / tự hạ quyền chính mình trả `400` |
 | `DELETE` | `/api/employees/{id}` | `MANAGER` | Khóa tài khoản (`status = INACTIVE`) và thu hồi session (`204 No Content`) |
 
 - **Request body (`POST` / `PUT`):**
@@ -288,7 +289,7 @@ Xóa mềm (ẩn) hóa đơn. Trả `204 No Content`. Đơn đang `PENDING` tr�
 ### 3.9. Báo cáo doanh thu (`/reports/sales` – UC-01)
 
 #### `GET /api/reports/sales` *(MANAGER)*
-Thống kê doanh thu từ các hóa đơn `PAID` chưa bị xóa.
+Thống kê doanh thu từ các hóa đơn `PAID` chưa bị xóa, theo ngày thu tiền (đơn online tính vào ngày hoàn tất, không phải ngày đặt).
 - **Query params:**
   - `from` (`YYYY-MM-DD`, mặc định đầu tháng hiện tại)
   - `to` (`YYYY-MM-DD`, mặc định hôm nay)

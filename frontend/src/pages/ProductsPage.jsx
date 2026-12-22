@@ -6,8 +6,8 @@ import { useAuth } from '../auth/AuthContext'
 import { DataTable } from '../components/DataTable'
 import { FormDialog } from '../components/Dialog'
 import { useFeedback } from '../components/FeedbackContext'
-import { Field, LoadError, PageHeader, RowActions } from '../components/ui'
-import { money, number, trimToNull } from '../lib/format'
+import { Field, LoadError, MoneyInput, PageHeader, RowActions } from '../components/ui'
+import { money, number, parseMoney, trimToNull } from '../lib/format'
 import { LOW_STOCK } from '../lib/labels'
 
 /** UC-09 Tra cứu sản phẩm (mọi nhân viên) + UC-02 Thêm/Sửa/Xóa (Manager). */
@@ -33,7 +33,7 @@ export default function ProductsPage() {
       categoryId: Number(values.categoryId),
       name: values.name.trim(),
       barcode: trimToNull(values.barcode),
-      price: Number(values.price),
+      price: parseMoney(values.price),
       stockQuantity: isNew ? Number(values.stockQuantity) : editing.stockQuantity,
       unit: trimToNull(values.unit) ?? 'cái',
       description: trimToNull(values.description),
@@ -158,7 +158,7 @@ export default function ProductsPage() {
             <input name="barcode" defaultValue={editing.barcode ?? ''} />
           </Field>
           <Field label="Giá bán (₫) *">
-            <input name="price" type="number" min="0" step="any" defaultValue={editing.price} required />
+            <MoneyInput name="price" defaultValue={editing.price} required />
           </Field>
           <Field label="Đơn vị">
             <input name="unit" defaultValue={editing.unit ?? 'cái'} />

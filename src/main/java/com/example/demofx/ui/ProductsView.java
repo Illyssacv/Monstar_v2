@@ -216,15 +216,18 @@ public class ProductsView extends VBox {
             UiHelper.showError(banner, "Vui lòng chọn danh mục.");
             return;
         }
-        BigDecimal price;
+        BigDecimal price = FormatUtil.parseMoney(priceField.getText());
+        if (price == null) {
+            UiHelper.showError(banner, "Giá bán phải là số tiền, ví dụ 50.000.");
+            return;
+        }
         int stock = 0;
         try {
-            price = new BigDecimal(priceField.getText().trim());
             if (editingProduct == null) {
                 stock = Integer.parseInt(stockField.getText().trim().isEmpty() ? "0" : stockField.getText().trim());
             }
         } catch (NumberFormatException ex) {
-            UiHelper.showError(banner, "Giá bán và tồn kho phải là số hợp lệ.");
+            UiHelper.showError(banner, "Tồn kho phải là số nguyên.");
             return;
         }
 

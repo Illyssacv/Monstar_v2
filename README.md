@@ -109,7 +109,15 @@ npm run dev
 
 Mở <http://localhost:5174>. Khách không cần tài khoản. Build và triển khai giống web nhân viên.
 
-Trước khi mở cho khách thật: dùng HTTPS và đặt giới hạn số request (rate limit) cho `/api/shop/orders` ở reverse proxy, vì endpoint này công khai và mỗi đơn chờ đều giữ hàng trong kho.
+Backend giới hạn số lượt theo IP bằng cửa sổ trượt (sliding window), chỉnh trong `application.properties`:
+
+| Cấu hình | Mặc định | Giới hạn |
+|---|---|---|
+| `rate-limit.login` | `10/900` | 10 lần đăng nhập sai trong 15 phút |
+| `rate-limit.shop-orders` | `5/600` | 5 đơn hàng trong 10 phút |
+| `rate-limit.shop` | `120/60` | 120 request bất kỳ của web khách trong 1 phút |
+
+Trước khi mở cho khách thật: dùng HTTPS, và để reverse proxy gửi `X-Forwarded-For` (nginx: `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`), nếu không mọi khách bị tính chung một IP. Proxy ở máy khác thì thêm IP của nó vào `rate-limit.trusted-proxies`.
 
 ## 4. Tài liệu API
 

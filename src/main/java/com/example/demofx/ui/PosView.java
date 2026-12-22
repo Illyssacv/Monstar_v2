@@ -285,28 +285,25 @@ public class PosView extends HBox {
         for (CartLine line : cart) {
             total = total.add(line.product.price().multiply(BigDecimal.valueOf(line.quantity)));
         }
-        BigDecimal discount = parseDiscount();
-        BigDecimal finalAmt = total.subtract(discount);
-        if (finalAmt.compareTo(BigDecimal.ZERO) < 0) finalAmt = BigDecimal.ZERO;
-
         totalLbl.setText(FormatUtil.money(total));
-        finalLbl.setText(FormatUtil.money(finalAmt));
+        BigDecimal discount = parseDiscount();
+        finalLbl.setText(discount == null ? "—" : FormatUtil.money(total.subtract(discount).max(BigDecimal.ZERO)));
     }
 
+    /** Để trống là không giảm; trả null nếu gõ sai để không âm thầm bán nguyên giá. */
     private BigDecimal parseDiscount() {
-        try {
-            String t = discountField.getText() == null ? "" : discountField.getText().trim();
-            if (t.isEmpty()) return BigDecimal.ZERO;
-            BigDecimal d = new BigDecimal(t);
-            return d.compareTo(BigDecimal.ZERO) < 0 ? BigDecimal.ZERO : d;
-        } catch (NumberFormatException ex) {
-            return BigDecimal.ZERO;
-        }
+        String t = discountField.getText();
+        return t == null || t.isBlank() ? BigDecimal.ZERO : FormatUtil.parseMoney(t);
     }
 
     private void checkout() {
         UiHelper.hideBanner(banner);
         if (cart.isEmpty()) return;
+        BigDecimal discount = parseDiscount();
+        if (discount == null) {
+            UiHelper.showError(banner, "Giảm giá phải là số tiền, ví dụ 50.000.");
+            return;
+        }
 
         Customer c = customerCombo.getValue();
         List<CheckoutRequest.Line> lines = cart.stream()
@@ -316,7 +313,7 @@ public class PosView extends HBox {
         CheckoutRequest req = new CheckoutRequest(
                 c == null ? null : c.id(),
                 lines,
-                parseDiscount(),
+                discount,
                 paymentCombo.getValue(),
                 noteField.getText().trim().isEmpty() ? null : noteField.getText().trim()
         );

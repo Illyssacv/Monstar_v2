@@ -40,6 +40,7 @@ public class OrdersView extends VBox {
     private final DatePicker toPicker = new DatePicker(LocalDate.now());
     private final ComboBox<String> statusCombo = new ComboBox<>();
     private final TextField queryField = new TextField();
+    private final Button pendingBtn = UiHelper.ghostBtn("");
     private final TableView<Order> table = new TableView<>();
     private final VBox detailCard = new VBox(10);
 
@@ -71,6 +72,18 @@ public class OrdersView extends VBox {
         HBox toolbar = new HBox(8, fromPicker, toPicker, statusCombo, queryField, filterBtn);
         toolbar.setAlignment(Pos.CENTER_LEFT);
 
+        // Lọc "Chờ" thì hiện mọi đơn chờ bất kể ngày, để đơn từ tháng trước không bị bỏ sót
+        statusCombo.valueProperty().addListener((obs, o, status) -> {
+            fromPicker.setDisable("PENDING".equals(status));
+            toPicker.setDisable("PENDING".equals(status));
+        });
+        pendingBtn.setOnAction(e -> {
+            statusCombo.setValue("PENDING");
+            queryField.clear();
+            load();
+        });
+        pendingBtn.setVisible(false);
+
         buildTable();
         detailCard.getStyleClass().add("card");
         detailCard.setPrefWidth(390);
@@ -81,7 +94,7 @@ public class OrdersView extends VBox {
         HBox.setHgrow(table, Priority.ALWAYS);
         VBox.setVgrow(split, Priority.ALWAYS);
 
-        getChildren().addAll(UiHelper.pageHeader("Hóa đơn"), toolbar, banner, split);
+        getChildren().addAll(UiHelper.pageHeader("Hóa đơn", pendingBtn), toolbar, banner, split);
         load();
     }
 
@@ -257,9 +270,30 @@ public class OrdersView extends VBox {
     }
 
     private void load() {
+        loadPendingCount();
+        if ("PENDING".equals(statusCombo.getValue())) {
+            loadOrders(LocalDate.EPOCH, LocalDate.now());
+        } else {
+            loadOrders(fromPicker.getValue(), toPicker.getValue());
+        }
+    }
+
+    private void loadPendingCount() {
+        String query = ApiClient.qs(Map.of("from", LocalDate.EPOCH, "status", "PENDING"));
+        FxAsync.run(
+                () -> session.api().get("/orders" + query, new TypeReference<List<Order>>() {}),
+                list -> {
+                    pendingBtn.setText(list.size() + " đơn online chờ xử lý");
+                    pendingBtn.setVisible(!list.isEmpty());
+                },
+                err -> pendingBtn.setVisible(false)   // lỗi kết nối đã được báo khi tải danh sách
+        );
+    }
+
+    private void loadOrders(LocalDate from, LocalDate to) {
         Map<String, Object> params = new LinkedHashMap<>();
-        params.put("from", FormatUtil.isoDate(fromPicker.getValue()));
-        params.put("to", FormatUtil.isoDate(toPicker.getValue()));
+        params.put("from", FormatUtil.isoDate(from));
+        params.put("to", FormatUtil.isoDate(to));
         params.put("status", statusCombo.getValue());
         params.put("q", queryField.getText());
 

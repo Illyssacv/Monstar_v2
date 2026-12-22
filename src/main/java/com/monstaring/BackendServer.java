@@ -5,6 +5,7 @@ import com.monstaring.dao.*;
 import com.monstaring.db.Database;
 import com.monstaring.handler.*;
 import com.monstaring.http.Router;
+import com.monstaring.security.RateLimiter;
 import com.monstaring.security.SessionStore;
 import com.monstaring.service.*;
 import com.sun.net.httpserver.HttpExchange;
@@ -68,11 +69,10 @@ public final class BackendServer {
         ShopService shopService = new ShopService(onlineOrderDao, orderDao, productDao, customerDao, orderService);
 
         // ----- Router + Handler -----
-        Set<String> origins = Arrays.stream(config.get("cors.allowed-origins").split(","))
-                .map(String::trim).collect(Collectors.toSet());
-        Router router = new Router(origins, sessions);
+        Set<String> origins = csv(config.get("cors.allowed-origins"));
+        Router router = new Router(origins, csv(config.get("rate-limit.trusted-proxies")), sessions);
 
-        new AuthHandler(authService).register(router);
+        new AuthHandler(authService, RateLimiter.parse(config.get("rate-limit.login"))).register(router);
         new EmployeeHandler(employeeService).register(router);
         new CategoryHandler(categoryService).register(router);
         new ProductHandler(productService).register(router);
@@ -81,7 +81,8 @@ public final class BackendServer {
         new OrderHandler(orderService).register(router);
         new StaffOpsHandler(attendanceService, scheduleService).register(router);
         new ReportHandler(reportService).register(router);
-        new ShopHandler(shopService).register(router);
+        new ShopHandler(shopService, RateLimiter.parse(config.get("rate-limit.shop")),
+                RateLimiter.parse(config.get("rate-limit.shop-orders"))).register(router);
 
         // ----- HTTP server -----
         int port = config.getInt("server.port");
@@ -98,6 +99,10 @@ public final class BackendServer {
         System.out.println(" CORS cho phép: " + origins);
         System.out.println("=================================================");
         return server;
+    }
+
+    private static Set<String> csv(String value) {
+        return Arrays.stream(value.split(",")).map(String::trim).collect(Collectors.toSet());
     }
 
     /** /swagger/ → index.html (Swagger UI), /swagger/openapi.yaml → spec. Đọc từ resources/swagger. */

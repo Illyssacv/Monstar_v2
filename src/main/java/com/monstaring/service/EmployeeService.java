@@ -5,7 +5,9 @@ import com.monstaring.db.Database;
 import com.monstaring.dto.EmployeeRequest;
 import com.monstaring.http.ApiException;
 import com.monstaring.model.Employee;
+import com.monstaring.model.Role;
 import com.monstaring.security.PasswordHasher;
+import com.monstaring.security.Session;
 import com.monstaring.security.SessionStore;
 import com.monstaring.util.HashUtil;
 
@@ -46,11 +48,15 @@ public class EmployeeService {
         return get(id);
     }
 
-    public Employee update(int id, EmployeeRequest r) throws SQLException {
-        get(id); // 404 nếu không có
+    /** @param current phiên của quản lý đang thao tác */
+    public Employee update(int id, EmployeeRequest r, Session current) throws SQLException {
+        Employee old = get(id); // 404 nếu không có
         String fullName = Validate.required(r.fullName(), "Họ tên");
         Validate.required(r.role(), "Vai trò");
         String status = r.status() == null ? "ACTIVE" : Validate.oneOf(r.status(), "Trạng thái", "ACTIVE", "INACTIVE");
+        if (id == current.employeeId() && (r.role() != Role.MANAGER || "INACTIVE".equals(status))) {
+            throw ApiException.badRequest("Không thể tự khóa hoặc tự hạ quyền tài khoản của chính mình");
+        }
         String newPassword = Validate.trimToNull(r.password());
         if (newPassword != null && newPassword.length() < 6) throw ApiException.badRequest("Mật khẩu tối thiểu 6 ký tự");
         String cardCode = Validate.trimToNull(r.cardCode());
@@ -59,7 +65,10 @@ public class EmployeeService {
                 Validate.trimToNull(r.email()), status,
                 newPassword == null ? null : PasswordHasher.hash(newPassword),
                 cardCode == null ? null : HashUtil.sha256(cardCode)));
-        if ("INACTIVE".equals(status)) sessions.removeByEmployee(id);
+        // Quyền nằm trong phiên đăng nhập, nên đổi quyền / mật khẩu / khóa thì phải đăng nhập lại
+        if ("INACTIVE".equals(status) || r.role() != old.role() || newPassword != null) {
+            sessions.removeByEmployeeExcept(id, current.token());
+        }
         return get(id);
     }
 

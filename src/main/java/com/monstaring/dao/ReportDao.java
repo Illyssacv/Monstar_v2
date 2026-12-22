@@ -7,11 +7,15 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Truy vấn thống kê cho UC Sales Report & Analytics. Chỉ tính hóa đơn PAID. */
+/**
+ * Truy vấn thống kê cho UC Sales Report & Analytics. Chỉ tính hóa đơn PAID, theo ngày thu tiền.
+ * Ngày thu tiền là updated_at: đơn online được sửa lần cuối đúng lúc chuyển sang PAID, hóa đơn POS thì PAID
+ * ngay khi tạo. Nếu sau này cho sửa hóa đơn đã PAID thì cần thêm cột paid_at riêng.
+ */
 public class ReportDao {
 
     private static final String PAID_IN_RANGE =
-            " o.status = 'PAID' AND o.deleted = FALSE AND o.created_at::date BETWEEN ? AND ? ";
+            " o.status = 'PAID' AND o.deleted = FALSE AND o.updated_at::date BETWEEN ? AND ? ";
 
     public Map<String, Object> summary(Connection c, LocalDate from, LocalDate to) throws SQLException {
         String sql = "SELECT count(*), COALESCE(sum(final_amount), 0), COALESCE(avg(final_amount), 0) FROM orders o WHERE" + PAID_IN_RANGE;
@@ -30,7 +34,7 @@ public class ReportDao {
     }
 
     public List<Map<String, Object>> revenueByDay(Connection c, LocalDate from, LocalDate to) throws SQLException {
-        String sql = "SELECT o.created_at::date AS day, count(*), sum(o.final_amount) FROM orders o WHERE"
+        String sql = "SELECT o.updated_at::date AS day, count(*), sum(o.final_amount) FROM orders o WHERE"
                 + PAID_IN_RANGE + " GROUP BY day ORDER BY day";
         try (PreparedStatement ps = c.prepareStatement(sql)) {
             ps.setObject(1, from);

@@ -35,14 +35,12 @@ public class SessionStore {
     }
 
     public Optional<Session> find(String token) {
-        Entry e = store.get(token);
-        if (e == null) return Optional.empty();
-        if (e.lastAccess().plus(timeout).isBefore(Instant.now())) {
-            store.remove(token);
-            return Optional.empty();
-        }
-        store.put(token, new Entry(e.session(), Instant.now())); // gia hạn khi còn dùng
-        return Optional.of(e.session());
+        // Kiểm tra và gia hạn trong một bước, để phiên vừa bị thu hồi không bị ghi trở lại
+        Entry e = store.computeIfPresent(token, (t, old) -> {
+            Instant now = Instant.now();
+            return old.lastAccess().plus(timeout).isBefore(now) ? null : new Entry(old.session(), now);
+        });
+        return Optional.ofNullable(e).map(Entry::session);
     }
 
     public void remove(String token) {
@@ -51,6 +49,11 @@ public class SessionStore {
 
     /** Xóa mọi phiên của một nhân viên (khi bị khóa tài khoản). */
     public void removeByEmployee(int employeeId) {
-        store.values().removeIf(e -> e.session().employeeId() == employeeId);
+        removeByEmployeeExcept(employeeId, null);
+    }
+
+    /** Như trên nhưng giữ lại một phiên (người đang tự đổi mật khẩu của mình). */
+    public void removeByEmployeeExcept(int employeeId, String keepToken) {
+        store.values().removeIf(e -> e.session().employeeId() == employeeId && !e.session().token().equals(keepToken));
     }
 }
