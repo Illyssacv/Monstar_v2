@@ -2,7 +2,7 @@
 
 > **Base URL mặc định:** `http://localhost:8080/api`
 > **Định dạng dữ liệu:** JSON (`Content-Type: application/json; charset=utf-8`)
-> **Đặc tả OpenAPI 3.0:** [openapi.yaml](../src/main/resources/swagger/openapi.yaml) — Swagger UI tại `http://localhost:8080/swagger/`, import vào Postman / Insomnia qua `http://localhost:8080/swagger/openapi.yaml`.
+> **Đặc tả OpenAPI 3.0:** [openapi.yaml](../backend/src/main/resources/static/swagger/openapi.yaml) — Swagger UI tại `http://localhost:8080/swagger/`, import vào Postman / Insomnia qua `http://localhost:8080/swagger/openapi.yaml`.
 
 ---
 
