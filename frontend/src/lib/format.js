@@ -1,0 +1,40 @@
+const numberFmt = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 0 })
+const compactFmt = new Intl.NumberFormat('vi-VN', { notation: 'compact', maximumFractionDigits: 1 })
+const pad = (n) => String(n).padStart(2, '0')
+
+export const number = (n) => numberFmt.format(n ?? 0)
+export const money = (n) => `${number(n)} ₫`
+export const compact = (n) => compactFmt.format(n ?? 0)
+
+/** OffsetDateTime -> "dd/MM/yyyy HH:mm" */
+export function dateTime(iso) {
+  if (!iso) return ''
+  const d = new Date(iso)
+  return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${clock(iso)}`
+}
+
+/** OffsetDateTime -> "HH:mm" */
+export function clock(iso) {
+  if (!iso) return '—'
+  const d = new Date(iso)
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
+/** LocalTime "07:30:00" -> "07:30" */
+export const localTime = (t) => (t ? t.slice(0, 5) : '')
+
+/** LocalDate "2026-12-07" -> "07/12/2026" (không qua Date để tránh lệch múi giờ) */
+export const date = (iso) => (iso ? iso.split('-').reverse().join('/') : '')
+
+/** Date -> "yyyy-MM-dd" theo giờ địa phương */
+export const isoDate = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+
+export const today = () => isoDate(new Date())
+
+export function firstDayOfMonth() {
+  const d = new Date()
+  return isoDate(new Date(d.getFullYear(), d.getMonth(), 1))
+}
+
+/** Chuỗi trống -> null, đúng quy ước "không nhập" của API */
+export const trimToNull = (s) => s?.trim() || null
