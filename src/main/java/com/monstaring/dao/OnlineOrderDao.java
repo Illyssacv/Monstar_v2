@@ -65,6 +65,15 @@ public class OnlineOrderDao {
         }
     }
 
+    public Optional<OnlineOrder> findByOrderId(Connection c, int orderId) throws SQLException {
+        try (PreparedStatement ps = c.prepareStatement(SELECT + " AND o.id = ?")) {
+            ps.setInt(1, orderId);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? Optional.of(map(rs)) : Optional.empty();
+            }
+        }
+    }
+
     /** Đơn chờ xử lý lên trước (cũ nhất trước), rồi tới các đơn đã xong mới nhất. */
     public List<OnlineOrder> findRecent(Connection c, String status, int limit) throws SQLException {
         String sql = SELECT + (status != null ? " AND o.status = ?" : "") + """

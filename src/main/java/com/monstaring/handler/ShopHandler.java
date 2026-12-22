@@ -13,7 +13,7 @@ public class ShopHandler {
     public ShopHandler(ShopService service) { this.service = service; }
 
     /**
-     * Đăng ký các endpoint công khai {@code /api/shop/*} và {@code GET /api/online-orders} (CASHIER+).
+     * Đăng ký các endpoint công khai {@code /api/shop/*} và {@code GET /api/online-orders[/{id}]} (CASHIER+).
      * Nhân viên hoàn tất / hủy đơn online bằng {@code PUT /api/orders/{id}/status} như hóa đơn thường.
      *
      * @param r router HTTP trung tâm
@@ -26,5 +26,6 @@ public class ShopHandler {
 
         // GET /api/online-orders?status=PENDING
         r.get("/api/online-orders", Role.CASHIER, ctx -> ctx.ok(service.list(ctx.query("status"))));
+        r.get("/api/online-orders/{id}", Role.CASHIER, ctx -> ctx.ok(service.get(ctx.pathInt("id"))));
     }
 }

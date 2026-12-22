@@ -6,6 +6,7 @@ import com.example.demofx.api.FxAsync;
 import com.example.demofx.api.SessionContext;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.monstaring.dto.StatusRequest;
+import com.monstaring.model.OnlineOrder;
 import com.monstaring.model.Order;
 import com.monstaring.model.OrderItem;
 import com.monstaring.model.Role;
@@ -162,12 +163,22 @@ public class OrdersView extends VBox {
         HBox rowFinal = new HBox(finTitle, UiHelper.spacer(), finVal);
 
         HBox actions = new HBox(8);
+        // Đơn chờ là đơn khách đặt trên web: gọi xác nhận, giao hàng rồi hoàn tất hoặc hủy
+        VBox delivery = new VBox(4);
+        if ("PENDING".equals(d.status())) {
+            loadDelivery(d.id(), delivery);
+            Button completeBtn = UiHelper.primaryBtn("Đã giao, đã thu tiền");
+            completeBtn.setOnAction(e -> completeOrder(d));
+            Button cancelBtn = UiHelper.dangerBtn("Hủy đơn");
+            cancelBtn.setOnAction(e -> cancelOrder(d));
+            actions.getChildren().addAll(completeBtn, cancelBtn);
+        }
         if ("PAID".equals(d.status())) {
             Button cancelBtn = UiHelper.dangerBtn("Hủy hóa đơn");
             cancelBtn.setOnAction(e -> cancelOrder(d));
             actions.getChildren().add(cancelBtn);
         }
-        if (session.can(Role.MANAGER)) {
+        if (session.can(Role.MANAGER) && !"PENDING".equals(d.status())) {
             Button delBtn = UiHelper.ghostBtn("Xóa (ẩn)");
             delBtn.setOnAction(e -> deleteOrder(d));
             actions.getChildren().add(delBtn);
@@ -176,11 +187,44 @@ public class OrdersView extends VBox {
         detailCard.getChildren().addAll(
                 UiHelper.sectionTitle(d.code()),
                 meta,
+                delivery,
                 itemTable,
                 rowTotal,
                 rowDiscount,
                 rowFinal,
                 actions
+        );
+    }
+
+    private void loadDelivery(int orderId, VBox box) {
+        FxAsync.run(
+                () -> session.api().get("/online-orders/" + orderId, OnlineOrder.class),
+                o -> {
+                    Label name = new Label(o.recipientName() + " – " + o.phone());
+                    name.setStyle("-fx-font-weight: bold;");
+                    box.getChildren().addAll(name, new Label(o.address()));
+                    if (o.note() != null) box.getChildren().add(new Label("Khách ghi chú: " + o.note()));
+                    box.getChildren().forEach(n -> {
+                        ((Label) n).setWrapText(true);
+                        ((Label) n).setMinHeight(USE_PREF_SIZE);
+                    });
+                },
+                err -> UiHelper.showError(banner, "Không tải được thông tin giao hàng: " + err)
+        );
+    }
+
+    private void completeOrder(Order o) {
+        if (!UiHelper.confirm("Hoàn tất đơn", "Đã giao đơn " + o.code() + " và thu đủ "
+                + FormatUtil.money(o.finalAmount()) + "?")) return;
+        UiHelper.hideBanner(banner);
+        FxAsync.run(
+                () -> session.api().put("/orders/" + o.id() + "/status", new StatusRequest("PAID"), Order.class),
+                updated -> {
+                    UiHelper.showSuccess(banner, "Đã hoàn tất đơn " + updated.code());
+                    renderDetail(updated);
+                    load();
+                },
+                err -> UiHelper.showError(banner, err)
         );
     }
 

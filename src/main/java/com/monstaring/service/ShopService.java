@@ -110,6 +110,14 @@ public class ShopService {
         return Database.run(c -> dao.findRecent(c, status, 200)).stream().map(OnlineOrder::withoutToken).toList();
     }
 
+    /** Một đơn online kèm thông tin giao hàng, cho nhân viên. */
+    public OnlineOrder get(int orderId) throws SQLException {
+        return Database.run(c -> dao.findByOrderId(c, orderId)
+                .orElseThrow(() -> ApiException.notFound("Không tìm thấy đơn online #" + orderId))
+                .withItems(orderDao.findItems(c, orderId))
+                .withoutToken());
+    }
+
     private OnlineOrder find(Connection c, String token) throws SQLException {
         OnlineOrder o = dao.findByToken(c, token).orElseThrow(() -> ApiException.notFound("Không tìm thấy đơn hàng"));
         return o.withItems(orderDao.findItems(c, o.orderId()));

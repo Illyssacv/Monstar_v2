@@ -68,7 +68,8 @@ public class PosView extends HBox {
 
         ScrollPane gridScroll = new ScrollPane(productGrid);
         gridScroll.setFitToWidth(true);
-        gridScroll.setStyle("-fx-background-color: transparent; -fx-background: transparent;");
+        // -fx-background phải là màu thật: JavaFX dựa vào nó để chọn màu chữ, để transparent thì ra chữ trắng
+        gridScroll.setStyle("-fx-background-color: transparent; -fx-background: #f6f7fb;");
         VBox.setVgrow(gridScroll, Priority.ALWAYS);
 
         leftPane.getChildren().addAll(UiHelper.pageTitle("Bán hàng (POS)"), toolbar, gridScroll);
@@ -126,7 +127,7 @@ public class PosView extends HBox {
         ScrollPane cartScroll = new ScrollPane(cartItemsBox);
         cartScroll.setFitToWidth(true);
         cartScroll.setPrefHeight(200);
-        cartScroll.setStyle("-fx-background-color: transparent; -fx-background: transparent;");
+        cartScroll.setStyle("-fx-background-color: transparent; -fx-background: #ffffff;");
 
         cartCard.getChildren().addAll(
                 UiHelper.sectionTitle("Giỏ hàng"),
@@ -193,6 +194,11 @@ public class PosView extends HBox {
             Label name = new Label(p.name());
             name.setStyle("-fx-font-weight: bold;");
             name.setWrapText(true);
+            // Chiều cao cố định đủ 2 dòng: để tự tính thì nhãn xuống dòng làm ô bị kéo rất dài
+            name.setMinHeight(38);
+            name.setPrefHeight(38);
+            name.setMaxHeight(38);
+            name.setAlignment(Pos.TOP_LEFT);
             Label price = new Label(FormatUtil.money(p.price()));
             price.setStyle("-fx-text-fill: #2f6fed; -fx-font-weight: bold;");
             Label stock = new Label("Còn " + p.stockQuantity() + " " + p.unit());
@@ -203,6 +209,7 @@ public class PosView extends HBox {
             tile.setGraphic(tileContent);
             tile.getStyleClass().add("product-tile");
             tile.setPrefWidth(180);
+            tile.setTooltip(new Tooltip(p.name()));
             tile.setDisable(p.stockQuantity() <= 0);
             tile.setOnAction(e -> addToCart(p));
             productGrid.getChildren().add(tile);

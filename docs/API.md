@@ -318,6 +318,7 @@ Cần chạy `database/03_online_shop.sql`.
 | `GET` | `/api/shop/orders/{token}` | Ai có mã theo dõi | Xem đơn |
 | `POST` | `/api/shop/orders/{token}/cancel` | Ai có mã theo dõi | Hủy đơn còn `PENDING`, hoàn kho |
 | `GET` | `/api/online-orders` | `CASHIER` | Tối đa 200 đơn online theo `?status=`, đơn chờ cũ nhất lên đầu |
+| `GET` | `/api/online-orders/{id}` | `CASHIER` | Chi tiết đơn online theo mã hóa đơn, kèm địa chỉ giao và `items` |
 
 - **Request `POST /api/shop/orders`:**
   ```json
@@ -334,7 +335,7 @@ Cần chạy `database/03_online_shop.sql`.
   - `paymentMethod`: `CASH` | `QR`, đều thu khi giao hàng.
   - `expectedTotal` *(tùy chọn)*: tổng tiền khách đang thấy; khác giá hiện tại thì trả `409`.
   - Mỗi sản phẩm tối đa 20, mỗi số điện thoại tối đa 3 đơn chờ.
-- **Response:** `orderId`, `trackingToken`, `code`, `status`, `recipientName`, `phone`, `address`, `note`, `paymentMethod`, `finalAmount`, `createdAt`, `items`. Với `/api/online-orders` thì `trackingToken` và `items` là `null`.
+- **Response:** `orderId`, `trackingToken`, `code`, `status`, `recipientName`, `phone`, `address`, `note`, `paymentMethod`, `finalAmount`, `createdAt`, `items`. Với `/api/online-orders` thì `trackingToken` là `null`, và danh sách không kèm `items`.
 
 ---
 

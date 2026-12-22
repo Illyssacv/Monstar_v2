@@ -178,8 +178,7 @@ Phân lớp backend: **Router → Handler → Service → DAO → PostgreSQL**. 
 
 1. Khách gửi `POST /api/shop/orders` từ `storefront/` (không đăng nhập). Trong **một transaction**: trừ kho để giữ hàng, tạo đơn `PENDING`, lưu thông tin giao hàng vào `online_orders`.
 2. Khách nhận link chứa mã theo dõi ngẫu nhiên để xem đơn, và tự hủy được khi đơn còn `PENDING`.
-3. Nhân viên mở **Đơn online** trên web nhân viên: gọi xác nhận, giao hàng, rồi bấm hoàn tất (`PAID`, cộng điểm) hoặc hủy (`CANCELLED`, hoàn kho).
-4. Trong app JavaFX, đơn này hiện ở **Hóa đơn** với thu ngân "Đơn online" và trạng thái "Chờ". App chỉ xem được đơn chờ, chưa có nút xử lý.
+3. Nhân viên mở **Hóa đơn** trong app JavaFX (đơn có trạng thái "Chờ", thu ngân "Đơn online") hoặc **Đơn online** trên web nhân viên: gọi xác nhận, giao hàng, rồi bấm hoàn tất (`PAID`, cộng điểm) hoặc hủy (`CANCELLED`, hoàn kho).
 
 "Đơn online" là tài khoản hệ thống `online-shop` đã khóa, không đăng nhập được.
 
@@ -222,7 +221,7 @@ Tiền tố `/api`. Cột quyền là vai trò tối thiểu.
 | | `POST /schedules`, `DELETE /schedules/{id}` | MANAGER |
 | Báo cáo | `GET /reports/sales` | MANAGER |
 | Web khách | `GET /shop/products`, `POST /shop/orders`, `GET /shop/orders/{token}`, `POST /shop/orders/{token}/cancel` | công khai |
-| Đơn online | `GET /online-orders` | CASHIER |
+| Đơn online | `GET /online-orders`, `/online-orders/{id}` | CASHIER |
 
 Lỗi luôn trả `{"error": "..."}`. Lỗi ràng buộc DB: trùng → `409`, sai khóa ngoại / CHECK → `400`.
 
@@ -236,7 +235,7 @@ Bản web nhân viên có đủ các màn hình này với tên `*Page` thay cho
 | `CategoriesView` | UC-03 | CRUD danh mục (Manager) |
 | `InventoryView` | UC-08 | Nhập/xuất/kiểm kê, hàng sắp hết (≤ 10), lịch sử kho |
 | `PosView` | UC-05 | Quét barcode, giỏ hàng, khách hàng, giảm giá, thanh toán |
-| `OrdersView` | UC-07 | Lọc, xem chi tiết, hủy (hoàn kho), xóa mềm |
+| `OrdersView` | UC-07 | Lọc, xem chi tiết, hoàn tất / hủy đơn online, hủy (hoàn kho), xóa mềm |
 | `CustomersView` | UC-06 | CRUD, điểm thưởng |
 | `AttendanceView` | – | Quét thẻ, lịch 7 ngày, phân ca, bảng chấm công |
 | `EmployeesView` | UC-04 | Tài khoản, đổi mật khẩu/mã thẻ, khóa tài khoản |
