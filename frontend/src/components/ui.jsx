@@ -1,3 +1,5 @@
+import { MONEY_PATTERN } from '../lib/format'
+
 export function PageHeader({ title, children }) {
   return (
     <div className="page-header">
@@ -24,6 +26,19 @@ export function Field({ label, hint, wide, children }) {
       {children}
       {hint && <span className="field-hint">{hint}</span>}
     </label>
+  )
+}
+
+/** Ô nhập số tiền; đọc giá trị bằng parseMoney(). Là ô chữ vì type="number" hiểu "50.000" thành 50. */
+export function MoneyInput(props) {
+  return (
+    <input
+      inputMode="numeric"
+      autoComplete="off"
+      pattern={MONEY_PATTERN}
+      title="Nhập số tiền, ví dụ 50.000"
+      {...props}
+    />
   )
 }
 

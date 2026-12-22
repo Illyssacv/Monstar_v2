@@ -2,7 +2,7 @@
 
 > **Base URL mặc định:** `http://localhost:8080/api`
 > **Định dạng dữ liệu:** JSON (`Content-Type: application/json; charset=utf-8`)
-> **Đặc tả OpenAPI 3.0:** [openapi.yaml](../src/main/resources/swagger/openapi.yaml) — Swagger UI tại `http://localhost:8080/swagger/`, import vào Postman / Insomnia qua `http://localhost:8080/swagger/openapi.yaml`.
+> **Đặc tả OpenAPI 3.0:** [openapi.yaml](../backend/src/main/resources/static/swagger/openapi.yaml) — Swagger UI tại `http://localhost:8080/swagger/`, import vào Postman / Insomnia qua `http://localhost:8080/swagger/openapi.yaml`.
 
 ---
 
@@ -45,6 +45,7 @@ Mọi lỗi đều trả về JSON theo cấu trúc:
 | `403 Forbidden` | Tài khoản không đủ quyền (`Role`) để truy cập endpoint |
 | `404 Not Found` | Không tìm thấy bản ghi theo `id` / `barcode` / `cardCode` |
 | `409 Conflict` | Trùng dữ liệu UNIQUE, hết hàng / âm kho, xung đột Optimistic Lock (`version`), hoặc đã check-out |
+| `429 Too Many Requests` | Quá giới hạn số lượt theo IP; header `Retry-After` cho biết số giây phải chờ |
 | `500 Internal Server Error` | Lỗi hệ thống hoặc lỗi kết nối PostgreSQL |
 
 ---
@@ -171,11 +172,13 @@ Thanh toán giỏ hàng POS trong **một transaction duy nhất**: trừ kho ch
     ],
     "discount": 10000,
     "paymentMethod": "CASH",
-    "note": "Khách mua mang về"
+    "note": "Khách mua mang về",
+    "requestId": "9f0c1e5b7a3d4c21"
   }
   ```
   - `customerId`: `null` nếu là khách lẻ.
   - `paymentMethod`: `CASH` | `QR` | `CARD`.
+  - `requestId` *(tùy chọn, tối đa 64 ký tự)*: mã client sinh cho mỗi lần thanh toán. Gửi lại cùng mã trong 15 phút thì nhận lại hóa đơn cũ, không bán hai lần.
 - **Response `201 Created`:** đối tượng `Order` đầy đủ kèm danh sách `items`.
 
 #### `GET /api/orders` *(CASHIER+)*
@@ -266,7 +269,7 @@ Xóa mềm (ẩn) hóa đơn. Trả `204 No Content`. Đơn đang `PENDING` tr�
 | `GET` | `/api/employees` | `MANAGER` | Danh sách nhân viên (`?q=&all=true` để hiện cả tài khoản `INACTIVE`) |
 | `GET` | `/api/employees/{id}` | `MANAGER` | Chi tiết nhân viên |
 | `POST` | `/api/employees` | `MANAGER` | Tạo tài khoản nhân viên (`201 Created`) |
-| `PUT` | `/api/employees/{id}` | `MANAGER` | Cập nhật (`password`, `cardCode` để trống = giữ nguyên) |
+| `PUT` | `/api/employees/{id}` | `MANAGER` | Cập nhật (`password`, `cardCode` để trống = giữ nguyên). Đổi vai trò, mật khẩu hoặc khóa thì nhân viên đó bị đăng xuất. Tự khóa / tự hạ quyền chính mình trả `400` |
 | `DELETE` | `/api/employees/{id}` | `MANAGER` | Khóa tài khoản (`status = INACTIVE`) và thu hồi session (`204 No Content`) |
 
 - **Request body (`POST` / `PUT`):**
@@ -288,7 +291,7 @@ Xóa mềm (ẩn) hóa đơn. Trả `204 No Content`. Đơn đang `PENDING` tr�
 ### 3.9. Báo cáo doanh thu (`/reports/sales` – UC-01)
 
 #### `GET /api/reports/sales` *(MANAGER)*
-Thống kê doanh thu từ các hóa đơn `PAID` chưa bị xóa.
+Thống kê doanh thu từ các hóa đơn `PAID` chưa bị xóa, theo ngày thu tiền (đơn online tính vào ngày hoàn tất, không phải ngày đặt).
 - **Query params:**
   - `from` (`YYYY-MM-DD`, mặc định đầu tháng hiện tại)
   - `to` (`YYYY-MM-DD`, mặc định hôm nay)
@@ -334,8 +337,27 @@ Cần chạy `database/03_online_shop.sql`.
   ```
   - `paymentMethod`: `CASH` | `QR`, đều thu khi giao hàng.
   - `expectedTotal` *(tùy chọn)*: tổng tiền khách đang thấy; khác giá hiện tại thì trả `409`.
+  - `trackingToken` *(tùy chọn)*: 32 ký tự base64url ngẫu nhiên do client sinh. Gửi lại cùng mã thì nhận lại đơn cũ. Không gửi thì server tự sinh.
   - Mỗi sản phẩm tối đa 20, mỗi số điện thoại tối đa 3 đơn chờ.
-- **Response:** `orderId`, `trackingToken`, `code`, `status`, `recipientName`, `phone`, `address`, `note`, `paymentMethod`, `finalAmount`, `createdAt`, `items`. Với `/api/online-orders` thì `trackingToken` là `null`, và danh sách không kèm `items`.
+- **Response:** `orderId`, `trackingToken`, `code`, `status`, `recipientName`, `phone`, `address`, `note`, `paymentMethod`, `finalAmount`, `createdAt`, `expiresAt` (lúc đơn chờ sẽ tự hủy, `null` nếu đã xử lý), `items`. Với `/api/online-orders` thì `trackingToken` là `null`, và danh sách không kèm `items`.
+
+---
+
+### 3.11. Tự cập nhật (`/events`)
+
+#### `GET /api/events` *(ASSISTANT+)*
+Luồng Server-Sent Events báo dữ liệu vừa đổi ở bất kỳ máy nào. Gửi token trong header `Authorization` như mọi endpoint khác.
+
+```
+event:ready
+data:
+
+event:change
+data:orders,products
+```
+
+- `ready`: vừa kết nối xong. `change`: loại dữ liệu vừa đổi (`orders`, `products`), client tự đọc lại qua API tương ứng.
+- Server gửi `:ping` mỗi 20 giây, và đóng luồng khi phiên đăng nhập hết hạn hoặc bị thu hồi.
 
 ---
 

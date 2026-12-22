@@ -4,12 +4,15 @@ import { CircleCheck, CircleX, PhoneCall } from 'lucide-react'
 import { api } from '../lib/api'
 import { dateTime, money } from '../lib/format'
 import { PAYMENTS, useShop } from '../lib/shop'
+import { useAutoRefresh } from '../lib/useAutoRefresh'
 
 const STATUS = {
   PENDING: {
     icon: PhoneCall,
     title: 'Chờ cửa hàng xác nhận',
-    text: (o) => `Cửa hàng sẽ gọi số ${o.phone} trước khi giao.`,
+    text: (o) =>
+      `Cửa hàng sẽ gọi số ${o.phone} trước khi giao.` +
+      (o.expiresAt ? ` Đơn tự hủy nếu chưa hoàn tất trước ${dateTime(o.expiresAt)}.` : ''),
   },
   PAID: { icon: CircleCheck, title: 'Đã giao và thanh toán', text: () => 'Cảm ơn bạn đã mua hàng ở Mon Staring.' },
   CANCELLED: { icon: CircleX, title: 'Đơn đã hủy', text: () => 'Bạn không phải thanh toán gì cho đơn này.' },
@@ -43,6 +46,8 @@ function Order({ token }) {
   useEffect(() => {
     load()
   }, [load])
+  // Chờ cửa hàng xử lý thì tự cập nhật; lỗi mạng thoáng qua thì thử lại ở lần sau
+  useAutoRefresh(() => api.get(path).then(setOrder, () => {}), order?.status === 'PENDING' ? 15 : 0)
 
   async function cancel() {
     dialog.current.close()

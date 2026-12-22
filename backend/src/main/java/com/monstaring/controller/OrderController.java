@@ -1,0 +1,71 @@
+package com.monstaring.controller;
+
+import com.monstaring.dto.CheckoutRequest;
+import com.monstaring.dto.StatusRequest;
+import com.monstaring.model.Order;
+import com.monstaring.security.Session;
+import com.monstaring.service.OrderService;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.sql.SQLException;
+import java.time.LocalDate;
+import java.util.List;
+
+/** UC-05 POS + UC-07 Invoice Management – CASHIER trở lên. */
+@RestController
+@RequestMapping("/api/orders")
+@PreAuthorize("hasRole('CASHIER')")
+public class OrderController {
+
+    private final OrderService service;
+
+    public OrderController(OrderService service) { this.service = service; }
+
+    @PostMapping("/checkout")
+    @ResponseStatus(HttpStatus.CREATED)
+    public Order checkout(@RequestBody CheckoutRequest body, @AuthenticationPrincipal Session session)
+            throws SQLException {
+        return service.checkout(body, session.employeeId());
+    }
+
+    /** GET /api/orders?from=2026-12-01&to=2026-12-07&status=PAID&q=HD, mặc định 30 ngày gần nhất */
+    @GetMapping
+    public List<Order> search(@RequestParam(required = false) LocalDate from,
+                              @RequestParam(required = false) LocalDate to,
+                              @RequestParam(required = false) String status,
+                              @RequestParam(required = false) String q) throws SQLException {
+        if (to == null) to = LocalDate.now();
+        if (from == null) from = to.minusDays(30);
+        return service.search(from, to, status, q);
+    }
+
+    @GetMapping("/{id}")
+    public Order get(@PathVariable int id) throws SQLException {
+        return service.get(id);
+    }
+
+    @PutMapping("/{id}/status")
+    public Order changeStatus(@PathVariable int id, @RequestBody StatusRequest body,
+                              @AuthenticationPrincipal Session session) throws SQLException {
+        return service.changeStatus(id, body.status(), session.employeeId());
+    }
+
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PreAuthorize("hasRole('MANAGER')")
+    public void delete(@PathVariable int id) throws SQLException {
+        service.delete(id);
+    }
+}

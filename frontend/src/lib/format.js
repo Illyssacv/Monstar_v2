@@ -6,6 +6,13 @@ export const number = (n) => numberFmt.format(n ?? 0)
 export const money = (n) => `${number(n)} ₫`
 export const compact = (n) => compactFmt.format(n ?? 0)
 
+/** Dạng số tiền VND nhập được, dùng cho cả thuộc tính `pattern`: 50000, 50.000, 50,000 hoặc 50 000 */
+export const MONEY_PATTERN = String.raw`\s*(\d+|\d{1,3}([., ])\d{3}(\2\d{3})*)\s*`
+const moneyRegex = new RegExp(`^${MONEY_PATTERN}$`)
+
+/** "50.000" -> 50000; trả NaN nếu không đọc được. Không dùng Number() vì nó hiểu "50.000" là 50. */
+export const parseMoney = (text) => (moneyRegex.test(text) ? Number(text.replace(/[., ]/g, '')) : NaN)
+
 /** OffsetDateTime -> "dd/MM/yyyy HH:mm" */
 export function dateTime(iso) {
   if (!iso) return ''

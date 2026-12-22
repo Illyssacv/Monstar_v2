@@ -16,8 +16,8 @@ export default function OrdersPage() {
   const [filter, setFilter] = useState(draft)
   const [selectedId, setSelectedId] = useState(null)
 
-  const orders = useApi('/orders' + qs(filter))
-  const detail = useApi(selectedId && `/orders/${selectedId}`)
+  const orders = useApi('/orders' + qs(filter), { live: ['orders'] })
+  const detail = useApi(selectedId && `/orders/${selectedId}`, { live: ['orders'] })
   const order = detail.data?.id === selectedId ? detail.data : null
 
   const bind = (name) => ({
@@ -160,7 +160,7 @@ export default function OrdersPage() {
                     Hủy hóa đơn
                   </button>
                 )}
-                {isManager && (
+                {isManager && order.status !== 'PENDING' && (
                   <button type="button" className="btn btn-ghost" onClick={remove}>
                     Xóa (ẩn)
                   </button>

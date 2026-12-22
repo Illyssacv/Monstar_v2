@@ -1,18 +1,18 @@
 # Mon Staring – Quản lý Pet Shop
 
-JavaFX desktop + web React + REST API viết bằng Core Java (`com.sun.net.httpserver`) + PostgreSQL. Phần Java là một project Maven, chạy chung một tiến trình (hoặc tách backend ra chạy riêng); web nhân viên nằm trong `frontend/`, web bán hàng cho khách nằm trong `storefront/`.
+Backend REST API viết bằng **Spring Boot** + PostgreSQL, dùng chung cho ba giao diện chạy độc lập: web nhân viên (React), web bán hàng cho khách (React) và app JavaFX cho máy ở quầy.
 
 ```
-JavaFX UI  ──HTTP/JSON + Bearer token──►  HttpServer :8080/api  ──JDBC (HikariCP)──►  PostgreSQL pet_shop_db
-(com.example.demofx)                      (com.monstaring)
-                                                ▲
-Web nhân viên (frontend/)  ──HTTP + Bearer──────┤
-Web khách (storefront/)  ──HTTP, công khai───────┘
+Web nhân viên (frontend/)  ──HTTP + Bearer──────┐
+App JavaFX (desktop/)      ──HTTP + Bearer──────┼──►  Spring Boot :8080/api  ──JDBC (HikariCP)──►  PostgreSQL pet_shop_db
+Web khách (storefront/)    ──HTTP, công khai────┘      (backend/)
 ```
+
+Web nhân viên có đủ mọi màn hình của app JavaFX và thêm **Đơn online**, nên chỉ dùng web cũng được.
 
 ## 1. Cài đặt & chạy (từng bước)
 
-**Yêu cầu:** JDK 21+, PostgreSQL 14+. Maven không cần cài (dùng `mvnw`).
+**Yêu cầu:** JDK 21+, PostgreSQL 14+, Node.js 22+ (cho hai web). Maven không cần cài (dùng `mvnw`).
 
 **Bước 1 – Tạo database**
 
@@ -34,29 +34,25 @@ psql -U postgres -d pet_shop_db -f database/02_seed.sql
 psql -U postgres -d pet_shop_db -f database/03_online_shop.sql
 ```
 
-File 03 cần cho web khách. Nó chỉ thêm mới nên chạy được trên database đang có dữ liệu (không phải chạy lại 01, 02). Chưa chạy file này thì app JavaFX và POS vẫn dùng bình thường.
+File 03 cần cho web khách. Nó chỉ thêm mới nên chạy được trên database đang có dữ liệu (không phải chạy lại 01, 02). Chưa chạy file này thì phần bán hàng tại quầy vẫn dùng bình thường.
 
-**Bước 3 – Cấu hình kết nối** trong `src/main/resources/application.properties`
+**Bước 3 – Cấu hình kết nối** trong `backend/src/main/resources/application.properties`
 
 ```properties
 db.url=jdbc:postgresql://localhost:5432/pet_shop_db
 db.username=postgres
 db.password=<mật khẩu postgres>
-api.embedded=true          # true: app JavaFX tự bật API server nội bộ
-api.base-url=http://localhost:8080/api
 ```
 
-Mọi key đều ghi đè được bằng biến môi trường: `db.url` → `DB_URL`, `api.embedded` → `API_EMBEDDED`, …
+Mọi key đều ghi đè được bằng biến môi trường: `db.password` → `DB_PASSWORD`, `server.port` → `SERVER_PORT`, …
 
-**Bước 4 – Chạy ứng dụng**
+**Bước 4 – Chạy backend** (để cửa sổ này mở)
 
 ```powershell
-.\mvnw.cmd javafx:run
+.\mvnw.cmd -pl backend -am spring-boot:run
 ```
 
-Hoặc trong IntelliJ: Run `Launcher.java`.
-
-Chỉ chạy backend (không UI): Run `com.monstaring.Main`, rồi đặt `api.embedded=false` ở client.
+Hoặc trong IntelliJ: Run `BackendApplication`. Thấy dòng `Started BackendApplication` là xong. Sau đó mở giao diện muốn dùng ở cửa sổ khác: [web nhân viên](#chạy-web-nhân-viên-react), [app JavaFX](#chạy-app-javafx) hoặc [web khách](#chạy-web-bán-hàng-cho-khách).
 
 **Bước 5 – Đăng nhập** (mật khẩu chung `123456`)
 
@@ -70,7 +66,7 @@ Mã thẻ chấm công mẫu: `NV001`, `NV002`, `NV003`.
 
 ### Chạy web nhân viên (React)
 
-**Yêu cầu:** Node.js 22+ và backend đang chạy ở port 8080 (chạy app JavaFX, hoặc chỉ `com.monstaring.Main`).
+Backend phải đang chạy ở port 8080.
 
 ```powershell
 cd frontend
@@ -91,9 +87,17 @@ Mở <http://localhost:5173>, đăng nhập bằng các tài khoản ở trên. 
 - Cùng origin: reverse proxy `/api` tới backend.
 - Khác origin: build với `VITE_API_BASE_URL=https://<backend>/api` và thêm origin của web vào `cors.allowed-origins`.
 
+### Chạy app JavaFX
+
+```powershell
+.\mvnw.cmd -pl desktop -am javafx:run
+```
+
+Hoặc trong IntelliJ: Run `Launcher`. App chỉ là client, không còn tự bật server. Backend ở máy khác thì sửa `api.base-url` trong `desktop/src/main/resources/application.properties`, đặt biến môi trường `API_BASE_URL`, hoặc đổi ngay trên màn đăng nhập.
+
 ### Chạy web bán hàng cho khách
 
-Cũng cần Node.js 22+ và backend ở port 8080.
+Cũng cần backend ở port 8080.
 
 ```powershell
 cd storefront
@@ -109,59 +113,63 @@ npm run dev
 
 Mở <http://localhost:5174>. Khách không cần tài khoản. Build và triển khai giống web nhân viên.
 
-Trước khi mở cho khách thật: dùng HTTPS và đặt giới hạn số request (rate limit) cho `/api/shop/orders` ở reverse proxy, vì endpoint này công khai và mỗi đơn chờ đều giữ hàng trong kho.
+Backend giới hạn số lượt theo IP bằng cửa sổ trượt (sliding window), chỉnh trong `application.properties` của backend:
+
+| Cấu hình | Mặc định | Giới hạn |
+|---|---|---|
+| `rate-limit.login` | `10/900` | 10 lần đăng nhập sai trong 15 phút |
+| `rate-limit.shop-orders` | `5/600` | 5 đơn hàng trong 10 phút |
+| `rate-limit.shop` | `120/60` | 120 request bất kỳ của web khách trong 1 phút |
+
+Trước khi mở cho khách thật: dùng HTTPS, và để reverse proxy gửi `X-Forwarded-For` (nginx: `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`), nếu không mọi khách bị tính chung một IP. Proxy ở máy khác thì thêm IP của nó vào `rate-limit.trusted-proxies`.
 
 ## 4. Tài liệu API
 
 - Tài liệu REST API chi tiết (kèm JSON request/response và ví dụ PowerShell): [docs/API.md](docs/API.md)
-- Đặc tả OpenAPI 3.0: [src/main/resources/swagger/openapi.yaml](src/main/resources/swagger/openapi.yaml) — xem trực tiếp tại <http://localhost:8080/swagger/>, hoặc import link `http://localhost:8080/swagger/openapi.yaml` vào Postman / Insomnia
+- Đặc tả OpenAPI 3.0: [backend/src/main/resources/static/swagger/openapi.yaml](backend/src/main/resources/static/swagger/openapi.yaml) — xem trực tiếp tại <http://localhost:8080/swagger/>, hoặc import link `http://localhost:8080/swagger/openapi.yaml` vào Postman / Insomnia
 
 
 ## 2. Cấu trúc code
 
 ```
+pom.xml              project Maven gồm 3 module: shared, backend, desktop
 database/            01_schema.sql, 02_seed.sql, 03_online_shop.sql
-src/main/resources/swagger/   openapi.yaml + index.html (Swagger UI tại /swagger/)
-docs/                ERD (png/svg/drawio)
-frontend/src/        ── CLIENT WEB (React + Vite)
+docs/                ERD (png/svg/drawio), API.md
+shared/              ── model/ (dữ liệu trả về) và dto/ (body request), backend và app JavaFX cùng dùng
+backend/             ── REST API (Spring Boot), package com.monstaring
+  BackendApplication   điểm khởi động
+  config/              SecurityConfig (endpoint nào công khai, CORS), WebConfig
+  controller/          @RestController: nhận request, kiểm tra quyền, gọi service
+  service/             nghiệp vụ + validate + transaction
+  dao/                 SQL thuần qua JDBC
+  http/                lỗi → JSON, giới hạn số lượt theo IP
+  live/                báo "dữ liệu vừa đổi" cho các máy đang mở (SSE)
+  security/ db/ util/  token, băm mật khẩu, chạy transaction
+  resources/static/swagger/   openapi.yaml + Swagger UI tại /swagger/
+desktop/             ── APP JAVAFX, package com.example.demofx
+  Launcher, HelloApplication   khởi động app, đổi màn Login ↔ MainShell
+  api/                 ApiClient (HttpClient + Bearer), FxAsync (chạy nền), LiveUpdates (nhận SSE), SessionContext
+  ui/                  LoginView, MainShell (sidebar theo quyền) + 9 màn hình *View
+frontend/src/        ── WEB NHÂN VIÊN (React + Vite)
   screens.js           khai báo màn hình: đường dẫn, nhãn menu, quyền tối thiểu
-  api/                 client.js (fetch + Bearer, xử lý 401), useApi.js (GET + tải lại)
+  api/                 client.js (fetch + Bearer, xử lý 401), useApi.js (GET + tải lại), live.js (nhận SSE)
   auth/                phiên đăng nhập, thứ bậc vai trò
   components/          AppShell (sidebar theo quyền), DataTable, Dialog, thông báo, biểu đồ
   pages/               LoginPage + 9 màn hình *Page (tương ứng *View bên JavaFX) + OnlineOrdersPage
 storefront/src/      ── WEB KHÁCH HÀNG (React + Vite): sản phẩm, giỏ hàng, đặt hàng, theo dõi đơn
-src/main/java/
-  com/example/demofx/        ── CLIENT (JavaFX)
-    Launcher, HelloApplication   khởi động app, bật API nội bộ, đổi màn Login ↔ MainShell
-    api/   ApiClient (HttpClient + Bearer), FxAsync (chạy nền), SessionContext
-    ui/    LoginView, MainShell (sidebar theo quyền) + 9 màn hình *View
-  com/monstaring/            ── BACKEND (REST API)
-    BackendServer, Main          ráp DAO → Service → Handler → Router, mở port
-    http/      Router (khớp route, CORS, kiểm tra token + quyền, map lỗi SQL → HTTP)
-    handler/   đọc request, gọi service, trả JSON
-    service/   nghiệp vụ + validate + transaction
-    dao/       SQL thuần qua JDBC
-    db/ config/ security/ model/ dto/ util/
 ```
 
-Phân lớp backend: **Router → Handler → Service → DAO → PostgreSQL**. Handler không chứa SQL, DAO không chứa nghiệp vụ.
+Phân lớp backend: **Controller → Service → DAO → PostgreSQL**. Controller không chứa SQL, DAO không chứa nghiệp vụ.
 
 ## 3. Các luồng chính
 
-### Khởi động
-
-1. `Launcher` → `HelloApplication.start()` đọc `application.properties`.
-2. Hiện `LoginView` ngay, đồng thời chạy nền `BackendServer.start()` nếu `api.embedded=true`.
-3. `BackendServer`: khởi tạo HikariCP → tạo DAO → Service → Handler → đăng ký route vào `Router` → mở `HttpServer` tại `/api`.
-4. Port 8080 đã bị chiếm (`BindException`) ⇒ client dùng luôn server đang chạy.
-
 ### Đăng nhập & phân quyền
 
-1. `LoginView` gửi `POST /api/auth/login {username, password}`.
+1. Client gửi `POST /api/auth/login {username, password}`.
 2. `AuthService` tìm nhân viên, so mật khẩu bằng **Argon2id**, rồi chặn tài khoản không `ACTIVE` (`403`).
 3. Tạo token ngẫu nhiên 256-bit lưu trong `SessionStore` (RAM, hết hạn sau `session.timeout-minutes` không hoạt động).
 4. Client lưu token, mọi request sau gắn `Authorization: Bearer <token>`.
-5. `Router` kiểm tra token + quyền tối thiểu của route. Thứ bậc: **MANAGER ⊇ CASHIER ⊇ ASSISTANT**.
+5. `TokenFilter` đổi token thành người đang đăng nhập, `@PreAuthorize` trên controller kiểm tra quyền tối thiểu. Thứ bậc: **MANAGER ⊇ CASHIER ⊇ ASSISTANT**.
 6. Nhận `401` ⇒ client tự quay về màn đăng nhập.
 
 ### Bán hàng (POS checkout) – một transaction
@@ -172,7 +180,8 @@ Phân lớp backend: **Router → Handler → Service → DAO → PostgreSQL**. 
    1. Trừ kho từng sản phẩm bằng `UPDATE … WHERE stock_quantity >= qty` — thiếu hàng ⇒ rollback toàn bộ.
    2. Ghi `orders` + `order_details`.
    3. Ghi `inventory_transactions` loại `SALE`, cộng điểm cho khách.
-4. Hủy hóa đơn (`PUT /api/orders/{id}/status`) ⇒ hoàn kho, ghi phiếu `ADJUST`.
+4. Client gửi kèm `requestId`. Mạng rớt rồi bấm lại thì backend nhận ra mã cũ và trả hóa đơn đã tạo, không bán hai lần.
+5. Hủy hóa đơn (`PUT /api/orders/{id}/status`) ⇒ hoàn kho, ghi phiếu `ADJUST`.
 
 ### Đặt hàng online
 
@@ -180,11 +189,23 @@ Phân lớp backend: **Router → Handler → Service → DAO → PostgreSQL**. 
 2. Khách nhận link chứa mã theo dõi ngẫu nhiên để xem đơn, và tự hủy được khi đơn còn `PENDING`.
 3. Nhân viên mở **Hóa đơn** trong app JavaFX (đơn có trạng thái "Chờ", thu ngân "Đơn online") hoặc **Đơn online** trên web nhân viên: gọi xác nhận, giao hàng, rồi bấm hoàn tất (`PAID`, cộng điểm) hoặc hủy (`CANCELLED`, hoàn kho).
 
+4. Đơn chờ quá `orders.pending-expire-hours` giờ (mặc định 72) thì `PendingOrderCleaner` tự hủy và trả hàng về kho. Giờ tự hủy hiện trên đơn cho cả khách và nhân viên. Đặt `0` để tắt.
+5. Web khách sinh sẵn mã theo dõi, nên gửi lại do mạng rớt vẫn chỉ ra một đơn.
+
 "Đơn online" là tài khoản hệ thống `online-shop` đã khóa, không đăng nhập được.
+
+### Tự cập nhật giữa các máy
+
+1. Web nhân viên và app JavaFX giữ một kết nối `GET /api/events` (Server-Sent Events) suốt phiên đăng nhập.
+2. Service nào vừa đổi dữ liệu thì gọi `LiveUpdates.publish(...)` sau khi commit. Tin chỉ có tên loại dữ liệu (`orders`, `products`).
+3. Màn hình đang mở tự đọc lại qua API thường. Mất kết nối thì client tự nối lại và tải lại hết.
+4. Web khách không giữ kết nối: trang đơn chờ hỏi lại mỗi 15 giây, danh sách sản phẩm mỗi 60 giây, chỉ khi tab đang mở.
+
+Các kết nối nằm trong RAM nên chỉ chạy **một** tiến trình backend. nginx cần `proxy_read_timeout` trên 20 giây cho `/api/events` (mặc định 60 giây là đủ).
 
 ### Kho hàng
 
-`POST /api/inventory/adjust` (nhập / xuất / kiểm kê) → cập nhật tồn kho + ghi lịch sử. `CHECK (stock_quantity >= 0)` trong DB chặn âm kho; sửa sản phẩm dùng optimistic lock qua cột `version`.
+`POST /api/inventory/adjust` (nhập / xuất / kiểm kê) → cập nhật tồn kho + ghi lịch sử. `CHECK (stock_quantity >= 0)` trong DB chặn âm kho; sửa sản phẩm dùng optimistic lock qua cột `version` (bán hàng không làm đổi `version`).
 
 ### Chấm công
 
@@ -198,7 +219,7 @@ Phân lớp backend: **Router → Handler → Service → DAO → PostgreSQL**. 
 2. Copy `token` trong response → bấm **Authorize** (góc phải) → dán token.
 3. Gọi thử bất kỳ endpoint nào. Token được nhớ khi tải lại trang.
 
-Spec nằm ở `src/main/resources/swagger/openapi.yaml` (viết tay, OpenAPI 3.0). **Thêm/sửa route thì nhớ sửa file này.**
+Spec nằm ở `backend/src/main/resources/static/swagger/openapi.yaml` (viết tay, OpenAPI 3.0). **Thêm/sửa route thì nhớ sửa file này.**
 
 Tiền tố `/api`. Cột quyền là vai trò tối thiểu.
 
@@ -222,6 +243,7 @@ Tiền tố `/api`. Cột quyền là vai trò tối thiểu.
 | Báo cáo | `GET /reports/sales` | MANAGER |
 | Web khách | `GET /shop/products`, `POST /shop/orders`, `GET /shop/orders/{token}`, `POST /shop/orders/{token}/cancel` | công khai |
 | Đơn online | `GET /online-orders`, `/online-orders/{id}` | CASHIER |
+| Tự cập nhật | `GET /events` (SSE) | ASSISTANT |
 
 Lỗi luôn trả `{"error": "..."}`. Lỗi ràng buộc DB: trùng → `409`, sai khóa ngoại / CHECK → `400`.
 
@@ -241,14 +263,25 @@ Bản web nhân viên có đủ các màn hình này với tên `*Page` thay cho
 | `EmployeesView` | UC-04 | Tài khoản, đổi mật khẩu/mã thẻ, khóa tài khoản |
 | `ReportsView` | UC-01 | KPI, biểu đồ doanh thu theo ngày, top sản phẩm |
 
-## 6. Thêm một chức năng mới (quy trình)
+## 6. Chạy test
+
+```powershell
+.\mvnw.cmd test
+```
+
+Các test bán hàng đồng thời (`SalesConcurrencyTest`) cần PostgreSQL thật nên mặc định bị bỏ qua. Để chạy, đặt `TEST_DB_URL` trước; test tạo một schema riêng rồi xóa đi, không đụng tới bảng đang có:
+
+```powershell
+$env:TEST_DB_URL = "jdbc:postgresql://localhost:5432/pet_shop_db"
+```
+
+## 7. Thêm một chức năng mới (quy trình)
 
 1. **DB:** thêm bảng/cột vào `database/01_schema.sql` (và dữ liệu vào `02_seed.sql`).
 2. **Model/DTO:** `com.monstaring.model` (dữ liệu trả về), `com.monstaring.dto` (body request).
 3. **DAO:** viết SQL trong `dao/XxxDao`.
 4. **Service:** nghiệp vụ + `Validate` + transaction trong `service/XxxService`.
-5. **Handler:** đăng ký route với quyền tối thiểu trong `handler/XxxHandler.register(router)`.
-6. **Ráp:** khởi tạo DAO/Service/Handler trong `BackendServer.start()`.
-7. **Swagger:** thêm path + schema vào `src/main/resources/swagger/openapi.yaml`.
-8. **Client:** gọi qua `ApiClient` bên trong `FxAsync.run(...)`, tạo `ui/XxxView` và thêm mục vào `MainShell`.
-9. **Web:** tạo `frontend/src/pages/XxxPage.jsx` (đọc bằng `useApi`, ghi bằng `api.post/put/delete`) và thêm một dòng vào `frontend/src/screens.js`.
+5. **Controller:** thêm method trong `controller/XxxController` với `@PreAuthorize("hasRole('...')")` là quyền tối thiểu. Spring tự ráp DAO → Service → Controller.
+6. **Swagger:** thêm path + schema vào `backend/src/main/resources/static/swagger/openapi.yaml`.
+7. **Web:** tạo `frontend/src/pages/XxxPage.jsx` (đọc bằng `useApi`, ghi bằng `api.post/put/delete`) và thêm một dòng vào `frontend/src/screens.js`.
+8. **App JavaFX** (nếu cần): gọi qua `ApiClient` bên trong `FxAsync.run(...)`, tạo `ui/XxxView` và thêm mục vào `MainShell`.

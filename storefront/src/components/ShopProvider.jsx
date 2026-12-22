@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { api } from '../lib/api'
 import { ShopContext } from '../lib/shop'
 import { load, save } from '../lib/storage'
+import { useAutoRefresh } from '../lib/useAutoRefresh'
 
 const CART_KEY = 'monstaring.shop.cart'
 
@@ -10,14 +11,15 @@ export function ShopProvider({ children }) {
   const [error, setError] = useState(null)
   const [quantities, setQuantities] = useState(() => load(CART_KEY, {})) // { [productId]: số lượng }
 
+  // `quiet`: tải ngầm định kỳ, lỗi thì giữ nguyên dữ liệu đang xem thay vì báo lỗi
   const reload = useCallback(
-    () =>
+    (quiet = false) =>
       api.get('/shop/products').then(
         (list) => {
           setProducts(list)
           setError(null)
         },
-        (err) => setError(err.message),
+        (err) => quiet !== true && setError(err.message),
       ),
     [],
   )
@@ -25,6 +27,7 @@ export function ShopProvider({ children }) {
   useEffect(() => {
     reload()
   }, [reload])
+  useAutoRefresh(() => reload(true), 60)
 
   useEffect(() => {
     save(CART_KEY, quantities)
@@ -39,6 +42,9 @@ export function ShopProvider({ children }) {
       .filter((p) => quantities[p.id] > 0)
       .map((p) => ({ product: p, quantity: quantities[p.id] }))
 
+    const onSale = new Set(products?.map((p) => p.id))
+    const gone = products ? Object.keys(quantities).filter((id) => quantities[id] > 0 && !onSale.has(Number(id))) : []
+
     return {
       products,
       error,
@@ -49,6 +55,8 @@ export function ShopProvider({ children }) {
       total: cart.reduce((sum, l) => sum + l.product.price * l.quantity, 0),
       setQuantity: (id, quantity) => setQuantities((q) => ({ ...q, [id]: quantity })),
       clearCart: () => setQuantities({}),
+      gone: gone.length,
+      dropGone: () => setQuantities((q) => Object.fromEntries(Object.entries(q).filter(([id]) => !gone.includes(id)))),
     }
   }, [products, error, reload, quantities])
 

@@ -1,10 +1,10 @@
 import { useMemo, useRef, useState } from 'react'
 import { Minus, Plus, X } from 'lucide-react'
-import { api, qs } from '../api/client'
+import { api, newRequestId, qs } from '../api/client'
 import { useApi } from '../api/useApi'
 import { useFeedback } from '../components/FeedbackContext'
-import { Banner, Card, Field, LoadError, PageHeader } from '../components/ui'
-import { money, number, trimToNull } from '../lib/format'
+import { Banner, Card, Field, LoadError, MoneyInput, PageHeader } from '../components/ui'
+import { money, number, parseMoney, trimToNull } from '../lib/format'
 import { PAYMENT_LABELS } from '../lib/labels'
 
 const EMPTY_PAYMENT = { customerId: '', discount: '0', paymentMethod: 'CASH', note: '' }
@@ -16,13 +16,14 @@ export default function PosPage() {
 
   const [keyword, setKeyword] = useState('')
   const [query, setQuery] = useState('')
-  const products = useApi('/products' + qs({ q: query }))
+  const products = useApi('/products' + qs({ q: query }), { live: ['products'] })
   const searchSeq = useRef(0)
 
   const [lines, setLines] = useState([]) // [{ product, quantity }]
   const [payment, setPayment] = useState(EMPTY_PAYMENT)
   const [result, setResult] = useState(null) // { tone, text }
   const [busy, setBusy] = useState(false)
+  const attempt = useRef(null) // lần thanh toán chưa rõ kết quả: { sale, requestId }
 
   // Giỏ hàng luôn dùng giá và tồn kho mới nhất đang có
   const cart = useMemo(() => {
@@ -81,7 +82,7 @@ export default function PosPage() {
   })
 
   const total = cart.reduce((sum, l) => sum + l.product.price * l.quantity, 0)
-  const discount = Number(payment.discount) || 0
+  const discount = payment.discount.trim() ? parseMoney(payment.discount) : 0 // NaN khi đang gõ dở
   const discountTooBig = cart.length > 0 && discount > total
 
   async function checkout(e) {
@@ -89,13 +90,18 @@ export default function PosPage() {
     setBusy(true)
     setResult(null)
     try {
-      const order = await api.post('/orders/checkout', {
+      const body = {
         customerId: payment.customerId ? Number(payment.customerId) : null,
         items: cart.map((l) => ({ productId: l.product.id, quantity: l.quantity })),
         discount,
         paymentMethod: payment.paymentMethod,
         note: trimToNull(payment.note),
-      })
+      }
+      // Mạng rớt rồi bấm lại đúng giỏ đó: gửi cùng mã để backend không bán hai lần
+      const sale = JSON.stringify(body)
+      if (attempt.current?.sale !== sale) attempt.current = { sale, requestId: newRequestId() }
+      const order = await api.post('/orders/checkout', { ...body, requestId: attempt.current.requestId })
+      attempt.current = null
       setResult({
         tone: 'success',
         text: `Đã thanh toán hóa đơn ${order.code} – ${money(order.finalAmount)}`,
@@ -233,7 +239,7 @@ export default function PosPage() {
           </fieldset>
           <div className="form-grid">
             <Field label="Giảm giá (₫)">
-              <input type="number" min="0" step="any" {...bind('discount')} />
+              <MoneyInput {...bind('discount')} />
             </Field>
             <Field label="Ghi chú">
               <input {...bind('note')} />
@@ -244,7 +250,7 @@ export default function PosPage() {
             <dt>Tổng</dt>
             <dd>{money(total)}</dd>
             <dt className="total-big">Khách trả</dt>
-            <dd className="total-big">{money(Math.max(0, total - discount))}</dd>
+            <dd className="total-big">{Number.isNaN(discount) ? '—' : money(Math.max(0, total - discount))}</dd>
           </dl>
           {discountTooBig && <Banner tone="error">Giảm giá lớn hơn tổng tiền</Banner>}
           {result && <Banner tone={result.tone}>{result.text}</Banner>}
