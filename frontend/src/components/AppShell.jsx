@@ -1,0 +1,76 @@
+import { useState } from 'react'
+import { NavLink, Outlet } from 'react-router'
+import { LogOut, Menu, X } from 'lucide-react'
+import { useAuth } from '../auth/AuthContext'
+import { ROLE_LABELS } from '../auth/roles'
+import { SCREENS } from '../screens'
+import { Paw } from './Paw'
+
+/** Khung chính: sidebar trái phân quyền theo vai trò + nội dung trung tâm. */
+export function AppShell() {
+  const { user, can, logout } = useAuth()
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [leaving, setLeaving] = useState(false)
+  const closeMenu = () => setMenuOpen(false)
+
+  return (
+    <div className="shell">
+      <header className="topbar">
+        <button
+          type="button"
+          className="icon-btn icon-btn-dark"
+          aria-label={menuOpen ? 'Đóng menu' : 'Mở menu'}
+          aria-expanded={menuOpen}
+          aria-controls="sidebar"
+          onClick={() => setMenuOpen((open) => !open)}
+        >
+          {menuOpen ? <X size={20} /> : <Menu size={20} />}
+        </button>
+        <Brand />
+      </header>
+
+      {menuOpen && <div className="scrim" onClick={closeMenu} />}
+
+      <aside id="sidebar" className={`sidebar ${menuOpen ? 'is-open' : ''}`}>
+        <Brand />
+        <nav className="nav" aria-label="Menu chính">
+          {SCREENS.filter((s) => can(s.role)).map(({ path, label, icon: Icon }) => (
+            <NavLink key={path} to={path} className="nav-link" onClick={closeMenu}>
+              <Icon size={18} aria-hidden="true" />
+              {label}
+            </NavLink>
+          ))}
+        </nav>
+        <div className="user-box">
+          <div className="user-name">{user.fullName}</div>
+          <div className="user-role">{ROLE_LABELS[user.role]}</div>
+          <button
+            type="button"
+            className="btn btn-sidebar"
+            disabled={leaving}
+            onClick={() => {
+              setLeaving(true)
+              logout()
+            }}
+          >
+            <LogOut size={16} aria-hidden="true" />
+            Đăng xuất
+          </button>
+        </div>
+      </aside>
+
+      <main className="content">
+        <Outlet />
+      </main>
+    </div>
+  )
+}
+
+function Brand() {
+  return (
+    <div className="brand">
+      <Paw size={22} />
+      Mon Staring
+    </div>
+  )
+}

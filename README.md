@@ -1,10 +1,12 @@
 # Mon Staring – Quản lý Pet Shop
 
-JavaFX desktop + REST API viết bằng Core Java (`com.sun.net.httpserver`) + PostgreSQL. Một project Maven, chạy chung một tiến trình (hoặc tách backend ra chạy riêng).
+JavaFX desktop + web React + REST API viết bằng Core Java (`com.sun.net.httpserver`) + PostgreSQL. Phần Java là một project Maven, chạy chung một tiến trình (hoặc tách backend ra chạy riêng); web nằm trong `frontend/`.
 
 ```
 JavaFX UI  ──HTTP/JSON + Bearer token──►  HttpServer :8080/api  ──JDBC (HikariCP)──►  PostgreSQL pet_shop_db
 (com.example.demofx)                      (com.monstaring)
+                                                ▲
+React UI (frontend/)  ──HTTP/JSON + Bearer──────┘
 ```
 
 ## 1. Cài đặt & chạy (từng bước)
@@ -59,6 +61,29 @@ Chỉ chạy backend (không UI): Run `com.monstaring.Main`, rồi đặt `api.e
 
 Mã thẻ chấm công mẫu: `NV001`, `NV002`, `NV003`.
 
+### Chạy giao diện web (React)
+
+**Yêu cầu:** Node.js 22+ và backend đang chạy ở port 8080 (chạy app JavaFX, hoặc chỉ `com.monstaring.Main`).
+
+```powershell
+cd frontend
+```
+
+```powershell
+npm install
+```
+
+```powershell
+npm run dev
+```
+
+Mở <http://localhost:5173>, đăng nhập bằng các tài khoản ở trên. Vite tự chuyển tiếp `/api` sang `http://localhost:8080`; backend ở địa chỉ khác thì đặt `API_PROXY_TARGET` (xem `frontend/.env.example`).
+
+`npm run build` tạo bản tĩnh trong `frontend/dist`. Khi triển khai, cho web server trả `index.html` với mọi đường dẫn không phải file, và chọn một trong hai:
+
+- Cùng origin: reverse proxy `/api` tới backend.
+- Khác origin: build với `VITE_API_BASE_URL=https://<backend>/api` và thêm origin của web vào `cors.allowed-origins`.
+
 ## 4. Tài liệu API
 
 - Tài liệu REST API chi tiết (kèm JSON request/response và ví dụ PowerShell): [docs/API.md](docs/API.md)
@@ -71,6 +96,12 @@ Mã thẻ chấm công mẫu: `NV001`, `NV002`, `NV003`.
 database/            01_schema.sql, 02_seed.sql
 src/main/resources/swagger/   openapi.yaml + index.html (Swagger UI tại /swagger/)
 docs/                ERD (png/svg/drawio)
+frontend/src/        ── CLIENT WEB (React + Vite)
+  screens.js           khai báo màn hình: đường dẫn, nhãn menu, quyền tối thiểu
+  api/                 client.js (fetch + Bearer, xử lý 401), useApi.js (GET + tải lại)
+  auth/                phiên đăng nhập, thứ bậc vai trò
+  components/          AppShell (sidebar theo quyền), DataTable, Dialog, thông báo, biểu đồ
+  pages/               LoginPage + 9 màn hình *Page (tương ứng *View bên JavaFX)
 src/main/java/
   com/example/demofx/        ── CLIENT (JavaFX)
     Launcher, HelloApplication   khởi động app, bật API nội bộ, đổi màn Login ↔ MainShell
@@ -156,7 +187,9 @@ Tiền tố `/api`. Cột quyền là vai trò tối thiểu.
 
 Lỗi luôn trả `{"error": "..."}`. Lỗi ràng buộc DB: trùng → `409`, sai khóa ngoại / CHECK → `400`.
 
-## 5. Màn hình JavaFX
+## 5. Màn hình
+
+Bản web có đủ các màn hình này với tên `*Page` thay cho `*View`.
 
 | Màn hình | Use case | Chức năng |
 |---|---|---|
@@ -180,3 +213,4 @@ Lỗi luôn trả `{"error": "..."}`. Lỗi ràng buộc DB: trùng → `409`, s
 6. **Ráp:** khởi tạo DAO/Service/Handler trong `BackendServer.start()`.
 7. **Swagger:** thêm path + schema vào `src/main/resources/swagger/openapi.yaml`.
 8. **Client:** gọi qua `ApiClient` bên trong `FxAsync.run(...)`, tạo `ui/XxxView` và thêm mục vào `MainShell`.
+9. **Web:** tạo `frontend/src/pages/XxxPage.jsx` (đọc bằng `useApi`, ghi bằng `api.post/put/delete`) và thêm một dòng vào `frontend/src/screens.js`.

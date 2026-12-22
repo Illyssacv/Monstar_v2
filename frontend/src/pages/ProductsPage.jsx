@@ -1,0 +1,182 @@
+import { useState } from 'react'
+import { Plus } from 'lucide-react'
+import { api, qs } from '../api/client'
+import { useApi } from '../api/useApi'
+import { useAuth } from '../auth/AuthContext'
+import { DataTable } from '../components/DataTable'
+import { FormDialog } from '../components/Dialog'
+import { useFeedback } from '../components/FeedbackContext'
+import { Field, LoadError, PageHeader, RowActions } from '../components/ui'
+import { money, number, trimToNull } from '../lib/format'
+import { LOW_STOCK } from '../lib/labels'
+
+/** UC-09 Tra cứu sản phẩm (mọi nhân viên) + UC-02 Thêm/Sửa/Xóa (Manager). */
+export default function ProductsPage() {
+  const isManager = useAuth().can('MANAGER')
+  const feedback = useFeedback()
+  const [keyword, setKeyword] = useState('')
+  const [filter, setFilter] = useState({ q: '', categoryId: '' })
+  const [editing, setEditing] = useState(null) // null: đóng form, {}: thêm mới, product: sửa
+
+  const categories = useApi('/categories')
+  const products = useApi('/products' + qs(filter))
+
+  function search(e) {
+    e.preventDefault()
+    setFilter((f) => ({ ...f, q: keyword }))
+    products.reload()
+  }
+
+  async function save(values) {
+    const isNew = !editing.id
+    const body = {
+      categoryId: Number(values.categoryId),
+      name: values.name.trim(),
+      barcode: trimToNull(values.barcode),
+      price: Number(values.price),
+      stockQuantity: isNew ? Number(values.stockQuantity) : editing.stockQuantity,
+      unit: trimToNull(values.unit) ?? 'cái',
+      description: trimToNull(values.description),
+      imageUrl: editing.imageUrl ?? null,
+      version: editing.version ?? null,
+    }
+    const saved = isNew ? await api.post('/products', body) : await api.put(`/products/${editing.id}`, body)
+    setEditing(null)
+    feedback.success(`Đã lưu sản phẩm: ${saved.name}`)
+    products.reload()
+  }
+
+  async function remove(p) {
+    const ok = await feedback.confirm({
+      title: 'Xóa sản phẩm',
+      message: `Bạn có chắc muốn xóa sản phẩm "${p.name}"?`,
+      action: 'Xóa sản phẩm',
+    })
+    if (!ok) return
+    try {
+      await api.delete(`/products/${p.id}`)
+      feedback.success(`Đã xóa sản phẩm: ${p.name}`)
+      products.reload()
+    } catch (err) {
+      feedback.error(err.message)
+    }
+  }
+
+  const columns = [
+    { header: 'Tên sản phẩm', cell: (p) => <span className="strong">{p.name}</span> },
+    { header: 'Danh mục', cell: (p) => p.categoryName },
+    { header: 'Barcode', cell: (p) => p.barcode, nowrap: true },
+    { header: 'Giá bán', cell: (p) => money(p.price), numeric: true },
+    {
+      header: 'Tồn kho',
+      numeric: true,
+      cell: (p) => (
+        <>
+          {p.stockQuantity <= LOW_STOCK && <span className="badge badge-warn">Sắp hết</span>}{' '}
+          {number(p.stockQuantity)} {p.unit}
+        </>
+      ),
+    },
+  ]
+  if (isManager) {
+    columns.push({
+      header: 'Thao tác',
+      numeric: true,
+      cell: (p) => <RowActions onEdit={() => setEditing(p)} onDelete={() => remove(p)} />,
+    })
+  }
+
+  return (
+    <>
+      <PageHeader title="Sản phẩm">
+        {isManager && (
+          <button type="button" className="btn btn-primary" onClick={() => setEditing({})}>
+            <Plus size={16} aria-hidden="true" />
+            Thêm sản phẩm
+          </button>
+        )}
+      </PageHeader>
+
+      <form className="toolbar" onSubmit={search}>
+        <input
+          className="grow"
+          type="search"
+          aria-label="Tìm sản phẩm"
+          placeholder="Tìm theo tên hoặc quét barcode..."
+          value={keyword}
+          onChange={(e) => setKeyword(e.target.value)}
+        />
+        <select
+          aria-label="Lọc theo danh mục"
+          value={filter.categoryId}
+          onChange={(e) => setFilter({ q: keyword, categoryId: e.target.value })}
+        >
+          <option value="">Tất cả danh mục</option>
+          {categories.data?.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}
+            </option>
+          ))}
+        </select>
+        <button type="submit" className="btn btn-primary">
+          Tìm
+        </button>
+      </form>
+
+      <LoadError of={categories} />
+      <LoadError of={products} />
+      <DataTable
+        columns={columns}
+        rows={products.data}
+        loading={products.loading}
+        empty="Không có sản phẩm"
+        rowClass={(p) => (p.stockQuantity <= LOW_STOCK ? 'is-low' : '')}
+      />
+
+      {editing && (
+        <FormDialog
+          title={editing.id ? `Sửa sản phẩm #${editing.id}` : 'Thêm sản phẩm'}
+          onSubmit={save}
+          onClose={() => setEditing(null)}
+        >
+          <Field label="Tên sản phẩm *" wide>
+            <input name="name" defaultValue={editing.name} required />
+          </Field>
+          <Field label="Danh mục *">
+            <select name="categoryId" defaultValue={editing.categoryId ?? ''} required>
+              <option value="" disabled>
+                -- Chọn danh mục --
+              </option>
+              {categories.data?.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Barcode">
+            <input name="barcode" defaultValue={editing.barcode ?? ''} />
+          </Field>
+          <Field label="Giá bán (₫) *">
+            <input name="price" type="number" min="0" step="any" defaultValue={editing.price} required />
+          </Field>
+          <Field label="Đơn vị">
+            <input name="unit" defaultValue={editing.unit ?? 'cái'} />
+          </Field>
+          {editing.id ? (
+            <Field label="Tồn kho" hint="Đổi tồn kho bằng phiếu ở màn hình Kho hàng">
+              <input value={editing.stockQuantity} readOnly />
+            </Field>
+          ) : (
+            <Field label="Tồn kho ban đầu">
+              <input name="stockQuantity" type="number" min="0" step="1" defaultValue="0" required />
+            </Field>
+          )}
+          <Field label="Mô tả" wide>
+            <input name="description" defaultValue={editing.description ?? ''} />
+          </Field>
+        </FormDialog>
+      )}
+    </>
+  )
+}
