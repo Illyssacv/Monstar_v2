@@ -8,7 +8,7 @@
 
 ## 1. Xác thực & Phân quyền
 
-- Mọi endpoint (trừ `POST /api/auth/login`) yêu cầu HTTP header:
+- Mọi endpoint (trừ `POST /api/auth/login` và `/api/shop/*`) yêu cầu HTTP header:
   ```http
   Authorization: Bearer <token>
   ```
@@ -129,6 +129,7 @@ Lấy thông tin người dùng đang đăng nhập từ token.
     "version": 0
   }
   ```
+  > `imageUrl` khi `PUT`: `null` = giữ ảnh cũ, chuỗi rỗng = xóa ảnh.
   > Khi `PUT`, gửi kèm `version` hiện tại của sản phẩm. Nếu có người khác đã cập nhật trước đó, server trả về `409 Conflict`.
 
 ---
@@ -189,14 +190,14 @@ Tra cứu danh sách hóa đơn.
 Xem chi tiết hóa đơn kèm danh sách `items`.
 
 #### `PUT /api/orders/{id}/status` *(CASHIER+)*
-Đổi trạng thái hóa đơn. Nếu hủy hóa đơn đang `PAID` sang `CANCELLED`, hệ thống tự động hoàn lại tồn kho và ghi lịch sử kho.
+Đổi trạng thái hóa đơn. `PENDING → PAID` (hoàn tất đơn online) cộng điểm cho khách. `PENDING / PAID → CANCELLED` hoàn lại tồn kho và ghi lịch sử kho. Đơn đã hủy, hoặc chuyển `PAID` về `PENDING`, trả `409 Conflict`.
 - **Request:**
   ```json
   { "status": "CANCELLED" }
   ```
 
 #### `DELETE /api/orders/{id}` *(MANAGER)*
-Xóa mềm (ẩn) hóa đơn. Trả `204 No Content`.
+Xóa mềm (ẩn) hóa đơn. Trả `204 No Content`. Đơn đang `PENDING` trả `409 Conflict`, phải hoàn tất hoặc hủy trước.
 
 ---
 
@@ -303,6 +304,38 @@ Thống kê doanh thu từ các hóa đơn `PAID` chưa bị xóa.
     ]
   }
   ```
+
+---
+
+### 3.10. Web bán hàng cho khách (`/shop`, `/online-orders`)
+
+Cần chạy `database/03_online_shop.sql`.
+
+| Method | Path | Quyền | Mô tả |
+|---|---|---|---|
+| `GET` | `/api/shop/products` | Công khai | Sản phẩm đang bán. `available` tối đa 20, không lộ tồn kho thật |
+| `POST` | `/api/shop/orders` | Công khai | Đặt hàng, tạo đơn `PENDING` và giữ hàng (`201 Created`) |
+| `GET` | `/api/shop/orders/{token}` | Ai có mã theo dõi | Xem đơn |
+| `POST` | `/api/shop/orders/{token}/cancel` | Ai có mã theo dõi | Hủy đơn còn `PENDING`, hoàn kho |
+| `GET` | `/api/online-orders` | `CASHIER` | Tối đa 200 đơn online theo `?status=`, đơn chờ cũ nhất lên đầu |
+| `GET` | `/api/online-orders/{id}` | `CASHIER` | Chi tiết đơn online theo mã hóa đơn, kèm địa chỉ giao và `items` |
+
+- **Request `POST /api/shop/orders`:**
+  ```json
+  {
+    "recipientName": "Trần Thị Mai",
+    "phone": "0912345678",
+    "address": "Hà Đông, Hà Nội",
+    "note": "Gọi trước khi giao",
+    "paymentMethod": "CASH",
+    "expectedTotal": 464000,
+    "items": [ { "productId": 1, "quantity": 1 }, { "productId": 2, "quantity": 2 } ]
+  }
+  ```
+  - `paymentMethod`: `CASH` | `QR`, đều thu khi giao hàng.
+  - `expectedTotal` *(tùy chọn)*: tổng tiền khách đang thấy; khác giá hiện tại thì trả `409`.
+  - Mỗi sản phẩm tối đa 20, mỗi số điện thoại tối đa 3 đơn chờ.
+- **Response:** `orderId`, `trackingToken`, `code`, `status`, `recipientName`, `phone`, `address`, `note`, `paymentMethod`, `finalAmount`, `createdAt`, `items`. Với `/api/online-orders` thì `trackingToken` là `null`, và danh sách không kèm `items`.
 
 ---
 

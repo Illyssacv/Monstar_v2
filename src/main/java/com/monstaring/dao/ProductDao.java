@@ -83,12 +83,13 @@ public class ProductDao {
 
     /**
      * Sửa thông tin (không sửa tồn kho ở đây – tồn kho đi qua InventoryService).
+     * imageUrl null = giữ ảnh cũ (client JavaFX không có ô ảnh), chuỗi rỗng = xóa ảnh.
      * Optimistic lock: chỉ cập nhật khi version khớp; trả về false nếu ai đó vừa sửa trước.
      */
     public boolean update(Connection c, int id, ProductRequest r) throws SQLException {
         String sql = """
                 UPDATE products SET category_id = ?, name = ?, barcode = ?, price = ?, unit = ?,
-                       description = ?, image_url = ?, version = version + 1
+                       description = ?, image_url = NULLIF(COALESCE(?, image_url), ''), version = version + 1
                 WHERE id = ? AND version = ? AND deleted = FALSE
                 """;
         try (PreparedStatement ps = c.prepareStatement(sql)) {

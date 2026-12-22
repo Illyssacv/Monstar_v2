@@ -26,6 +26,7 @@ tags:
   - name: Attendance
   - name: Schedules
   - name: Reports
+  - name: Shop
 
 paths:
   # ---------------- Auth ----------------
@@ -252,7 +253,7 @@ paths:
     parameters: [ { $ref: '#/components/parameters/Id' } ]
     put:
       tags: [Orders]
-      summary: Đổi trạng thái (PAID → CANCELLED sẽ hoàn kho) – CASHIER
+      summary: Đổi trạng thái (PENDING → PAID cộng điểm; → CANCELLED hoàn kho) – CASHIER
       requestBody:
         required: true
         content:
@@ -463,6 +464,72 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/SalesReport' }
 
+  # ---------------- Shop (web khách) ----------------
+  /shop/products:
+    get:
+      tags: [Shop]
+      summary: Sản phẩm đang bán (công khai)
+      security: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/ShopProduct' } }
+  /shop/orders:
+    post:
+      tags: [Shop]
+      summary: Khách đặt hàng, tạo đơn PENDING và giữ hàng (công khai)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ShopOrderRequest' }
+      responses:
+        '201': { $ref: '#/components/responses/OnlineOrderOk' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /shop/orders/{token}:
+    parameters: [ { $ref: '#/components/parameters/TrackingToken' } ]
+    get:
+      tags: [Shop]
+      summary: Xem đơn bằng mã theo dõi (công khai)
+      security: []
+      responses:
+        '200': { $ref: '#/components/responses/OnlineOrderOk' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /shop/orders/{token}/cancel:
+    parameters: [ { $ref: '#/components/parameters/TrackingToken' } ]
+    post:
+      tags: [Shop]
+      summary: Khách hủy đơn còn PENDING, hoàn kho (công khai)
+      security: []
+      responses:
+        '200': { $ref: '#/components/responses/OnlineOrderOk' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /online-orders:
+    get:
+      tags: [Shop]
+      summary: Đơn online cho nhân viên xử lý – CASHIER
+      parameters:
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/OrderStatus' } }
+      responses:
+        '200':
+          description: OK (trackingToken và items là null)
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/OnlineOrder' } }
+  /online-orders/{id}:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    get:
+      tags: [Shop]
+      summary: Chi tiết đơn online theo id hóa đơn – CASHIER
+      responses:
+        '200': { $ref: '#/components/responses/OnlineOrderOk' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
 components:
   securitySchemes:
     bearerAuth:
@@ -476,6 +543,12 @@ components:
       in: path
       required: true
       schema: { type: integer }
+
+    TrackingToken:
+      name: token
+      in: path
+      required: true
+      schema: { type: string }
 
   requestBodies:
     Category:
@@ -534,11 +607,59 @@ components:
     CustomerOk:
       description: OK
       content: { application/json: { schema: { $ref: '#/components/schemas/Customer' } } }
+    OnlineOrderOk:
+      description: OK
+      content: { application/json: { schema: { $ref: '#/components/schemas/OnlineOrder' } } }
     EmployeeOk:
       description: OK
       content: { application/json: { schema: { $ref: '#/components/schemas/Employee' } } }
 
   schemas:
+    ShopProduct:
+      type: object
+      properties:
+        id: { type: integer }
+        categoryId: { type: integer }
+        categoryName: { type: string }
+        name: { type: string }
+        price: { type: number }
+        available: { type: integer, description: Số lượng đặt được, tối đa 20 }
+        unit: { type: string }
+        description: { type: string, nullable: true }
+        imageUrl: { type: string, nullable: true }
+    ShopOrderRequest:
+      type: object
+      required: [recipientName, phone, address, paymentMethod, items]
+      properties:
+        recipientName: { type: string, example: Trần Thị Mai }
+        phone: { type: string, example: '0912345678' }
+        address: { type: string, example: 'Hà Đông, Hà Nội' }
+        note: { type: string, nullable: true }
+        paymentMethod: { type: string, enum: [CASH, QR] }
+        expectedTotal: { type: number, nullable: true, description: Tổng tiền khách đang thấy }
+        items:
+          type: array
+          items:
+            type: object
+            required: [productId, quantity]
+            properties:
+              productId: { type: integer, example: 1 }
+              quantity: { type: integer, example: 1 }
+    OnlineOrder:
+      type: object
+      properties:
+        orderId: { type: integer }
+        trackingToken: { type: string, nullable: true }
+        code: { type: string }
+        status: { $ref: '#/components/schemas/OrderStatus' }
+        recipientName: { type: string }
+        phone: { type: string }
+        address: { type: string }
+        note: { type: string, nullable: true }
+        paymentMethod: { type: string }
+        finalAmount: { type: number }
+        createdAt: { type: string, format: date-time }
+        items: { type: array, nullable: true, items: { $ref: '#/components/schemas/OrderItem' } }
     Error:
       type: object
       properties:

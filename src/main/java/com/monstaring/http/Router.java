@@ -36,6 +36,7 @@ public class Router implements HttpHandler {
     }
 
     // ---------- Đăng ký route ----------
+    public Router publicGet(String path, Handler h)         { return add("GET", path, null, h); }
     public Router publicPost(String path, Handler h)        { return add("POST", path, null, h); }
     public Router get(String path, Role minRole, Handler h)    { return add("GET", path, minRole, h); }
     public Router post(String path, Role minRole, Handler h)   { return add("POST", path, minRole, h); }

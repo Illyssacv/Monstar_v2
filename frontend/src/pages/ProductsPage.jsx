@@ -37,7 +37,7 @@ export default function ProductsPage() {
       stockQuantity: isNew ? Number(values.stockQuantity) : editing.stockQuantity,
       unit: trimToNull(values.unit) ?? 'cái',
       description: trimToNull(values.description),
-      imageUrl: editing.imageUrl ?? null,
+      imageUrl: values.imageUrl.trim(), // chuỗi rỗng = xóa ảnh, null = giữ ảnh cũ
       version: editing.version ?? null,
     }
     const saved = isNew ? await api.post('/products', body) : await api.put(`/products/${editing.id}`, body)
@@ -172,6 +172,9 @@ export default function ProductsPage() {
               <input name="stockQuantity" type="number" min="0" step="1" defaultValue="0" required />
             </Field>
           )}
+          <Field label="Link ảnh" hint="Ảnh hiện trên web bán hàng cho khách" wide>
+            <input name="imageUrl" type="url" placeholder="https://..." defaultValue={editing.imageUrl ?? ''} />
+          </Field>
           <Field label="Mô tả" wide>
             <input name="description" defaultValue={editing.description ?? ''} />
           </Field>

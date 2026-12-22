@@ -18,6 +18,11 @@ final class Validate {
         return value;
     }
 
+    static String maxLength(String value, String field, int max) {
+        if (value != null && value.length() > max) throw ApiException.badRequest(field + " tối đa " + max + " ký tự");
+        return value;
+    }
+
     static String phone(String value, boolean required) {
         if (value == null || value.isBlank()) {
             if (required) throw ApiException.badRequest("Số điện thoại không được để trống");
