@@ -52,6 +52,7 @@ public final class BackendServer {
         AttendanceDao attendanceDao = new AttendanceDao();
         ScheduleDao scheduleDao = new ScheduleDao();
         ReportDao reportDao = new ReportDao();
+        OnlineOrderDao onlineOrderDao = new OnlineOrderDao();
 
         // ----- Service -----
         AuthService authService = new AuthService(employeeDao, sessions);
@@ -64,6 +65,7 @@ public final class BackendServer {
         AttendanceService attendanceService = new AttendanceService(attendanceDao, employeeDao);
         ScheduleService scheduleService = new ScheduleService(scheduleDao);
         ReportService reportService = new ReportService(reportDao);
+        ShopService shopService = new ShopService(onlineOrderDao, orderDao, productDao, customerDao, orderService);
 
         // ----- Router + Handler -----
         Set<String> origins = Arrays.stream(config.get("cors.allowed-origins").split(","))
@@ -79,6 +81,7 @@ public final class BackendServer {
         new OrderHandler(orderService).register(router);
         new StaffOpsHandler(attendanceService, scheduleService).register(router);
         new ReportHandler(reportService).register(router);
+        new ShopHandler(shopService).register(router);
 
         // ----- HTTP server -----
         int port = config.getInt("server.port");

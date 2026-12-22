@@ -23,12 +23,12 @@ public class OrderDao {
             """;
 
     public int insertOrder(Connection c, String code, Integer customerId, int employeeId, BigDecimal total,
-                           BigDecimal discount, BigDecimal finalAmount, String paymentMethod, String note)
+                           BigDecimal discount, BigDecimal finalAmount, String paymentMethod, String status, String note)
             throws SQLException {
         String sql = """
                 INSERT INTO orders (code, customer_id, employee_id, total_amount, discount, final_amount,
                                     payment_method, status, note)
-                VALUES (?, ?, ?, ?, ?, ?, ?, 'PAID', ?) RETURNING id
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id
                 """;
         try (PreparedStatement ps = c.prepareStatement(sql)) {
             ps.setString(1, code);
@@ -38,7 +38,8 @@ public class OrderDao {
             ps.setBigDecimal(5, discount);
             ps.setBigDecimal(6, finalAmount);
             ps.setString(7, paymentMethod);
-            ps.setString(8, note);
+            ps.setString(8, status);
+            ps.setString(9, note);
             try (ResultSet rs = ps.executeQuery()) {
                 rs.next();
                 return rs.getInt(1);
@@ -114,10 +115,16 @@ public class OrderDao {
         }
     }
 
-    public boolean updateStatus(Connection c, int id, String status) throws SQLException {
-        try (PreparedStatement ps = c.prepareStatement("UPDATE orders SET status = ? WHERE id = ? AND deleted = FALSE")) {
-            ps.setString(1, status);
+    /**
+     * Đổi trạng thái chỉ khi đơn vẫn đang ở {@code from}. Trả về false nếu người khác vừa đổi trước
+     * (khách hủy đúng lúc nhân viên xác nhận), nhờ vậy không hoàn kho / cộng điểm hai lần.
+     */
+    public boolean updateStatus(Connection c, int id, String from, String to) throws SQLException {
+        String sql = "UPDATE orders SET status = ? WHERE id = ? AND status = ? AND deleted = FALSE";
+        try (PreparedStatement ps = c.prepareStatement(sql)) {
+            ps.setString(1, to);
             ps.setInt(2, id);
+            ps.setString(3, from);
             return ps.executeUpdate() == 1;
         }
     }

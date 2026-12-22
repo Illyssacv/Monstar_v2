@@ -53,7 +53,7 @@ export function FeedbackProvider({ children }) {
             <button type="button" className="btn btn-ghost" data-autofocus onClick={() => answer(false)}>
               Không
             </button>
-            <button type="button" className="btn btn-danger" onClick={() => answer(true)}>
+            <button type="button" className={`btn btn-${question.tone ?? 'danger'}`} onClick={() => answer(true)}>
               {question.action}
             </button>
           </div>

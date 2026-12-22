@@ -1,12 +1,13 @@
 # Mon Staring – Quản lý Pet Shop
 
-JavaFX desktop + web React + REST API viết bằng Core Java (`com.sun.net.httpserver`) + PostgreSQL. Phần Java là một project Maven, chạy chung một tiến trình (hoặc tách backend ra chạy riêng); web nằm trong `frontend/`.
+JavaFX desktop + web React + REST API viết bằng Core Java (`com.sun.net.httpserver`) + PostgreSQL. Phần Java là một project Maven, chạy chung một tiến trình (hoặc tách backend ra chạy riêng); web nhân viên nằm trong `frontend/`, web bán hàng cho khách nằm trong `storefront/`.
 
 ```
 JavaFX UI  ──HTTP/JSON + Bearer token──►  HttpServer :8080/api  ──JDBC (HikariCP)──►  PostgreSQL pet_shop_db
 (com.example.demofx)                      (com.monstaring)
                                                 ▲
-React UI (frontend/)  ──HTTP/JSON + Bearer──────┘
+Web nhân viên (frontend/)  ──HTTP + Bearer──────┤
+Web khách (storefront/)  ──HTTP, công khai───────┘
 ```
 
 ## 1. Cài đặt & chạy (từng bước)
@@ -28,6 +29,12 @@ psql -U postgres -d pet_shop_db -f database/01_schema.sql
 ```powershell
 psql -U postgres -d pet_shop_db -f database/02_seed.sql
 ```
+
+```powershell
+psql -U postgres -d pet_shop_db -f database/03_online_shop.sql
+```
+
+File 03 cần cho web khách. Nó chỉ thêm mới nên chạy được trên database đang có dữ liệu (không phải chạy lại 01, 02). Chưa chạy file này thì app JavaFX và POS vẫn dùng bình thường.
 
 **Bước 3 – Cấu hình kết nối** trong `src/main/resources/application.properties`
 
@@ -61,7 +68,7 @@ Chỉ chạy backend (không UI): Run `com.monstaring.Main`, rồi đặt `api.e
 
 Mã thẻ chấm công mẫu: `NV001`, `NV002`, `NV003`.
 
-### Chạy giao diện web (React)
+### Chạy web nhân viên (React)
 
 **Yêu cầu:** Node.js 22+ và backend đang chạy ở port 8080 (chạy app JavaFX, hoặc chỉ `com.monstaring.Main`).
 
@@ -84,6 +91,26 @@ Mở <http://localhost:5173>, đăng nhập bằng các tài khoản ở trên. 
 - Cùng origin: reverse proxy `/api` tới backend.
 - Khác origin: build với `VITE_API_BASE_URL=https://<backend>/api` và thêm origin của web vào `cors.allowed-origins`.
 
+### Chạy web bán hàng cho khách
+
+Cũng cần Node.js 22+ và backend ở port 8080.
+
+```powershell
+cd storefront
+```
+
+```powershell
+npm install
+```
+
+```powershell
+npm run dev
+```
+
+Mở <http://localhost:5174>. Khách không cần tài khoản. Build và triển khai giống web nhân viên.
+
+Trước khi mở cho khách thật: dùng HTTPS và đặt giới hạn số request (rate limit) cho `/api/shop/orders` ở reverse proxy, vì endpoint này công khai và mỗi đơn chờ đều giữ hàng trong kho.
+
 ## 4. Tài liệu API
 
 - Tài liệu REST API chi tiết (kèm JSON request/response và ví dụ PowerShell): [docs/API.md](docs/API.md)
@@ -93,7 +120,7 @@ Mở <http://localhost:5173>, đăng nhập bằng các tài khoản ở trên. 
 ## 2. Cấu trúc code
 
 ```
-database/            01_schema.sql, 02_seed.sql
+database/            01_schema.sql, 02_seed.sql, 03_online_shop.sql
 src/main/resources/swagger/   openapi.yaml + index.html (Swagger UI tại /swagger/)
 docs/                ERD (png/svg/drawio)
 frontend/src/        ── CLIENT WEB (React + Vite)
@@ -101,7 +128,8 @@ frontend/src/        ── CLIENT WEB (React + Vite)
   api/                 client.js (fetch + Bearer, xử lý 401), useApi.js (GET + tải lại)
   auth/                phiên đăng nhập, thứ bậc vai trò
   components/          AppShell (sidebar theo quyền), DataTable, Dialog, thông báo, biểu đồ
-  pages/               LoginPage + 9 màn hình *Page (tương ứng *View bên JavaFX)
+  pages/               LoginPage + 9 màn hình *Page (tương ứng *View bên JavaFX) + OnlineOrdersPage
+storefront/src/      ── WEB KHÁCH HÀNG (React + Vite): sản phẩm, giỏ hàng, đặt hàng, theo dõi đơn
 src/main/java/
   com/example/demofx/        ── CLIENT (JavaFX)
     Launcher, HelloApplication   khởi động app, bật API nội bộ, đổi màn Login ↔ MainShell
@@ -146,6 +174,15 @@ Phân lớp backend: **Router → Handler → Service → DAO → PostgreSQL**. 
    3. Ghi `inventory_transactions` loại `SALE`, cộng điểm cho khách.
 4. Hủy hóa đơn (`PUT /api/orders/{id}/status`) ⇒ hoàn kho, ghi phiếu `ADJUST`.
 
+### Đặt hàng online
+
+1. Khách gửi `POST /api/shop/orders` từ `storefront/` (không đăng nhập). Trong **một transaction**: trừ kho để giữ hàng, tạo đơn `PENDING`, lưu thông tin giao hàng vào `online_orders`.
+2. Khách nhận link chứa mã theo dõi ngẫu nhiên để xem đơn, và tự hủy được khi đơn còn `PENDING`.
+3. Nhân viên mở **Đơn online** trên web nhân viên: gọi xác nhận, giao hàng, rồi bấm hoàn tất (`PAID`, cộng điểm) hoặc hủy (`CANCELLED`, hoàn kho).
+4. Trong app JavaFX, đơn này hiện ở **Hóa đơn** với thu ngân "Đơn online" và trạng thái "Chờ". App chỉ xem được đơn chờ, chưa có nút xử lý.
+
+"Đơn online" là tài khoản hệ thống `online-shop` đã khóa, không đăng nhập được.
+
 ### Kho hàng
 
 `POST /api/inventory/adjust` (nhập / xuất / kiểm kê) → cập nhật tồn kho + ghi lịch sử. `CHECK (stock_quantity >= 0)` trong DB chặn âm kho; sửa sản phẩm dùng optimistic lock qua cột `version`.
@@ -184,12 +221,14 @@ Tiền tố `/api`. Cột quyền là vai trò tối thiểu.
 | Lịch làm | `GET /shift-types`, `GET /schedules` | ASSISTANT |
 | | `POST /schedules`, `DELETE /schedules/{id}` | MANAGER |
 | Báo cáo | `GET /reports/sales` | MANAGER |
+| Web khách | `GET /shop/products`, `POST /shop/orders`, `GET /shop/orders/{token}`, `POST /shop/orders/{token}/cancel` | công khai |
+| Đơn online | `GET /online-orders` | CASHIER |
 
 Lỗi luôn trả `{"error": "..."}`. Lỗi ràng buộc DB: trùng → `409`, sai khóa ngoại / CHECK → `400`.
 
 ## 5. Màn hình
 
-Bản web có đủ các màn hình này với tên `*Page` thay cho `*View`.
+Bản web nhân viên có đủ các màn hình này với tên `*Page` thay cho `*View`, thêm `OnlineOrdersPage` để xử lý đơn khách đặt trên web.
 
 | Màn hình | Use case | Chức năng |
 |---|---|---|

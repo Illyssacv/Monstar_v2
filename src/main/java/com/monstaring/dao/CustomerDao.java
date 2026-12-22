@@ -50,6 +50,28 @@ public class CustomerDao {
         }
     }
 
+    /**
+     * Khách đặt online: dùng hồ sơ đã có theo SĐT, chưa có thì tạo mới. Không sửa hồ sơ cũ vì
+     * SĐT khách nhập trên web chưa được xác minh.
+     *
+     * @return id khách, hoặc null nếu SĐT thuộc một hồ sơ đã xóa
+     */
+    public Integer findOrCreateByPhone(Connection c, Customer cu) throws SQLException {
+        try (PreparedStatement ps = c.prepareStatement(
+                "INSERT INTO customers (full_name, phone, address) VALUES (?, ?, ?) ON CONFLICT (phone) DO NOTHING")) {
+            ps.setString(1, cu.fullName());
+            ps.setString(2, cu.phone());
+            ps.setString(3, cu.address());
+            ps.executeUpdate();
+        }
+        try (PreparedStatement ps = c.prepareStatement("SELECT id FROM customers WHERE phone = ? AND deleted = FALSE")) {
+            ps.setString(1, cu.phone());
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? rs.getInt(1) : null;
+            }
+        }
+    }
+
     public boolean update(Connection c, int id, Customer cu) throws SQLException {
         String sql = "UPDATE customers SET full_name = ?, phone = ?, email = ?, address = ? WHERE id = ? AND deleted = FALSE";
         try (PreparedStatement ps = c.prepareStatement(sql)) {
