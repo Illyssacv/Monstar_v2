@@ -1,7 +1,9 @@
 package com.monstaring.presentation.swing.view;
 
+import com.formdev.flatlaf.FlatClientProperties;
 import com.monstaring.application.AppServices;
 import com.monstaring.application.dto.CheckoutRequest;
+import com.monstaring.domain.exception.BusinessException;
 import com.monstaring.domain.model.Category;
 import com.monstaring.domain.model.Customer;
 import com.monstaring.domain.model.Product;
@@ -12,15 +14,18 @@ import javax.swing.*;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 import java.awt.*;
+import java.awt.event.ActionListener;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 /** UC-05: bán hàng tại quầy – quét barcode / chọn sản phẩm, giỏ hàng, thanh toán. */
 public class PosView extends JPanel {
 
     private static final class Line {
-        final Product product;
+        Product product;
         int qty;
         Line(Product product) { this.product = product; this.qty = 1; }
         BigDecimal subtotal() { return product.price().multiply(BigDecimal.valueOf(qty)); }
@@ -41,6 +46,8 @@ public class PosView extends JPanel {
     private final JLabel total = new JLabel();
     private final JLabel finalAmount = Ui.label("", "total");
     private final JButton checkout = Ui.primary("Thanh toán");
+    private final ActionListener onCategory = e -> searchProducts();
+    private boolean paying;
 
     public PosView(AppServices s) {
         super(new BorderLayout());
@@ -61,11 +68,30 @@ public class PosView extends JPanel {
         add(body);
 
         renderCart();
+        refresh();
+    }
+
+    /** Tải lại dữ liệu khi mở màn hình; giỏ hàng, khách và giảm giá đang nhập được giữ nguyên. */
+    public void refresh() {
         Ui.run(this, s.categories::list, list -> {
+            category.removeActionListener(onCategory);
             Ui.setItems(category, list, true);
-            category.addActionListener(e -> searchProducts());
+            category.addActionListener(onCategory);
         });
-        Ui.run(this, () -> s.customers.search(null), list -> Ui.setItems(customer, list, true));
+        Ui.run(this, () -> s.customers.search(null), list -> {
+            Customer prev = Ui.selected(customer);
+            Ui.setItems(customer, list, true);
+            if (prev != null) list.stream().filter(c -> c.id().equals(prev.id())).findFirst().ifPresent(customer::setSelectedItem);
+        });
+        if (!cart.isEmpty()) {
+            // Giá / tồn kho có thể vừa được sửa ở màn khác; món đã bị xóa thì bỏ khỏi giỏ
+            Ui.run(this, () -> s.products.search(null, null), list -> {
+                Map<Integer, Product> byId = list.stream().collect(Collectors.toMap(Product::id, p -> p));
+                cart.removeIf(l -> !byId.containsKey(l.product.id()));
+                cart.forEach(l -> l.product = byId.get(l.product.id()));
+                renderCart();
+            });
+        }
         searchProducts();
         SwingUtilities.invokeLater(search::requestFocusInWindow);
     }
@@ -208,7 +234,7 @@ public class PosView extends JPanel {
         int count = cart.stream().mapToInt(l -> l.qty).sum();
         cartTitle.setText(count == 0 ? "Giỏ hàng" : "Giỏ hàng (" + count + ")");
         clear.setVisible(!cart.isEmpty());
-        checkout.setEnabled(!cart.isEmpty());
+        checkout.setEnabled(!cart.isEmpty() && !paying);
         updateTotals();
     }
 
@@ -247,30 +273,42 @@ public class PosView extends JPanel {
     }
 
     private BigDecimal discountValue() {
-        try {
-            BigDecimal d = new BigDecimal(discount.getText().trim());
-            return d.signum() < 0 ? BigDecimal.ZERO : d;
-        } catch (NumberFormatException ex) {
-            return BigDecimal.ZERO;
-        }
+        return discount.getText().isBlank() ? BigDecimal.ZERO : Ui.parseMoney(discount.getText());
     }
 
     private void updateTotals() {
         BigDecimal sum = cart.stream().map(Line::subtotal).reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal off = BigDecimal.ZERO;
+        String outline = null;
+        try {
+            off = discountValue();
+        } catch (BusinessException e) {
+            outline = FlatClientProperties.OUTLINE_ERROR; // viền đỏ khi đang gõ dở / sai
+        }
+        discount.putClientProperty(FlatClientProperties.OUTLINE, outline);
         total.setText(Ui.money(sum));
-        finalAmount.setText(Ui.money(sum.subtract(discountValue()).max(BigDecimal.ZERO)));
+        finalAmount.setText(Ui.money(sum.subtract(off).max(BigDecimal.ZERO)));
     }
 
     private void checkout() {
         if (cart.isEmpty()) return;
+        BigDecimal off;
+        try {
+            off = discountValue();
+        } catch (BusinessException e) {
+            Ui.error(this, e);
+            return;
+        }
         Customer c = Ui.selected(customer);
         CheckoutRequest req = new CheckoutRequest(
                 c == null ? null : c.id(),
                 cart.stream().map(l -> new CheckoutRequest.Line(l.product.id(), l.qty)).toList(),
-                discountValue(), payment.getSelection().getActionCommand(), Ui.str(note));
+                off, payment.getSelection().getActionCommand(), Ui.str(note));
+        paying = true;
         checkout.setEnabled(false);
         Ui.run(this, () -> s.orders.checkout(req, s.user().employeeId()),
                 order -> {
+                    paying = false;
                     Ui.ok("Đã thanh toán " + order.code() + ", khách trả " + Ui.money(order.finalAmount()));
                     cart.clear();
                     discount.setText("0");
@@ -281,6 +319,7 @@ public class PosView extends JPanel {
                     search.requestFocusInWindow();
                 },
                 err -> {
+                    paying = false;
                     checkout.setEnabled(true);
                     Ui.error(this, err);
                 });

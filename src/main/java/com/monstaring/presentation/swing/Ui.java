@@ -381,6 +381,13 @@ public final class Ui {
         return nf.format(v == null ? BigDecimal.ZERO : v) + " ₫";
     }
 
+    /** Đọc số tiền VND: 20000, 20.000, 20,000 hay 20 000 đều là hai mươi nghìn; dạng khác (vd. 12.5) bị từ chối. */
+    public static BigDecimal parseMoney(String text) {
+        String t = text.trim();
+        if (!t.matches("\\d+|\\d{1,3}([., ]\\d{3})+")) throw BusinessException.badRequest("Số tiền không hợp lệ: \"" + t + "\"");
+        return new BigDecimal(t.replaceAll("[., ]", ""));
+    }
+
     public static String date(LocalDate d) {
         return d == null ? "" : DATE.format(d);
     }

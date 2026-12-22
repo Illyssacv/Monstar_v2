@@ -69,7 +69,7 @@ public class ProductsView extends JPanel {
         JComboBox<Category> cat = Ui.combo(Category::name, "-- Chọn danh mục --");
         Ui.setItems(cat, categories, false);
         JTextField barcode = Ui.field("");
-        JTextField price = Ui.field("vd. 150000");
+        JTextField price = Ui.field("vd. 150.000");
         JTextField stock = Ui.field("0");
         JTextField unit = Ui.field("cái");
         JTextField desc = Ui.field("");
@@ -95,13 +95,12 @@ public class ProductsView extends JPanel {
         Ui.save(this, p == null ? "Thêm sản phẩm" : "Sửa sản phẩm #" + p.id(), form, () -> {
             Category c = Ui.selected(cat);
             if (c == null) throw BusinessException.badRequest("Vui lòng chọn danh mục.");
-            BigDecimal priceVal;
+            BigDecimal priceVal = Ui.parseMoney(price.getText());
             int stockVal;
             try {
-                priceVal = new BigDecimal(price.getText().trim());
                 stockVal = p == null ? Integer.parseInt(stock.getText().trim()) : p.stockQuantity();
             } catch (NumberFormatException ex) {
-                throw BusinessException.badRequest("Giá bán và tồn kho phải là số.");
+                throw BusinessException.badRequest("Tồn kho phải là số nguyên.");
             }
             ProductRequest req = new ProductRequest(c.id(), name.getText().trim(), Ui.str(barcode), priceVal,
                     stockVal, Ui.str(unit) == null ? "cái" : Ui.str(unit), Ui.str(desc), null,

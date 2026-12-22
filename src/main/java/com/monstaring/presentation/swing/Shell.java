@@ -20,6 +20,7 @@ public class Shell extends JPanel {
     private final Map<String, JToggleButton> buttons = new LinkedHashMap<>();
     private final ButtonGroup group = new ButtonGroup();
     private final JPanel menu = new JPanel();
+    private PosView pos;
     private final JLabel toast = Ui.label("", "toast");
     private final Timer hideToast = new Timer(4000, e -> hideToast());
 
@@ -30,7 +31,7 @@ public class Shell extends JPanel {
         menu.setLayout(new BoxLayout(menu, BoxLayout.Y_AXIS));
         menu.setOpaque(false);
         addGroup("Bán hàng", Role.CASHIER);
-        addMenu("pos", "Bán tại quầy", Icons.CART, Role.CASHIER, () -> new PosView(s));
+        addMenu("pos", "Bán tại quầy", Icons.CART, Role.CASHIER, this::posView);
         addMenu("orders", "Hóa đơn", Icons.RECEIPT, Role.CASHIER, () -> new OrdersView(s));
         addMenu("customers", "Khách hàng", Icons.PERSON, Role.CASHIER, () -> new CustomersView(s));
         addGroup("Hàng hóa", Role.ASSISTANT);
@@ -51,6 +52,17 @@ public class Shell extends JPanel {
 
         Role role = s.user().role();
         navigate(role == Role.MANAGER ? "reports" : role == Role.CASHIER ? "pos" : "products");
+    }
+
+    /** Dùng lại một PosView trong cả phiên đăng nhập để không mất giỏ hàng khi sang màn khác. */
+    private PosView posView() {
+        if (pos == null) {
+            pos = new PosView(s);
+        } else {
+            SwingUtilities.updateComponentTreeUI(pos); // theme có thể đã đổi khi POS không hiển thị
+            pos.refresh();
+        }
+        return pos;
     }
 
     private JPanel buildSidebar(Runnable onLogout) {
