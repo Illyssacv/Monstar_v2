@@ -16,28 +16,29 @@ public class EmployeesView extends JPanel {
     private final AppServices s;
     private final JCheckBox showAll = new JCheckBox("Hiện cả tài khoản đã khóa");
     private final BeanTable<Employee> table = new BeanTable<Employee>("Chưa có nhân viên")
-            .col("Họ tên", Employee::fullName)
+            .col("Họ tên", Employee::fullName).width(150)
             .col("Tài khoản", Employee::username)
             .col("Vai trò", e -> AppServices.roleLabel(e.role()))
             .col("Số điện thoại", Employee::phone)
-            .col("Email", Employee::email)
-            .col("Trạng thái", e -> "ACTIVE".equals(e.status()) ? "Đang làm" : "Đã khóa")
-            .rowColor(e -> "ACTIVE".equals(e.status()) ? null : Ui.MUTED);
+            .col("Email", Employee::email).width(150)
+            .badge("Trạng thái", e -> "ACTIVE".equals(e.status()) ? "Đang làm" : "Đã khóa",
+                    e -> Ui.color("ACTIVE".equals(e.status()) ? "App.success" : "App.muted"));
 
     public EmployeesView(AppServices s) {
         super(new BorderLayout());
         this.s = s;
 
-        JButton add = Ui.primary("+ Thêm nhân viên");
+        JButton add = Ui.primary("Thêm nhân viên");
         JButton edit = new JButton("Sửa");
         JButton lock = Ui.danger("Khóa tài khoản");
         add.addActionListener(e -> openForm(null));
-        edit.addActionListener(e -> { if (table.selected() != null) openForm(table.selected()); });
-        lock.addActionListener(e -> { if (table.selected() != null) deactivate(table.selected()); });
+        edit.addActionListener(e -> { openForm(table.selected()); });
+        lock.addActionListener(e -> { deactivate(table.selected()); });
+        table.enableWhenSelected(edit, lock);
         table.onDoubleClick(this::openForm);
         showAll.addActionListener(e -> load());
 
-        add(Ui.page(Ui.stack(Ui.header("Nhân viên", add, edit, lock), showAll), table.scroll()));
+        add(Ui.page(Ui.stack(Ui.header("Nhân viên", add), Ui.bar(showAll, Ui.row(edit, lock))), table.scroll()));
         load();
     }
 
@@ -71,24 +72,24 @@ public class EmployeesView extends JPanel {
         }
 
         JPanel form = e == null
-                ? Ui.form("Họ tên *", fullName, "Tên đăng nhập *", username, "Mật khẩu *", password, "Vai trò", role,
+                ? Ui.fields(2, "Họ tên *", fullName, "Tên đăng nhập *", username, "Mật khẩu *", password, "Vai trò", role,
                 "Số điện thoại", phone, "Email", email, "Mã thẻ chấm công", card)
-                : Ui.form("Họ tên *", fullName, "Tên đăng nhập", username, "Mật khẩu mới", password, "Vai trò", role,
+                : Ui.fields(2, "Họ tên *", fullName, "Tên đăng nhập", username, "Mật khẩu mới", password, "Vai trò", role,
                 "Số điện thoại", phone, "Email", email, "Mã thẻ chấm công", card, "Trạng thái", status);
-        if (!Ui.dialog(this, e == null ? "Thêm nhân viên" : "Sửa nhân viên #" + e.id(), form)) return;
-
-        String pw = new String(password.getPassword());
-        EmployeeRequest req = new EmployeeRequest(fullName.getText().trim(), username.getText().trim(),
-                pw.isEmpty() ? null : pw, Ui.selected(role), Ui.str(phone), Ui.str(email), Ui.str(card),
-                e == null ? "ACTIVE" : Ui.selected(status));
-        Ui.run(this, () -> e == null ? s.employees.create(req) : s.employees.update(e.id(), req), saved -> {
+        Ui.save(this, e == null ? "Thêm nhân viên" : "Sửa nhân viên #" + e.id(), form, () -> {
+            String pw = new String(password.getPassword());
+            EmployeeRequest req = new EmployeeRequest(fullName.getText().trim(), username.getText().trim(),
+                    pw.isEmpty() ? null : pw, Ui.selected(role), Ui.str(phone), Ui.str(email), Ui.str(card),
+                    e == null ? "ACTIVE" : Ui.selected(status));
+            return () -> e == null ? s.employees.create(req) : s.employees.update(e.id(), req);
+        }, saved -> {
             Ui.ok("Đã lưu nhân viên: " + saved.fullName());
             load();
         });
     }
 
     private void deactivate(Employee e) {
-        if (!Ui.confirm(this, "Khóa tài khoản " + e.username() + "? Nhân viên này sẽ không đăng nhập được nữa.")) return;
+        if (!Ui.confirm(this, "Khóa tài khoản " + e.username() + "? Nhân viên này sẽ không đăng nhập được nữa.", "Khóa")) return;
         Ui.exec(this, () -> s.employees.deactivate(e.id(), s.user().employeeId()), () -> {
             Ui.ok("Đã khóa tài khoản " + e.username());
             load();

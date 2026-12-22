@@ -20,8 +20,9 @@ public class MainFrame extends JFrame {
     public MainFrame(Callable<AppServices> connect, Runnable onClose) {
         super("Mon Staring – Quản lý Pet Shop");
         setDefaultCloseOperation(DISPOSE_ON_CLOSE);
-        setSize(1280, 800);
-        setMinimumSize(new java.awt.Dimension(1024, 680));
+        java.awt.Rectangle screen = java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().getMaximumWindowBounds();
+        setSize(Math.min(1360, screen.width), Math.min(840, screen.height));
+        setMinimumSize(new java.awt.Dimension(1100, 720));
         setLocationRelativeTo(null);
         addWindowListener(new WindowAdapter() {
             @Override public void windowClosed(WindowEvent e) {
@@ -59,6 +60,7 @@ public class MainFrame extends JFrame {
 
     private void logout() {
         services.logout();
+        SwingUtilities.updateComponentTreeUI(login); // theme có thể đã đổi khi login không nằm trong cửa sổ
         login.reset();
         setContentPane(login);
         revalidate();

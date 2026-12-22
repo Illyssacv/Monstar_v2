@@ -15,17 +15,17 @@ public class AttendanceView extends JPanel {
 
     private final AppServices s;
     private final boolean manager;
-    private final JTextField card = Ui.field("Quét mã thẻ nhân viên (mẫu: NV001, NV002, NV003) rồi Enter...");
+    private final JTextField card = Ui.field("Mã thẻ, vd. NV001");
     private final BeanTable<Schedule> schedules = new BeanTable<Schedule>("Chưa có lịch làm")
-            .col("Ngày", x -> Ui.date(x.workDate()))
-            .col("Nhân viên", Schedule::employeeName)
-            .col("Ca làm", Schedule::shiftName)
-            .col("Giờ", x -> Ui.time(x.startTime()) + " – " + Ui.time(x.endTime()));
+            .col("Ngày", x -> Ui.date(x.workDate())).width(110)
+            .col("Nhân viên", Schedule::employeeName).width(140)
+            .col("Ca làm", Schedule::shiftName).width(80)
+            .col("Giờ", x -> Ui.time(x.startTime()) + " – " + Ui.time(x.endTime())).width(120);
     private final BeanTable<Attendance> attendance = new BeanTable<Attendance>("Chưa có bản ghi chấm công")
-            .col("Ngày", a -> Ui.date(a.workDate()))
-            .col("Nhân viên", Attendance::employeeName)
-            .col("Check-in", a -> Ui.time(a.checkIn()))
-            .col("Check-out", a -> Ui.time(a.checkOut()));
+            .col("Ngày", a -> Ui.date(a.workDate())).width(110)
+            .col("Nhân viên", Attendance::employeeName).width(150)
+            .col("Giờ vào", a -> Ui.time(a.checkIn())).width(80)
+            .col("Giờ ra", a -> Ui.time(a.checkOut())).width(80);
     private final JComboBox<Employee> employee = Ui.combo(e -> e.fullName() + " (" + e.username() + ")", "-- Nhân viên --");
     private final JComboBox<ShiftType> shift = Ui.combo(t -> t.name() + " (" + Ui.time(t.startTime()) + "–" + Ui.time(t.endTime()) + ")", "-- Ca --");
     private final JSpinner workDate = Ui.dateSpinner(LocalDate.now());
@@ -35,37 +35,33 @@ public class AttendanceView extends JPanel {
         this.s = s;
         this.manager = s.can(Role.MANAGER);
 
-        card.setColumns(36);
+        card.setColumns(14);
         JButton scan = Ui.primary("Chấm công");
         scan.addActionListener(e -> scan());
         card.addActionListener(e -> scan());
-        JPanel top = Ui.stack(Ui.header("Chấm công & Lịch làm"), Ui.card(Ui.row(card, scan)));
+        JPanel top = new JPanel(new BorderLayout(20, 0));
+        top.setOpaque(false);
+        top.add(Ui.titled(Ui.section("Quét thẻ vào / ra ca"), Ui.card(Ui.stack(card, Ui.row(scan)))), BorderLayout.WEST);
 
-        JPanel scheduleBox = new JPanel(new BorderLayout(0, 8));
-        scheduleBox.setOpaque(false);
+        JPanel tables = new JPanel(new GridLayout(1, 0, 20, 0));
+        tables.setOpaque(false);
         if (manager) {
-            JButton assign = Ui.primary("+ Phân ca");
-            JButton remove = Ui.danger("Xóa ca đã chọn");
+            JButton assign = Ui.primary("Phân ca");
             assign.addActionListener(e -> assign());
-            remove.addActionListener(e -> { if (schedules.selected() != null) deleteSchedule(schedules.selected()); });
-            scheduleBox.add(Ui.stack(Ui.section("Lịch làm 7 ngày tới"), Ui.row(employee, shift, workDate, assign, remove)), BorderLayout.NORTH);
-        } else {
-            scheduleBox.add(Ui.section("Lịch làm 7 ngày tới của bạn"), BorderLayout.NORTH);
-        }
-        scheduleBox.add(schedules.scroll());
+            top.add(Ui.titled(Ui.section("Phân ca cho nhân viên"), Ui.card(Ui.stack(
+                    Ui.fields(3, "Nhân viên", employee, "Ca làm", shift, "Ngày làm", workDate), Ui.row(assign)))));
 
-        JComponent center = scheduleBox;
-        if (manager) {
-            JPanel attBox = new JPanel(new BorderLayout(0, 8));
-            attBox.setOpaque(false);
-            attBox.add(Ui.section("Bảng chấm công 7 ngày qua"), BorderLayout.NORTH);
-            attBox.add(attendance.scroll());
-            JSplitPane split = new JSplitPane(JSplitPane.VERTICAL_SPLIT, scheduleBox, attBox);
-            split.setResizeWeight(0.5);
-            split.setBorder(null);
-            center = split;
+            JButton remove = Ui.danger("Xóa ca");
+            remove.addActionListener(e -> deleteSchedule(schedules.selected()));
+            schedules.enableWhenSelected(remove);
+            tables.add(Ui.titled(Ui.bar(Ui.section("Lịch làm 7 ngày tới"), remove), schedules.scroll()));
+            JPanel attHead = Ui.bar(Ui.section("Chấm công 7 ngày qua"), Ui.row());
+            attHead.setPreferredSize(new Dimension(0, remove.getPreferredSize().height)); // hai bảng thẳng mép trên
+            tables.add(Ui.titled(attHead, attendance.scroll()));
+        } else {
+            tables.add(Ui.titled(Ui.section("Lịch làm 7 ngày tới của bạn"), schedules.scroll()));
         }
-        add(Ui.page(top, center));
+        add(Ui.page(Ui.stack(Ui.header("Chấm công & lịch làm"), top), tables));
         load();
         SwingUtilities.invokeLater(card::requestFocusInWindow);
     }
@@ -77,9 +73,8 @@ public class AttendanceView extends JPanel {
         Ui.run(this, () -> s.attendance.scan(code), res -> {
             Attendance rec = (Attendance) res.get("record");
             boolean in = "CHECK_IN".equals(res.get("action"));
-            String msg = (in ? "Check-in: " : "Check-out: ") + rec.employeeName() + " lúc "
+            String msg = (in ? "Vào ca: " : "Ra ca: ") + rec.employeeName() + " lúc "
                     + Ui.time(in ? rec.checkIn() : rec.checkOut());
-            JOptionPane.showMessageDialog(this, msg, "Chấm công", JOptionPane.INFORMATION_MESSAGE);
             Ui.ok(msg);
             load();
         });
@@ -100,7 +95,7 @@ public class AttendanceView extends JPanel {
     }
 
     private void deleteSchedule(Schedule x) {
-        if (!Ui.confirm(this, "Xóa ca " + x.shiftName() + " ngày " + Ui.date(x.workDate()) + " của " + x.employeeName() + "?")) return;
+        if (!Ui.confirm(this, "Xóa ca " + x.shiftName() + " ngày " + Ui.date(x.workDate()) + " của " + x.employeeName() + "?", "Xóa ca")) return;
         Ui.exec(this, () -> s.schedules.delete(x.id()), () -> {
             Ui.ok("Đã xóa phân ca.");
             loadSchedules();

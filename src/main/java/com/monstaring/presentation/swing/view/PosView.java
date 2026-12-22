@@ -1,11 +1,11 @@
 package com.monstaring.presentation.swing.view;
 
-import com.formdev.flatlaf.FlatClientProperties;
 import com.monstaring.application.AppServices;
 import com.monstaring.application.dto.CheckoutRequest;
+import com.monstaring.domain.model.Category;
 import com.monstaring.domain.model.Customer;
 import com.monstaring.domain.model.Product;
-import com.monstaring.presentation.swing.BeanTable;
+import com.monstaring.presentation.swing.Icons;
 import com.monstaring.presentation.swing.Ui;
 
 import javax.swing.*;
@@ -27,71 +27,73 @@ public class PosView extends JPanel {
     }
 
     private final AppServices s;
-    private final JTextField search = Ui.field("Quét barcode hoặc gõ tên sản phẩm rồi Enter...");
-    private final JPanel grid = new JPanel(new GridLayout(0, 4, 10, 10));
+    private final JTextField search = Ui.search("Quét barcode hoặc gõ tên rồi Enter", 30, this::searchProducts);
+    private final JComboBox<Category> category = Ui.combo(Category::name, "Tất cả danh mục");
+    private final JPanel grid = new JPanel(new GridLayout(0, 3, 12, 12));
     private final List<Line> cart = new ArrayList<>();
-    private final BeanTable<Line> cartTable = new BeanTable<Line>("Giỏ hàng trống")
-            .col("Sản phẩm", l -> l.product.name())
-            .num("SL", l -> l.qty)
-            .num("Thành tiền", l -> Ui.money(l.subtotal()));
+    private final JPanel cartList = new JPanel();
+    private final JLabel cartTitle = Ui.section("Giỏ hàng");
+    private final JButton clear = Ui.danger("Xóa giỏ");
     private final JComboBox<Customer> customer = Ui.combo(c -> c.fullName() + " – " + c.phone(), "Khách lẻ");
     private final JTextField discount = Ui.field("0");
-    private final JComboBox<String> payment = Ui.combo(p -> switch (p) {
-        case "CASH" -> "Tiền mặt";
-        case "QR" -> "Chuyển khoản QR";
-        default -> "Thẻ";
-    }, "");
-    private final JTextField note = Ui.field("");
-    private final JLabel total = new JLabel(Ui.money(BigDecimal.ZERO));
-    private final JLabel finalAmount = new JLabel(Ui.money(BigDecimal.ZERO));
+    private final ButtonGroup payment = new ButtonGroup();
+    private final JTextField note = Ui.field("Không bắt buộc");
+    private final JLabel total = new JLabel();
+    private final JLabel finalAmount = Ui.label("", "total");
     private final JButton checkout = Ui.primary("Thanh toán");
 
     public PosView(AppServices s) {
         super(new BorderLayout());
         this.s = s;
-        Ui.setItems(payment, List.of("CASH", "QR", "CARD"), false);
-        finalAmount.putClientProperty(FlatClientProperties.STYLE_CLASS, "h2");
-        finalAmount.setForeground(Color.decode(Ui.ACCENT_HEX));
 
-        // ----- Trái: tìm + lưới sản phẩm -----
-        JButton find = new JButton("Tìm");
-        find.addActionListener(e -> searchProducts());
-        search.addActionListener(e -> searchProducts());
+        JPanel searchBar = new JPanel(new BorderLayout(8, 0));
+        searchBar.setOpaque(false);
+        searchBar.add(search);
+        searchBar.add(category, BorderLayout.EAST);
+        JPanel left = Ui.titled(Ui.stack(Ui.header("Bán tại quầy"), searchBar), productGrid());
+        JPanel right = cartPanel();
+        right.setPreferredSize(new Dimension(390, 0));
+
+        JPanel body = new JPanel(new BorderLayout(20, 0));
+        body.setBorder(BorderFactory.createEmptyBorder(22, 26, 24, 26));
+        body.add(left);
+        body.add(right, BorderLayout.EAST);
+        add(body);
+
+        renderCart();
+        Ui.run(this, s.categories::list, list -> {
+            Ui.setItems(category, list, true);
+            category.addActionListener(e -> searchProducts());
+        });
+        Ui.run(this, () -> s.customers.search(null), list -> Ui.setItems(customer, list, true));
+        searchProducts();
+        SwingUtilities.invokeLater(search::requestFocusInWindow);
+    }
+
+    private JScrollPane productGrid() {
         grid.setOpaque(false);
-        JPanel gridWrap = new JPanel(new BorderLayout());
-        gridWrap.setOpaque(false);
-        gridWrap.add(grid, BorderLayout.NORTH);
-        JScrollPane gridScroll = new JScrollPane(gridWrap, ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED,
-                ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
-        gridScroll.setBorder(BorderFactory.createEmptyBorder());
-        gridScroll.getVerticalScrollBar().setUnitIncrement(16);
-        // Số cột lưới theo bề rộng (mỗi ô ~160px)
-        gridScroll.getViewport().addComponentListener(new java.awt.event.ComponentAdapter() {
+        JPanel wrap = new JPanel(new BorderLayout());
+        wrap.add(grid, BorderLayout.NORTH);
+        JScrollPane scroll = plainScroll(wrap);
+        // Số cột theo bề rộng (mỗi ô ít nhất ~200px)
+        scroll.getViewport().addComponentListener(new java.awt.event.ComponentAdapter() {
             @Override public void componentResized(java.awt.event.ComponentEvent e) {
-                int cols = Math.max(1, gridScroll.getViewport().getWidth() / 160);
+                int cols = Math.max(1, scroll.getViewport().getWidth() / 200);
                 if (((GridLayout) grid.getLayout()).getColumns() != cols) {
-                    grid.setLayout(new GridLayout(0, cols, 10, 10));
+                    grid.setLayout(new GridLayout(0, cols, 12, 12));
                     grid.revalidate();
                 }
             }
         });
-        search.setColumns(30);
-        JPanel left = new JPanel(new BorderLayout(0, 12));
-        left.setOpaque(false);
-        left.add(Ui.stack(Ui.title("Bán hàng (POS)"), Ui.row(search, find)), BorderLayout.NORTH);
-        left.add(gridScroll);
+        return scroll;
+    }
 
-        // ----- Phải: giỏ hàng -----
-        JButton plus = new JButton("+");
-        JButton minus = new JButton("−");
-        JButton remove = new JButton("Bỏ");
-        JButton clear = new JButton("Xóa giỏ");
-        plus.addActionListener(e -> changeQty(1));
-        minus.addActionListener(e -> changeQty(-1));
-        remove.addActionListener(e -> { Line l = cartTable.selected(); if (l != null) { cart.remove(l); renderCart(); } });
+    private JPanel cartPanel() {
+        cartList.setLayout(new BoxLayout(cartList, BoxLayout.Y_AXIS));
+        cartList.setOpaque(false);
+        JPanel wrap = Ui.style(new JPanel(new BorderLayout()), "plainCard");
+        wrap.add(cartList, BorderLayout.NORTH);
         clear.addActionListener(e -> { cart.clear(); renderCart(); });
-        JScrollPane cartScroll = cartTable.scroll();
-        cartScroll.setPreferredSize(new Dimension(360, 220));
 
         discount.setText("0");
         discount.getDocument().addDocumentListener(new DocumentListener() {
@@ -99,33 +101,45 @@ public class PosView extends JPanel {
             public void removeUpdate(DocumentEvent e) { updateTotals(); }
             public void changedUpdate(DocumentEvent e) { updateTotals(); }
         });
-        checkout.setEnabled(false);
-        checkout.setMaximumSize(new Dimension(Integer.MAX_VALUE, 42));
+        JPanel methods = new JPanel(new GridLayout(1, 3, 6, 0));
+        methods.setOpaque(false);
+        for (String m : List.of("CASH", "QR", "CARD")) {
+            JToggleButton b = Ui.style(new JToggleButton("QR".equals(m) ? "QR" : Ui.payment(m), "CASH".equals(m)), "choice");
+            b.setToolTipText(Ui.payment(m));
+            b.setActionCommand(m);
+            payment.add(b);
+            methods.add(b);
+        }
+
+        total.setHorizontalAlignment(SwingConstants.RIGHT);
+        finalAmount.setHorizontalAlignment(SwingConstants.RIGHT);
+        checkout.setPreferredSize(new Dimension(0, 46));
         checkout.addActionListener(e -> checkout());
 
-        JPanel totals = Ui.form("Tổng", total, "Khách trả", finalAmount);
-        JPanel cartPanel = Ui.stack(
-                Ui.section("Giỏ hàng"), cartScroll, Ui.row(plus, minus, remove, clear),
-                Ui.form("Khách hàng", customer, "Giảm giá (₫)", discount, "Thanh toán", payment, "Ghi chú", note),
-                totals, checkout);
-        JPanel right = Ui.card(cartPanel);
-        right.setPreferredSize(new Dimension(420, 0));
+        JPanel pay = Ui.stack(
+                Ui.form("Khách hàng", customer, "Giảm giá (₫)", discount, "Hình thức", methods, "Ghi chú", note),
+                Ui.form("Tổng tiền hàng", total, "Khách trả", finalAmount),
+                checkout);
+        JPanel p = new JPanel(new BorderLayout(0, 12));
+        p.setOpaque(false);
+        p.add(Ui.bar(cartTitle, clear), BorderLayout.NORTH);
+        p.add(plainScroll(wrap));
+        p.add(pay, BorderLayout.SOUTH);
+        return Ui.card(p);
+    }
 
-        JPanel body = new JPanel(new BorderLayout(18, 0));
-        body.setBorder(BorderFactory.createEmptyBorder(20, 24, 20, 24));
-        body.add(left);
-        body.add(right, BorderLayout.EAST);
-        add(body);
-
-        renderCart();
-        Ui.run(this, () -> s.customers.search(null), list -> Ui.setItems(customer, list, true));
-        searchProducts();
-        SwingUtilities.invokeLater(search::requestFocusInWindow);
+    private static JScrollPane plainScroll(JComponent view) {
+        JScrollPane sp = new JScrollPane(view, ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED,
+                ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
+        sp.setBorder(BorderFactory.createEmptyBorder());
+        sp.getVerticalScrollBar().setUnitIncrement(16);
+        return sp;
     }
 
     private void searchProducts() {
         String kw = Ui.str(search);
-        Ui.run(this, () -> s.products.search(kw, null), list -> {
+        Category cat = Ui.selected(category);
+        Ui.run(this, () -> s.products.search(kw, cat == null ? null : cat.id()), list -> {
             // Máy quét barcode: khớp đúng 1 sản phẩm theo barcode → cho luôn vào giỏ
             if (kw != null && list.size() == 1 && kw.equals(list.get(0).barcode())) {
                 addToCart(list.get(0));
@@ -138,42 +152,98 @@ public class PosView extends JPanel {
 
     private void renderTiles(List<Product> products) {
         grid.removeAll();
-        if (products.isEmpty()) grid.add(Ui.muted("Không tìm thấy sản phẩm"));
-        for (Product p : products) {
-            JButton tile = new JButton("<html><b>" + escape(p.name()) + "</b><br><font color='" + Ui.ACCENT_HEX + "'><b>"
-                    + Ui.money(p.price()) + "</b></font><br><font color='#8A8F98'>Còn " + p.stockQuantity() + " "
-                    + (p.unit() == null ? "" : escape(p.unit())) + "</font></html>");
-            tile.setHorizontalAlignment(SwingConstants.LEFT);
-            tile.setVerticalAlignment(SwingConstants.TOP);
-            tile.setPreferredSize(new Dimension(140, 86));
-            tile.putClientProperty(FlatClientProperties.STYLE, "arc:14;margin:8,10,8,10");
-            tile.setEnabled(p.stockQuantity() > 0);
-            tile.addActionListener(e -> addToCart(p));
-            grid.add(tile);
-        }
+        if (products.isEmpty()) grid.add(Ui.muted("Không tìm thấy sản phẩm nào."));
+        products.forEach(p -> grid.add(tile(p)));
         grid.revalidate();
         grid.repaint();
+    }
+
+    private JButton tile(Product p) {
+        boolean inStock = p.stockQuantity() > 0;
+        JButton tile = Ui.style(new JButton(), "tile");
+        tile.getAccessibleContext().setAccessibleName(p.name());
+        tile.setLayout(new BorderLayout(12, 0));
+
+        JLabel swatch = new JLabel(Icons.monogram(p.name(), p.categoryId() == null ? 0 : p.categoryId(), 44));
+        swatch.setVerticalAlignment(SwingConstants.TOP);
+        JLabel name = Ui.label("<html>" + escape(p.name()) + "</html>", "strong");
+        name.setVerticalAlignment(SwingConstants.TOP);
+        name.setEnabled(inStock);
+        JLabel stock = Ui.label(inStock ? "Còn " + p.stockQuantity() + (p.unit() == null ? "" : " " + p.unit()) : "Hết hàng",
+                inStock ? "small" : "danger");
+        JPanel text = new JPanel(new BorderLayout(0, 4));
+        text.setOpaque(false);
+        text.add(name);
+        JPanel facts = new JPanel(new GridLayout(2, 1));
+        facts.setOpaque(false);
+        facts.add(Ui.label(Ui.money(p.price()), "price"));
+        facts.add(stock);
+        text.add(facts, BorderLayout.SOUTH);
+
+        tile.add(swatch, BorderLayout.WEST);
+        tile.add(text);
+        tile.setPreferredSize(new Dimension(100, 118));
+        tile.setEnabled(inStock);
+        tile.addActionListener(e -> addToCart(p));
+        return tile;
     }
 
     private void addToCart(Product p) {
         cart.stream().filter(l -> l.product.id().equals(p.id())).findFirst()
                 .ifPresentOrElse(l -> l.qty++, () -> cart.add(new Line(p)));
         renderCart();
-    }
-
-    private void changeQty(int delta) {
-        Line l = cartTable.selected();
-        if (l == null) return;
-        int row = cartTable.getSelectedRow();
-        l.qty = Math.max(1, l.qty + delta);
-        renderCart();
-        cartTable.setRowSelectionInterval(row, row);
+        search.requestFocusInWindow(); // sẵn sàng quét món tiếp theo
     }
 
     private void renderCart() {
-        cartTable.setRows(new ArrayList<>(cart));
+        cartList.removeAll();
+        if (cart.isEmpty()) {
+            JLabel empty = Ui.muted("<html>Chưa có món nào.<br>Quét barcode hoặc bấm vào sản phẩm.</html>");
+            empty.setBorder(BorderFactory.createEmptyBorder(20, 0, 0, 0));
+            cartList.add(empty);
+        }
+        cart.forEach(l -> cartList.add(cartRow(l)));
+        cartList.revalidate();
+        cartList.repaint();
+        int count = cart.stream().mapToInt(l -> l.qty).sum();
+        cartTitle.setText(count == 0 ? "Giỏ hàng" : "Giỏ hàng (" + count + ")");
+        clear.setVisible(!cart.isEmpty());
         checkout.setEnabled(!cart.isEmpty());
         updateTotals();
+    }
+
+    /** Một món: tên + nút bỏ ở trên, tăng/giảm số lượng + thành tiền ở dưới. */
+    private JPanel cartRow(Line l) {
+        JButton remove = Ui.iconButton(Icons.CLOSE, "Bỏ " + l.product.name());
+        remove.addActionListener(e -> { cart.remove(l); renderCart(); });
+        JButton minus = Ui.iconButton(Icons.MINUS, "Giảm số lượng");
+        minus.setEnabled(l.qty > 1);
+        minus.addActionListener(e -> { l.qty--; renderCart(); });
+        JButton plus = Ui.iconButton(Icons.PLUS, "Tăng số lượng");
+        plus.setEnabled(l.qty < l.product.stockQuantity());
+        plus.addActionListener(e -> { l.qty++; renderCart(); });
+        JLabel qty = Ui.label(String.valueOf(l.qty), "strong");
+        qty.setHorizontalAlignment(SwingConstants.CENTER);
+        qty.setPreferredSize(new Dimension(32, 24));
+
+        JLabel name = Ui.label(l.product.name(), "strong");
+        name.setToolTipText(l.product.name());
+        JPanel top = new JPanel(new BorderLayout(8, 0));
+        top.setOpaque(false);
+        top.add(name);
+        top.add(remove, BorderLayout.EAST);
+
+        JPanel stepper = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
+        stepper.setOpaque(false);
+        stepper.add(minus);
+        stepper.add(qty);
+        stepper.add(plus);
+        stepper.add(Ui.label("  × " + Ui.money(l.product.price()), "small"));
+
+        JPanel row = Ui.style(new JPanel(new BorderLayout(0, 2)), "cartRow");
+        row.add(top, BorderLayout.NORTH);
+        row.add(Ui.bar(stepper, Ui.label(Ui.money(l.subtotal()), "strong")));
+        return row;
     }
 
     private BigDecimal discountValue() {
@@ -197,20 +267,18 @@ public class PosView extends JPanel {
         CheckoutRequest req = new CheckoutRequest(
                 c == null ? null : c.id(),
                 cart.stream().map(l -> new CheckoutRequest.Line(l.product.id(), l.qty)).toList(),
-                discountValue(), Ui.selected(payment), Ui.str(note));
+                discountValue(), payment.getSelection().getActionCommand(), Ui.str(note));
         checkout.setEnabled(false);
         Ui.run(this, () -> s.orders.checkout(req, s.user().employeeId()),
                 order -> {
-                    JOptionPane.showMessageDialog(this,
-                            "Đã thanh toán hóa đơn " + order.code() + "\nKhách trả: " + Ui.money(order.finalAmount()),
-                            "Thanh toán thành công", JOptionPane.INFORMATION_MESSAGE);
-                    Ui.ok("Đã thanh toán " + order.code() + " – " + Ui.money(order.finalAmount()));
+                    Ui.ok("Đã thanh toán " + order.code() + ", khách trả " + Ui.money(order.finalAmount()));
                     cart.clear();
                     discount.setText("0");
                     note.setText("");
                     customer.setSelectedIndex(0);
                     renderCart();
                     searchProducts();
+                    search.requestFocusInWindow();
                 },
                 err -> {
                     checkout.setEnabled(true);

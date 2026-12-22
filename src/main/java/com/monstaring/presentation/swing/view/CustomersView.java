@@ -12,31 +12,28 @@ import java.awt.*;
 public class CustomersView extends JPanel {
 
     private final AppServices s;
-    private final JTextField search = Ui.field("Tên hoặc số điện thoại...");
+    private final JTextField search = Ui.search("Tên hoặc số điện thoại, rồi Enter", 26, this::load);
     private final BeanTable<Customer> table = new BeanTable<Customer>("Không có khách hàng")
-            .col("Họ tên", Customer::fullName)
+            .col("Họ tên", Customer::fullName).width(150)
             .col("Số điện thoại", Customer::phone)
-            .col("Email", Customer::email)
-            .col("Địa chỉ", Customer::address)
+            .col("Email", Customer::email).width(150)
+            .col("Địa chỉ", Customer::address).width(180)
             .num("Điểm thưởng", Customer::loyaltyPoints);
 
     public CustomersView(AppServices s) {
         super(new BorderLayout());
         this.s = s;
 
-        JButton add = Ui.primary("+ Thêm khách hàng");
+        JButton add = Ui.primary("Thêm khách hàng");
         JButton edit = new JButton("Sửa");
         JButton del = Ui.danger("Xóa");
         add.addActionListener(e -> openForm(null));
-        edit.addActionListener(e -> { if (table.selected() != null) openForm(table.selected()); });
-        del.addActionListener(e -> { if (table.selected() != null) delete(table.selected()); });
+        edit.addActionListener(e -> { openForm(table.selected()); });
+        del.addActionListener(e -> { delete(table.selected()); });
+        table.enableWhenSelected(edit, del);
         table.onDoubleClick(this::openForm);
 
-        JButton find = new JButton("Tìm");
-        find.addActionListener(e -> load());
-        search.addActionListener(e -> load());
-
-        add(Ui.page(Ui.stack(Ui.header("Khách hàng", add, edit, del), Ui.row(search, find)), table.scroll()));
+        add(Ui.page(Ui.stack(Ui.header("Khách hàng", add), Ui.bar(Ui.row(search), Ui.row(edit, del))), table.scroll()));
         load();
     }
 
@@ -55,18 +52,19 @@ public class CustomersView extends JPanel {
             email.setText(c.email() == null ? "" : c.email());
             address.setText(c.address() == null ? "" : c.address());
         }
-        if (!Ui.dialog(this, c == null ? "Thêm khách hàng" : "Sửa khách hàng",
-                Ui.form("Họ tên *", name, "Số điện thoại", phone, "Email", email, "Địa chỉ", address))) return;
-        Customer payload = new Customer(c == null ? null : c.id(), name.getText().trim(), Ui.str(phone),
-                Ui.str(email), Ui.str(address), c == null ? 0 : c.loyaltyPoints());
-        Ui.run(this, () -> c == null ? s.customers.create(payload) : s.customers.update(c.id(), payload), saved -> {
+        Ui.save(this, c == null ? "Thêm khách hàng" : "Sửa khách hàng",
+                Ui.fields(2, "Họ tên *", name, "Số điện thoại *", phone, "Email", email, "Địa chỉ", address), () -> {
+            Customer payload = new Customer(c == null ? null : c.id(), name.getText().trim(), Ui.str(phone),
+                    Ui.str(email), Ui.str(address), c == null ? 0 : c.loyaltyPoints());
+            return () -> c == null ? s.customers.create(payload) : s.customers.update(c.id(), payload);
+        }, saved -> {
             Ui.ok("Đã lưu khách hàng: " + saved.fullName());
             load();
         });
     }
 
     private void delete(Customer c) {
-        if (!Ui.confirm(this, "Xóa khách hàng " + c.fullName() + "?")) return;
+        if (!Ui.confirm(this, "Xóa khách hàng " + c.fullName() + "?", "Xóa")) return;
         Ui.exec(this, () -> s.customers.delete(c.id()), () -> {
             Ui.ok("Đã xóa khách hàng: " + c.fullName());
             load();

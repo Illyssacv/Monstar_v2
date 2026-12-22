@@ -128,7 +128,7 @@ Trong màn Sản phẩm, chỉ MANAGER thấy nút Thêm/Sửa/Xóa; trong Hóa 
 
 ### Mọi thao tác dữ liệu
 
-View gọi `Ui.run(this, () -> service.xxx(...), kếtQuả -> ...)`: truy vấn chạy trên `SwingWorker` (giao diện không bị đơ), xong thì cập nhật bảng trên luồng giao diện. Lỗi nghiệp vụ (`BusinessException`) hiện thành hộp thoại tiếng Việt; lỗi ràng buộc MySQL (trùng 1062, khóa ngoại 1451/1452, CHECK 3819) được `Jdbc` dịch sang `BusinessException` ngay ở tầng hạ tầng. Thành công hiện ở thanh trạng thái dưới cùng.
+View gọi `Ui.run(this, () -> service.xxx(...), kếtQuả -> ...)`: truy vấn chạy trên `SwingWorker` (giao diện không bị đơ), xong thì cập nhật bảng trên luồng giao diện. Lỗi nghiệp vụ (`BusinessException`) hiện thành hộp thoại tiếng Việt; lỗi ràng buộc MySQL (trùng 1062, khóa ngoại 1451/1452, CHECK 3819) được `Jdbc` dịch sang `BusinessException` ngay ở tầng hạ tầng. Thành công hiện thành thông báo nổi ở góc dưới trái, tự ẩn sau 4 giây.
 
 ### Bán hàng (POS) – một transaction
 
@@ -149,17 +149,19 @@ Quét mã thẻ → băm **SHA-256** → tìm nhân viên → chưa check-in th�
 
 | Màn hình | Use case | Chức năng |
 |---|---|---|
-| `ProductsView` | UC-02, UC-09 | Tìm/lọc danh mục, tồn ≤ 10 tô đỏ, thêm/sửa/xóa (Manager) |
+| `ProductsView` | UC-02, UC-09 | Tìm/lọc danh mục, nhãn vàng khi tồn ≤ 10, nhãn đỏ khi hết hàng, thêm/sửa/xóa (Manager) |
 | `CategoriesView` | UC-03 | Thêm/sửa/xóa danh mục |
 | `InventoryView` | UC-08 | Phiếu kho, danh sách sắp hết hàng, lịch sử kho |
-| `PosView` | UC-05 | Lưới sản phẩm, quét barcode, giỏ hàng, thanh toán |
+| `PosView` | UC-05 | Lưới sản phẩm, lọc danh mục, quét barcode, giỏ hàng tăng/giảm từng món, thanh toán |
 | `OrdersView` | UC-07 | Lọc theo ngày/trạng thái/từ khóa, chi tiết, hủy (hoàn kho), xóa mềm |
 | `CustomersView` | UC-06 | Tìm, thêm/sửa/xóa, điểm thưởng |
 | `AttendanceView` | – | Quét thẻ, lịch 7 ngày tới, phân ca, bảng chấm công 7 ngày qua |
 | `EmployeesView` | UC-04 | Tài khoản, đổi mật khẩu / mã thẻ, khóa tài khoản |
 | `ReportsView` | UC-01 | KPI, biểu đồ cột doanh thu theo ngày (Java2D), top 5 sản phẩm |
 
-Thao tác chung: chọn dòng rồi bấm **Sửa / Xóa**, hoặc **nhấp đúp** để sửa. Nút **Giao diện sáng / tối** ở cuối sidebar.
+Thao tác chung: chọn dòng rồi bấm **Sửa / Xóa**, hoặc **nhấp đúp** để sửa. Nút đổi giao diện sáng / tối và nút đăng xuất ở cuối sidebar.
+
+Màu, cỡ chữ, bo góc nằm trong `src/main/resources/themes/`: `FlatLightLaf.properties` và `FlatDarkLaf.properties` (bảng màu `App.*`), `FlatLaf.properties` (kiểu dùng chung cho cả hai).
 
 ## 5. Thêm một chức năng mới
 

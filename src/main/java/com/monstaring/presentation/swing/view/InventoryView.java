@@ -28,17 +28,25 @@ public class InventoryView extends JPanel {
         case "EXPORT" -> "Xuất kho – hỏng, trả NCC (−)";
         default -> "Điều chỉnh kiểm kê (+/−)";
     }, "");
-    private final JTextField qty = Ui.field("Số lượng");
-    private final JTextField note = Ui.field("Ghi chú");
-    private final DefaultListModel<String> lowStock = new DefaultListModel<>();
+    private final JTextField qty = Ui.field("vd. 20");
+    private final JTextField note = Ui.field("Không bắt buộc");
+    private final BeanTable<Product> lowStock = new BeanTable<Product>("Không có sản phẩm nào sắp hết")
+            .col("Sản phẩm", Product::name).width(200)
+            .badge("Còn lại", p -> p.stockQuantity() + " " + p.unit(),
+                    p -> Ui.color(p.stockQuantity() == 0 ? "App.danger" : "App.warning")).width(80);
     private final BeanTable<InventoryTransaction> history = new BeanTable<InventoryTransaction>("Chưa có giao dịch kho")
-            .col("Thời gian", t -> Ui.dateTime(t.createdAt()))
-            .col("Sản phẩm", InventoryTransaction::productName)
-            .col("Loại", t -> TYPES.getOrDefault(t.type(), t.type()))
-            .num("Số lượng", t -> (t.quantity() > 0 ? "+" : "") + t.quantity())
+            .col("Thời gian", t -> Ui.dateTime(t.createdAt())).width(120)
+            .col("Sản phẩm", InventoryTransaction::productName).width(190)
+            .badge("Loại", t -> TYPES.getOrDefault(t.type(), t.type()),
+                    t -> Ui.color(switch (t.type()) {
+                        case "IMPORT" -> "App.success";
+                        case "EXPORT" -> "App.danger";
+                        case "ADJUST" -> "App.warning";
+                        default -> "App.muted";
+                    }))
+            .num("Số lượng", t -> (t.quantity() > 0 ? "+" : "") + t.quantity()).width(70)
             .col("Nhân viên", InventoryTransaction::employeeName)
-            .col("Ghi chú", InventoryTransaction::note)
-            .rowColor(t -> t.quantity() < 0 ? Ui.DANGER : Ui.SUCCESS);
+            .col("Ghi chú", InventoryTransaction::note).width(140);
 
     public InventoryView(AppServices s) {
         super(new BorderLayout());
@@ -47,26 +55,18 @@ public class InventoryView extends JPanel {
 
         JButton submit = Ui.primary("Lưu phiếu kho");
         submit.addActionListener(e -> submit());
-        JPanel form = Ui.form("Sản phẩm", product, "Loại phiếu", type, "Số lượng", qty, "Ghi chú", note);
-        JPanel formCard = Ui.card(Ui.stack(Ui.section("Phiếu kho"), form, submit));
+        JPanel form = Ui.fields(2, "Sản phẩm", product, "Loại phiếu", type, "Số lượng", qty, "Ghi chú", note);
+        JPanel formCard = Ui.card(Ui.stack(form, Ui.row(submit)));
 
-        JList<String> lowList = new JList<>(lowStock);
-        lowList.setForeground(Ui.DANGER);
-        JScrollPane lowScroll = new JScrollPane(lowList);
-        lowScroll.setPreferredSize(new Dimension(300, 180));
-        JPanel lowCard = Ui.card(Ui.stack(Ui.section("Sắp hết hàng (≤ 10)"), lowScroll));
+        JScrollPane lowScroll = lowStock.scroll();
+        lowScroll.setPreferredSize(new Dimension(340, 0));
 
-        JPanel top = new JPanel(new GridLayout(1, 2, 16, 0));
+        JPanel top = new JPanel(new BorderLayout(20, 0));
         top.setOpaque(false);
-        top.add(formCard);
-        top.add(lowCard);
+        top.add(Ui.titled(Ui.section("Lập phiếu kho"), formCard));
+        top.add(Ui.titled(Ui.section("Sắp hết hàng (còn 10 trở xuống)"), lowScroll), BorderLayout.EAST);
 
-        JPanel center = new JPanel(new BorderLayout(0, 8));
-        center.setOpaque(false);
-        center.add(Ui.section("Lịch sử kho"), BorderLayout.NORTH);
-        center.add(history.scroll());
-
-        add(Ui.page(Ui.stack(Ui.header("Kho hàng"), top), center));
+        add(Ui.page(Ui.stack(Ui.header("Kho hàng"), top), Ui.titled(Ui.section("Lịch sử kho"), history.scroll())));
         load();
     }
 
@@ -94,10 +94,7 @@ public class InventoryView extends JPanel {
 
     private void load() {
         Ui.run(this, () -> s.products.search(null, null), list -> Ui.setItems(product, list, true));
-        Ui.run(this, () -> s.products.lowStock(10), list -> {
-            lowStock.clear();
-            list.forEach(p -> lowStock.addElement(p.name() + ": " + p.stockQuantity() + " " + p.unit()));
-        });
+        Ui.run(this, () -> s.products.lowStock(10), lowStock::setRows);
         Ui.run(this, () -> s.inventory.history(null), history::setRows);
     }
 }

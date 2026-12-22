@@ -1,14 +1,20 @@
 package com.monstaring.presentation.swing.view;
 
-import com.formdev.flatlaf.FlatClientProperties;
 import com.monstaring.application.AppServices;
 import com.monstaring.presentation.swing.BeanTable;
 import com.monstaring.presentation.swing.Ui;
 
 import javax.swing.*;
 import java.awt.*;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
+import java.awt.geom.Area;
+import java.awt.geom.Rectangle2D;
+import java.awt.geom.RoundRectangle2D;
 import java.math.BigDecimal;
+import java.text.DecimalFormat;
 import java.time.LocalDate;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -23,8 +29,8 @@ public class ReportsView extends JPanel {
     private final JLabel average = kpiValue();
     private final BarChart chart = new BarChart();
     private final BeanTable<Map<String, Object>> top = new BeanTable<Map<String, Object>>("Chưa có dữ liệu")
-            .col("Sản phẩm", m -> m.get("name"))
-            .num("Số lượng", m -> m.get("quantity"))
+            .col("Sản phẩm", m -> m.get("name")).width(170)
+            .num("SL", m -> m.get("quantity")).width(50)
             .num("Doanh thu", m -> Ui.money((BigDecimal) m.get("revenue")));
 
     public ReportsView(AppServices s) {
@@ -34,39 +40,25 @@ public class ReportsView extends JPanel {
         JButton view = Ui.primary("Xem báo cáo");
         view.addActionListener(e -> load());
 
-        JPanel kpis = new JPanel(new GridLayout(1, 3, 16, 0));
+        JPanel kpis = new JPanel(new GridLayout(1, 3, 20, 0));
         kpis.setOpaque(false);
         kpis.add(Ui.card(Ui.stack(Ui.muted("Doanh thu"), revenue)));
         kpis.add(Ui.card(Ui.stack(Ui.muted("Số hóa đơn"), orderCount)));
-        kpis.add(Ui.card(Ui.stack(Ui.muted("Trung bình / hóa đơn"), average)));
+        kpis.add(Ui.card(Ui.stack(Ui.muted("Trung bình mỗi hóa đơn"), average)));
 
-        JPanel chartCard = Ui.card(chart);
         JScrollPane topScroll = top.scroll();
-        topScroll.setPreferredSize(new Dimension(380, 0));
-        JPanel topCard = new JPanel(new BorderLayout(0, 8));
-        topCard.setOpaque(false);
-        topCard.add(Ui.section("Top 5 sản phẩm bán chạy"), BorderLayout.NORTH);
-        topCard.add(topScroll);
-
-        JPanel center = new JPanel(new BorderLayout(16, 0));
+        topScroll.setPreferredSize(new Dimension(390, 0));
+        JPanel center = new JPanel(new BorderLayout(20, 0));
         center.setOpaque(false);
-        JPanel chartBox = new JPanel(new BorderLayout(0, 8));
-        chartBox.setOpaque(false);
-        chartBox.add(Ui.section("Doanh thu theo ngày"), BorderLayout.NORTH);
-        chartBox.add(chartCard);
-        center.add(chartBox);
-        center.add(topCard, BorderLayout.EAST);
+        center.add(Ui.titled(Ui.section("Doanh thu theo ngày"), Ui.card(chart)));
+        center.add(Ui.titled(Ui.section("5 sản phẩm bán chạy nhất"), topScroll), BorderLayout.EAST);
 
-        JPanel topArea = Ui.stack(Ui.header("Báo cáo doanh thu"),
-                Ui.row(new JLabel("Từ"), from, new JLabel("Đến"), to, view), kpis);
-        add(Ui.page(topArea, center));
+        add(Ui.page(Ui.stack(Ui.bar(Ui.label("Báo cáo doanh thu", "title"), Ui.row(from, Ui.muted("đến"), to, view)), kpis), center));
         load();
     }
 
     private static JLabel kpiValue() {
-        JLabel l = new JLabel("—");
-        l.putClientProperty(FlatClientProperties.STYLE_CLASS, "h2");
-        return l;
+        return Ui.label("—", "figure");
     }
 
     @SuppressWarnings("unchecked")
@@ -81,22 +73,60 @@ public class ReportsView extends JPanel {
             revenue.setText(Ui.money((BigDecimal) sum.get("revenue")));
             orderCount.setText(String.valueOf(sum.get("orderCount")));
             average.setText(Ui.money((BigDecimal) sum.get("averageOrder")));
-            chart.setData((List<Map<String, Object>>) data.get("byDay"));
+            chart.setData(f, t, (List<Map<String, Object>>) data.get("byDay"));
             top.setRows((List<Map<String, Object>>) data.get("topProducts"));
         });
     }
 
-    /** Biểu đồ cột doanh thu theo ngày, vẽ bằng Java2D. */
+    /** Biểu đồ cột doanh thu theo ngày, vẽ bằng Java2D. Ngày không bán được gì vẫn chiếm một ô trên trục. */
     private static final class BarChart extends JComponent {
-        private List<Map<String, Object>> data = List.of();
+        private static final int LEFT = 56, RIGHT = 4, TOP = 12, BOTTOM = 28;
+
+        private record Day(LocalDate date, double revenue, Object orders) {}
+
+        private List<Day> days = List.of();
+        private int hover = -1;
 
         BarChart() {
             setPreferredSize(new Dimension(500, 300));
+            setToolTipText(""); // bật tooltip, nội dung ở getToolTipText(MouseEvent)
+            MouseAdapter mouse = new MouseAdapter() {
+                @Override public void mouseMoved(MouseEvent e) { setHover(dayAt(e.getX())); }
+                @Override public void mouseExited(MouseEvent e) { setHover(-1); }
+            };
+            addMouseListener(mouse);
+            addMouseMotionListener(mouse);
         }
 
-        void setData(List<Map<String, Object>> data) {
-            this.data = data;
+        void setData(LocalDate from, LocalDate to, List<Map<String, Object>> rows) {
+            Map<LocalDate, Map<String, Object>> byDate = new HashMap<>();
+            rows.forEach(m -> byDate.put((LocalDate) m.get("date"), m));
+            hover = -1;
+            days = rows.isEmpty() ? List.of() : from.datesUntil(to.plusDays(1)).map(d -> {
+                Map<String, Object> m = byDate.get(d);
+                return m == null ? new Day(d, 0, 0) : new Day(d, ((BigDecimal) m.get("revenue")).doubleValue(), m.get("orderCount"));
+            }).toList();
             repaint();
+        }
+
+        private void setHover(int i) {
+            if (i != hover) {
+                hover = i;
+                repaint();
+            }
+        }
+
+        private int dayAt(int x) {
+            if (days.isEmpty() || x < LEFT || x >= getWidth() - RIGHT) return -1;
+            return Math.min(days.size() - 1, (x - LEFT) * days.size() / (getWidth() - LEFT - RIGHT));
+        }
+
+        @Override
+        public String getToolTipText(MouseEvent e) {
+            int i = dayAt(e.getX());
+            if (i < 0) return null;
+            Day d = days.get(i);
+            return Ui.date(d.date()) + ": " + Ui.money(BigDecimal.valueOf(d.revenue())) + ", " + d.orders() + " hóa đơn";
         }
 
         @Override
@@ -104,59 +134,67 @@ public class ReportsView extends JPanel {
             Graphics2D g = (Graphics2D) g0.create();
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-            int w = getWidth(), h = getHeight();
-            int left = 64, bottom = 28, topPad = 18;
+            g.setFont(UIManager.getFont("Label.font").deriveFont(12f));
             FontMetrics fm = g.getFontMetrics();
-            Color text = UIManager.getColor("Label.foreground");
-            Color grid = UIManager.getColor("Component.borderColor");
+            int w = getWidth(), h = getHeight();
 
-            if (data.isEmpty()) {
-                g.setColor(Ui.MUTED);
+            if (days.isEmpty()) {
+                g.setColor(Ui.color("App.muted"));
                 String msg = "Không có doanh thu trong khoảng này";
                 g.drawString(msg, (w - fm.stringWidth(msg)) / 2, h / 2);
                 g.dispose();
                 return;
             }
 
-            double max = data.stream().mapToDouble(m -> ((BigDecimal) m.get("revenue")).doubleValue()).max().orElse(1);
-            if (max <= 0) max = 1;
-            int plotH = h - bottom - topPad, plotW = w - left - 8;
-
-            // Lưới ngang + nhãn trục Y (4 mức)
+            double step = niceStep(days.stream().mapToDouble(Day::revenue).max().orElse(0));
+            double max = step * 4;
+            int plotH = h - BOTTOM - TOP, plotW = w - LEFT - RIGHT;
             for (int i = 0; i <= 4; i++) {
-                int y = topPad + plotH - plotH * i / 4;
-                g.setColor(grid);
-                g.drawLine(left, y, w - 8, y);
-                g.setColor(Ui.MUTED);
-                String label = shortMoney(max * i / 4);
-                g.drawString(label, left - 8 - fm.stringWidth(label), y + fm.getAscent() / 2 - 1);
+                int y = TOP + plotH - plotH * i / 4;
+                g.setColor(Ui.color("App.line"));
+                g.drawLine(LEFT, y, w - RIGHT, y);
+                g.setColor(Ui.color("App.muted"));
+                String label = shortMoney(step * i);
+                g.drawString(label, LEFT - 10 - fm.stringWidth(label), y + fm.getAscent() / 2 - 1);
             }
 
-            int n = data.size();
+            int n = days.size();
             double slot = (double) plotW / n;
-            int barW = (int) Math.max(4, Math.min(48, slot * 0.6));
-            int labelEvery = Math.max(1, (int) Math.ceil(n / (plotW / 48.0)));
+            double barW = Math.max(1, Math.min(32, slot * 0.7));
+            int labelEvery = Math.max(1, (int) Math.ceil(n * 52.0 / plotW));
             for (int i = 0; i < n; i++) {
-                Map<String, Object> m = data.get(i);
-                double v = ((BigDecimal) m.get("revenue")).doubleValue();
-                int bh = (int) (plotH * v / max);
-                int x = left + (int) (slot * i + (slot - barW) / 2);
-                g.setColor(Color.decode(Ui.ACCENT_HEX));
-                g.fillRoundRect(x, topPad + plotH - bh, barW, bh, 6, 6);
+                Day d = days.get(i);
+                double x = LEFT + slot * i + (slot - barW) / 2, bh = plotH * d.revenue() / max;
+                if (bh > 0) {
+                    g.setColor(Ui.color(i == hover ? "App.accentHover" : "App.accent"));
+                    double r = Math.min(8, barW);
+                    // Bo góc đầu cột, chân cột phẳng trên trục
+                    Area bar = new Area(new RoundRectangle2D.Double(x, TOP + plotH - bh, barW, bh + r, r, r));
+                    bar.intersect(new Area(new Rectangle2D.Double(x, TOP, barW, plotH)));
+                    g.fill(bar);
+                }
                 if (i % labelEvery == 0) {
-                    LocalDate d = (LocalDate) m.get("date");
-                    String dl = String.format("%02d/%02d", d.getDayOfMonth(), d.getMonthValue());
-                    g.setColor(text);
-                    g.drawString(dl, x + barW / 2 - fm.stringWidth(dl) / 2, h - 8);
+                    String label = String.format("%02d/%02d", d.date().getDayOfMonth(), d.date().getMonthValue());
+                    g.setColor(Ui.color("App.muted"));
+                    g.drawString(label, (int) (x + barW / 2 - fm.stringWidth(label) / 2.0), h - 8);
                 }
             }
             g.dispose();
         }
 
+        /** Khoảng chia trục Y tròn số (1, 2, 2.5, 5 × 10ⁿ) sao cho 4 khoảng phủ hết {@code max}. */
+        private static double niceStep(double max) {
+            if (max <= 0) return 1;
+            double pow = Math.pow(10, Math.floor(Math.log10(max / 4)));
+            for (double k : new double[]{1, 2, 2.5, 5}) if (k * pow * 4 >= max) return k * pow;
+            return 10 * pow;
+        }
+
         private static String shortMoney(double v) {
-            if (v >= 1_000_000) return String.format("%.1ftr", v / 1_000_000);
-            if (v >= 1_000) return String.format("%.0fk", v / 1_000);
-            return String.format("%.0f", v);
+            DecimalFormat f = new DecimalFormat("#.##");
+            if (v >= 1_000_000) return f.format(v / 1_000_000) + "tr";
+            if (v >= 1_000) return f.format(v / 1_000) + "k";
+            return f.format(v);
         }
     }
 }
