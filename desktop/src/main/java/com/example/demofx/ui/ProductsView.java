@@ -3,6 +3,7 @@ package com.example.demofx.ui;
 import com.example.demofx.api.ApiClient;
 import com.example.demofx.api.FormatUtil;
 import com.example.demofx.api.FxAsync;
+import com.example.demofx.api.LiveUpdates;
 import com.example.demofx.api.SessionContext;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.monstaring.dto.ProductRequest;
@@ -38,6 +39,7 @@ public class ProductsView extends VBox {
 
     private List<Category> categories = List.of();
     private Product editingProduct = null;
+    private String shownQuery = "";     // điều kiện của danh sách đang hiện, không phải chữ đang gõ dở
 
     // Form controls
     private final Label formTitle = UiHelper.sectionTitle("Thêm sản phẩm");
@@ -85,6 +87,7 @@ public class ProductsView extends VBox {
         getChildren().addAll(header, toolbar, banner, formCard, table);
 
         loadCategoriesAndProducts();
+        session.live().refresh(this, this::reloadProducts, LiveUpdates.PRODUCTS);
     }
 
     private void configureCategoryCombo(ComboBox<Category> combo, boolean includeAll) {
@@ -292,10 +295,17 @@ public class ProductsView extends VBox {
         if (filterCategory.getValue() != null) {
             params.put("categoryId", filterCategory.getValue().id());
         }
-        String query = ApiClient.qs(params);
+        shownQuery = ApiClient.qs(params);
+        reloadProducts();
+    }
+
+    private void reloadProducts() {
+        String query = shownQuery;
         FxAsync.run(
                 () -> session.api().get("/products" + query, new TypeReference<List<Product>>() {}),
-                list -> table.setItems(FXCollections.observableArrayList(list)),
+                list -> {
+                    if (query.equals(shownQuery) && !list.equals(table.getItems())) table.getItems().setAll(list);
+                },
                 err -> UiHelper.showError(banner, err)
         );
     }

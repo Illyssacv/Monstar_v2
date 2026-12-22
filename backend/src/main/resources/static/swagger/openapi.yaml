@@ -27,6 +27,7 @@ tags:
   - name: Schedules
   - name: Reports
   - name: Shop
+  - name: Events
 
 paths:
   # ---------------- Auth ----------------
@@ -465,6 +466,18 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/SalesReport' }
 
+  /events:
+    get:
+      tags: [Events]
+      summary: Luồng SSE báo dữ liệu vừa đổi (orders, products) – ASSISTANT
+      description: Swagger UI không hiển thị được luồng này; web nhân viên và app JavaFX dùng để tự cập nhật.
+      responses:
+        '200':
+          description: OK
+          content:
+            text/event-stream:
+              schema: { type: string, example: "event:change\ndata:orders,products\n\n" }
+
   # ---------------- Shop (web khách) ----------------
   /shop/products:
     get:
@@ -644,6 +657,7 @@ components:
         note: { type: string, nullable: true }
         paymentMethod: { type: string, enum: [CASH, QR] }
         expectedTotal: { type: number, nullable: true, description: Tổng tiền khách đang thấy }
+        trackingToken: { type: string, nullable: true, pattern: '^[A-Za-z0-9_-]{32}$', description: Mã client sinh; gửi lại cùng mã thì nhận lại đơn cũ }
         items:
           type: array
           items:
@@ -666,6 +680,7 @@ components:
         paymentMethod: { type: string }
         finalAmount: { type: number }
         createdAt: { type: string, format: date-time }
+        expiresAt: { type: string, format: date-time, nullable: true, description: Lúc đơn chờ sẽ tự hủy }
         items: { type: array, nullable: true, items: { $ref: '#/components/schemas/OrderItem' } }
     Error:
       type: object
@@ -767,6 +782,7 @@ components:
         discount: { type: number, default: 0 }
         paymentMethod: { type: string, enum: [CASH, QR, CARD] }
         note: { type: string, nullable: true }
+        requestId: { type: string, nullable: true, maxLength: 64, description: Mã client sinh; gửi lại cùng mã thì không bán hai lần }
     Order:
       type: object
       properties:

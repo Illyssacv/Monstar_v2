@@ -1,7 +1,11 @@
 package com.example.demofx.ui;
 
+import com.example.demofx.api.ApiClient;
 import com.example.demofx.api.FxAsync;
+import com.example.demofx.api.LiveUpdates;
 import com.example.demofx.api.SessionContext;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.monstaring.model.Order;
 import com.monstaring.model.Role;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
@@ -12,7 +16,9 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 
+import java.time.LocalDate;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
 
@@ -20,6 +26,8 @@ import java.util.function.Supplier;
  * Khung giao diện chính: Sidebar trái phân quyền theo Role + nội dung trung tâm.
  */
 public class MainShell extends BorderPane {
+
+    private static final String ORDERS_LABEL = "🧾  Hóa đơn";
 
     private final SessionContext session;
     private final Runnable onLogout;
@@ -39,6 +47,11 @@ public class MainShell extends BorderPane {
         contentScroll.setStyle("-fx-background-color: #f6f7fb; -fx-background: #f6f7fb;");
         setCenter(contentScroll);
 
+        if (session.can(Role.CASHIER)) {
+            session.live().refresh(this, this::loadPendingCount, LiveUpdates.ORDERS);
+            loadPendingCount();
+        }
+
         // Điều hướng mặc định theo vai trò (giống LoginPage.jsx)
         Role role = session.user().role();
         if (role == Role.MANAGER) navigate("reports");
@@ -57,7 +70,7 @@ public class MainShell extends BorderPane {
         addMenu("categories", "🏷  Danh mục", Role.MANAGER, () -> new CategoriesView(session));
         addMenu("inventory", "🏭  Kho hàng", Role.ASSISTANT, () -> new InventoryView(session));
         addMenu("pos", "🛒  Bán hàng (POS)", Role.CASHIER, () -> new PosView(session));
-        addMenu("orders", "🧾  Hóa đơn", Role.CASHIER, () -> new OrdersView(session));
+        addMenu("orders", ORDERS_LABEL, Role.CASHIER, () -> new OrdersView(session));
         addMenu("customers", "👥  Khách hàng", Role.CASHIER, () -> new CustomersView(session));
         addMenu("attendance", "⏱  Chấm công & Lịch", Role.ASSISTANT, () -> new AttendanceView(session));
         addMenu("employees", "🧑‍💼  Nhân viên", Role.MANAGER, () -> new EmployeesView(session));
@@ -94,6 +107,16 @@ public class MainShell extends BorderPane {
         userBox.getChildren().addAll(nameLbl, roleLbl, logoutBtn);
         sidebar.getChildren().addAll(brand, navBox, push, userBox);
         return sidebar;
+    }
+
+    /** Số đơn online đang chờ hiện ngay trên menu Hóa đơn, ở màn hình nào cũng thấy đơn mới. */
+    private void loadPendingCount() {
+        String query = ApiClient.qs(Map.of("from", LocalDate.EPOCH, "status", "PENDING"));
+        FxAsync.run(
+                () -> session.api().get("/orders" + query, new TypeReference<List<Order>>() {}),
+                list -> navButtons.get("orders").setText(ORDERS_LABEL + (list.isEmpty() ? "" : "  (" + list.size() + " chờ)")),
+                null
+        );
     }
 
     private void addMenu(String key, String label, Role minRole, Supplier<Node> factory) {

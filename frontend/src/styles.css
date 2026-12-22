@@ -157,6 +157,16 @@ hr {
   text-decoration: none;
 }
 
+.nav-badge {
+  min-width: 20px;
+  margin-left: auto;
+  padding: 1px 6px;
+  border-radius: 10px;
+  background: #e5484d;
+  color: #fff;
+  font-size: 12px;
+  text-align: center;
+}
 .nav-link:hover { background: var(--navy-hover); color: #fff; }
 .nav-link.active { background: var(--primary); color: #fff; font-weight: 600; }
 .sidebar :focus-visible, .topbar :focus-visible { outline-color: #fff; outline-offset: -2px; }

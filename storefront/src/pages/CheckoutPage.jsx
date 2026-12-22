@@ -1,15 +1,17 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router'
 import { api } from '../lib/api'
 import { money } from '../lib/format'
 import { PAYMENTS, useShop } from '../lib/shop'
 import { rememberOrder } from '../lib/storage'
+import { newTrackingToken } from '../lib/token'
 
 export default function CheckoutPage() {
   const { products, cart, total, error: loadError, clearCart, reload } = useShop()
   const navigate = useNavigate()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
+  const attempt = useRef(null) // lần gửi chưa rõ kết quả: { content, trackingToken }
 
   if (!products) return loadError ? null : <p className="empty">Đang tải giỏ hàng...</p>
   if (cart.length === 0 && !busy) return <Navigate to="/cart" replace />
@@ -20,12 +22,16 @@ export default function CheckoutPage() {
     setBusy(true)
     setError(null)
     try {
-      const order = await api.post('/shop/orders', {
+      const body = {
         ...form,
         phone: form.phone.replace(/[\s.-]/g, ''),
         expectedTotal: total,
         items: cart.map((l) => ({ productId: l.product.id, quantity: l.quantity })),
-      })
+      }
+      // Mạng rớt rồi bấm gửi lại đúng đơn đó: dùng lại mã cũ để cửa hàng không nhận hai đơn
+      const content = JSON.stringify(body)
+      if (attempt.current?.content !== content) attempt.current = { content, trackingToken: newTrackingToken() }
+      const order = await api.post('/shop/orders', { ...body, trackingToken: attempt.current.trackingToken })
       rememberOrder(order)
       navigate(`/orders/${order.trackingToken}`, { replace: true, state: { justPlaced: true } })
       clearCart()

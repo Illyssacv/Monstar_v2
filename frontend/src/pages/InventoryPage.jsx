@@ -12,9 +12,9 @@ const EMPTY_FORM = { productId: '', type: 'IMPORT', quantity: '1', note: '' }
 /** UC-08 Quản lý kho: nhập / xuất / kiểm kê, hàng sắp hết, lịch sử. */
 export default function InventoryPage() {
   const feedback = useFeedback()
-  const products = useApi('/products')
-  const lowStock = useApi(`/products/low-stock?threshold=${LOW_STOCK}`)
-  const history = useApi('/inventory/transactions')
+  const products = useApi('/products', { live: ['products'] })
+  const lowStock = useApi(`/products/low-stock?threshold=${LOW_STOCK}`, { live: ['products'] })
+  const history = useApi('/inventory/transactions', { live: ['products'] })
 
   const [form, setForm] = useState(EMPTY_FORM)
   const [error, setError] = useState(null)

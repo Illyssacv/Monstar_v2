@@ -3,6 +3,7 @@ package com.example.demofx.ui;
 import com.example.demofx.api.ApiClient;
 import com.example.demofx.api.FormatUtil;
 import com.example.demofx.api.FxAsync;
+import com.example.demofx.api.LiveUpdates;
 import com.example.demofx.api.SessionContext;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.monstaring.dto.StatusRequest;
@@ -43,6 +44,7 @@ public class OrdersView extends VBox {
     private final Button pendingBtn = UiHelper.ghostBtn("");
     private final TableView<Order> table = new TableView<>();
     private final VBox detailCard = new VBox(10);
+    private boolean refreshing;
 
     public OrdersView(SessionContext session) {
         this.session = session;
@@ -96,6 +98,7 @@ public class OrdersView extends VBox {
 
         getChildren().addAll(UiHelper.pageHeader("Hóa đơn", pendingBtn), toolbar, banner, split);
         load();
+        session.live().refresh(this, this::load, LiveUpdates.ORDERS);
     }
 
     private void buildTable() {
@@ -129,7 +132,7 @@ public class OrdersView extends VBox {
         table.getColumns().add(statusCol);
 
         table.getSelectionModel().selectedItemProperty().addListener((obs, o, selected) -> {
-            if (selected != null) loadDetail(selected.id());
+            if (selected != null && !refreshing) loadDetail(selected.id());
         });
     }
 
@@ -216,6 +219,9 @@ public class OrdersView extends VBox {
                     Label name = new Label(o.recipientName() + " – " + o.phone());
                     name.setStyle("-fx-font-weight: bold;");
                     box.getChildren().addAll(name, new Label(o.address()));
+                    if (o.expiresAt() != null) {
+                        box.getChildren().add(new Label("Tự hủy lúc " + FormatUtil.dateTime(o.expiresAt()) + " nếu chưa hoàn tất"));
+                    }
                     if (o.note() != null) box.getChildren().add(new Label("Khách ghi chú: " + o.note()));
                     box.getChildren().forEach(n -> {
                         ((Label) n).setWrapText(true);
@@ -290,6 +296,22 @@ public class OrdersView extends VBox {
         );
     }
 
+    /** Thay danh sách nhưng giữ dòng đang chọn; chi tiết chỉ tải lại nếu chính hóa đơn đó vừa đổi. */
+    private void showOrders(List<Order> list) {
+        if (list.equals(table.getItems())) return;
+        Order selected = table.getSelectionModel().getSelectedItem();
+        refreshing = true;
+        table.getItems().setAll(list);
+        table.getSelectionModel().clearSelection();
+        if (selected != null) {
+            list.stream().filter(o -> o.id().equals(selected.id())).findFirst().ifPresent(o -> {
+                table.getSelectionModel().select(o);
+                if (!o.equals(selected)) loadDetail(o.id());
+            });
+        }
+        refreshing = false;
+    }
+
     private void loadOrders(LocalDate from, LocalDate to) {
         Map<String, Object> params = new LinkedHashMap<>();
         params.put("from", FormatUtil.isoDate(from));
@@ -299,7 +321,7 @@ public class OrdersView extends VBox {
 
         FxAsync.run(
                 () -> session.api().get("/orders" + ApiClient.qs(params), new TypeReference<List<Order>>() {}),
-                list -> table.setItems(FXCollections.observableArrayList(list)),
+                this::showOrders,
                 err -> UiHelper.showError(banner, err)
         );
     }

@@ -71,6 +71,36 @@ async function request(method, path, body, { signal } = {}) {
   )
 }
 
+/**
+ * Đọc luồng sự kiện (Server-Sent Events) cho tới khi server đóng hoặc `signal` hủy.
+ * Dùng fetch thay cho EventSource vì EventSource không gửi được header Authorization.
+ */
+export async function openEvents(onEvent, signal) {
+  const sentToken = token
+  const res = await fetch(BASE_URL + '/events', { headers: { Authorization: `Bearer ${sentToken}` }, signal })
+  if (!res.ok) {
+    if (res.status === 401 && sentToken === token) onUnauthorized()
+    throw new ApiError(res.status, `Không mở được luồng sự kiện (HTTP ${res.status})`)
+  }
+  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader()
+  let buffer = ''
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) return
+    const blocks = (buffer + value).split('\n\n')
+    buffer = blocks.pop()
+    for (const block of blocks) {
+      const field = (name) => block.match(new RegExp(`^${name}: ?(.*)$`, 'm'))?.[1]
+      const name = field('event')
+      if (name) onEvent(name, field('data') ?? '')
+    }
+  }
+}
+
+/** Mã ngẫu nhiên cho mỗi lần thanh toán, để gửi lại không bị bán hai lần. */
+export const newRequestId = () =>
+  Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('')
+
 export const api = {
   get: (path, options) => request('GET', path, undefined, options),
   post: (path, body) => request('POST', path, body),

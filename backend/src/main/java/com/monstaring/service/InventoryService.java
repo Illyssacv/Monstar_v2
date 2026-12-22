@@ -5,6 +5,8 @@ import com.monstaring.dao.ProductDao;
 import com.monstaring.db.Database;
 import com.monstaring.dto.InventoryRequest;
 import com.monstaring.http.ApiException;
+import com.monstaring.live.LiveUpdates;
+import com.monstaring.live.LiveUpdates.Topic;
 import com.monstaring.model.InventoryTransaction;
 import com.monstaring.model.Product;
 
@@ -18,11 +20,13 @@ import java.util.List;
 public class InventoryService {
 
     private final Database db;
+    private final LiveUpdates live;
     private final ProductDao productDao;
     private final InventoryDao inventoryDao;
 
-    public InventoryService(Database db, ProductDao productDao, InventoryDao inventoryDao) {
+    public InventoryService(Database db, LiveUpdates live, ProductDao productDao, InventoryDao inventoryDao) {
         this.db = db;
+        this.live = live;
         this.productDao = productDao;
         this.inventoryDao = inventoryDao;
     }
@@ -47,6 +51,7 @@ public class InventoryService {
             inventoryDao.insert(c, productId, employeeId, type, delta, r.note());
             return null;
         });
+        live.publish(Topic.PRODUCTS);
         return db.run(c -> productDao.findById(c, productId)).orElseThrow();
     }
 

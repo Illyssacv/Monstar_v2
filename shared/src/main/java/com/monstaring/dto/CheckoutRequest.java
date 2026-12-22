@@ -9,7 +9,8 @@ public record CheckoutRequest(
         List<Line> items,
         BigDecimal discount,
         String paymentMethod,        // CASH | QR | CARD
-        String note
+        String note,
+        String requestId             // mã do client sinh cho mỗi lần thanh toán; gửi lại cùng mã thì không bán hai lần
 ) {
     public record Line(Integer productId, Integer quantity) {}
 }

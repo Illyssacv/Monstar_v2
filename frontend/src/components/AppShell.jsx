@@ -1,6 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { NavLink, Outlet } from 'react-router'
 import { LogOut, Menu, X } from 'lucide-react'
+import { connectLive } from '../api/live'
+import { useApi } from '../api/useApi'
 import { useAuth } from '../auth/AuthContext'
 import { ROLE_LABELS } from '../auth/roles'
 import { SCREENS } from '../screens'
@@ -12,6 +14,10 @@ export function AppShell() {
   const [menuOpen, setMenuOpen] = useState(false)
   const [leaving, setLeaving] = useState(false)
   const closeMenu = () => setMenuOpen(false)
+
+  useEffect(() => connectLive(), [])
+  const pending = useApi(can('CASHIER') ? '/online-orders?status=PENDING' : null, { live: ['orders'] })
+  const badges = { '/online-orders': pending.data?.length }
 
   return (
     <div className="shell">
@@ -38,6 +44,11 @@ export function AppShell() {
             <NavLink key={path} to={path} className="nav-link" onClick={closeMenu}>
               <Icon size={18} aria-hidden="true" />
               {label}
+              {badges[path] > 0 && (
+                <b className="nav-badge" title={`${badges[path]} đơn chờ xử lý`}>
+                  {badges[path]}
+                </b>
+              )}
             </NavLink>
           ))}
         </nav>

@@ -19,7 +19,7 @@ export default function ProductsPage() {
   const [editing, setEditing] = useState(null) // null: đóng form, {}: thêm mới, product: sửa
 
   const categories = useApi('/categories')
-  const products = useApi('/products' + qs(filter))
+  const products = useApi('/products' + qs(filter), { live: ['products'] })
 
   function search(e) {
     e.preventDefault()

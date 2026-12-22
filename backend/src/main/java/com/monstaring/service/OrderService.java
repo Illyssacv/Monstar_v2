@@ -7,6 +7,8 @@ import com.monstaring.dao.ProductDao;
 import com.monstaring.db.Database;
 import com.monstaring.dto.CheckoutRequest;
 import com.monstaring.http.ApiException;
+import com.monstaring.live.LiveUpdates;
+import com.monstaring.live.LiveUpdates.Topic;
 import com.monstaring.model.Order;
 import com.monstaring.model.OrderItem;
 
@@ -15,6 +17,7 @@ import org.springframework.stereotype.Service;
 import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -36,13 +39,16 @@ public class OrderService {
     private static final DateTimeFormatter CODE_FMT = DateTimeFormatter.ofPattern("yyMMddHHmmss");
 
     private final Database db;
+    private final LiveUpdates live;
+    private final RecentRequests<Order> recentCheckouts = new RecentRequests<>(Duration.ofMinutes(15));
     private final OrderDao orderDao;
     private final ProductDao productDao;
     private final CustomerDao customerDao;
     private final InventoryDao inventoryDao;
 
-    public OrderService(Database db, OrderDao orderDao, ProductDao productDao, CustomerDao customerDao, InventoryDao inventoryDao) {
+    public OrderService(Database db, LiveUpdates live, OrderDao orderDao, ProductDao productDao, CustomerDao customerDao, InventoryDao inventoryDao) {
         this.db = db;
+        this.live = live;
         this.orderDao = orderDao;
         this.productDao = productDao;
         this.customerDao = customerDao;
@@ -54,8 +60,15 @@ public class OrderService {
      *  1. Trừ tồn kho từng sản phẩm (UPDATE có điều kiện, không đủ hàng -> rollback toàn bộ)
      *  2. INSERT orders, INSERT order_details
      *  3. Ghi inventory_transactions (SALE), cộng điểm khách hàng
+     * Client gửi lại cùng {@code requestId} thì nhận lại hóa đơn cũ, không bán hai lần.
      */
     public Order checkout(CheckoutRequest req, int employeeId) throws SQLException {
+        String requestId = Validate.maxLength(Validate.trimToNull(req.requestId()), "requestId", 64);
+        if (requestId == null) return createOrder(req, employeeId);
+        return recentCheckouts.once(employeeId + ":" + requestId, () -> createOrder(req, employeeId));
+    }
+
+    private Order createOrder(CheckoutRequest req, int employeeId) throws SQLException {
         if (req.items() == null || req.items().isEmpty()) throw ApiException.badRequest("Giỏ hàng đang trống");
         String payment = req.paymentMethod() == null ? "CASH"
                 : Validate.oneOf(req.paymentMethod(), "Phương thức thanh toán", "CASH", "QR", "CARD");
@@ -87,6 +100,7 @@ public class OrderService {
             }
             return id;
         });
+        live.publish(Topic.ORDERS, Topic.PRODUCTS);
         return get(orderId);
     }
 
@@ -111,6 +125,7 @@ public class OrderService {
             changeStatus(c, o, newStatus, employeeId);
             return null;
         });
+        live.publish(Topic.ORDERS, Topic.PRODUCTS);
         return get(id);
     }
 
@@ -139,6 +154,7 @@ public class OrderService {
             throw ApiException.conflict("Đơn đang chờ xử lý, hãy hoàn tất hoặc hủy trước khi xóa");
         }
         if (!db.run(c -> orderDao.softDelete(c, id))) throw ApiException.notFound("Không tìm thấy hóa đơn #" + id);
+        live.publish(Topic.ORDERS);
     }
 
     // ---------- Dùng chung cho POS và đơn online (ShopService) ----------

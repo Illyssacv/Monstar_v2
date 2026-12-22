@@ -3,6 +3,8 @@ package com.example.demofx.api;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
@@ -12,6 +14,8 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Map;
 import java.util.StringJoiner;
+import java.util.function.Consumer;
+import java.util.stream.Stream;
 
 /**
  * HTTP REST API client cho JavaFX.
@@ -180,6 +184,38 @@ public final class ApiClient {
      */
     public void delete(String path) {
         send("DELETE", path, null, body -> null);
+    }
+
+    /**
+     * Mở luồng sự kiện và đọc từng dòng cho tới khi server đóng, mất mạng hoặc luồng gọi bị interrupt.
+     *
+     * @throws ApiClientException nếu server từ chối ({@code 401} khi hết phiên) hoặc mất kết nối
+     */
+    void streamLines(String path, Consumer<String> onLine) {
+        String sentToken = token;
+        try {
+            HttpRequest req = HttpRequest.newBuilder(URI.create(baseUrl + path))
+                    .header("Accept", "text/event-stream")
+                    .header("Authorization", "Bearer " + sentToken)
+                    .build();
+            HttpResponse<Stream<String>> res = http.send(req, HttpResponse.BodyHandlers.ofLines());
+            try (Stream<String> lines = res.body()) {
+                if (res.statusCode() == 200) {
+                    lines.forEach(onLine);
+                    return;
+                }
+            }
+            if (res.statusCode() == 401 && sentToken != null && sentToken.equals(token)) {
+                token = null;
+                Runnable cb = onUnauthorized;
+                if (cb != null) cb.run();
+            }
+            throw new ApiClientException(res.statusCode(), "Không mở được luồng sự kiện");
+        } catch (IOException | UncheckedIOException e) {
+            throw new ApiClientException(0, "Mất kết nối luồng sự kiện: " + e.getMessage());
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     /** @return {@code true} nếu có server trả lời ở địa chỉ hiện tại, kể cả khi chưa đăng nhập */

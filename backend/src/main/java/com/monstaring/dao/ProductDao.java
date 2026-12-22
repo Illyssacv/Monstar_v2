@@ -119,11 +119,12 @@ public class ProductDao {
     /**
      * Cộng/trừ tồn kho an toàn: điều kiện "stock_quantity + delta >= 0" nằm ngay trong UPDATE,
      * PostgreSQL khóa dòng nên 2 thu ngân bán cùng lúc cũng không thể làm âm kho.
+     * Không tăng version: version chỉ canh hai người cùng sửa thông tin, mà form sửa không đụng tới tồn kho.
      * @return giá bán hiện tại nếu thành công, null nếu không đủ hàng / không tồn tại.
      */
     public BigDecimal changeStock(Connection c, int productId, int delta) throws SQLException {
         String sql = """
-                UPDATE products SET stock_quantity = stock_quantity + ?, version = version + 1
+                UPDATE products SET stock_quantity = stock_quantity + ?
                 WHERE id = ? AND deleted = FALSE AND stock_quantity + ? >= 0
                 RETURNING price
                 """;
@@ -139,7 +140,7 @@ public class ProductDao {
 
     /** Trả hàng về kho khi hủy đơn, kể cả sản phẩm đã bị ẩn sau khi bán. */
     public void restock(Connection c, int productId, int quantity) throws SQLException {
-        String sql = "UPDATE products SET stock_quantity = stock_quantity + ?, version = version + 1 WHERE id = ?";
+        String sql = "UPDATE products SET stock_quantity = stock_quantity + ? WHERE id = ?";
         try (PreparedStatement ps = c.prepareStatement(sql)) {
             ps.setInt(1, quantity);
             ps.setInt(2, productId);

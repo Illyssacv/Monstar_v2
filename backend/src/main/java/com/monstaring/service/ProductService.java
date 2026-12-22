@@ -5,6 +5,8 @@ import com.monstaring.dao.ProductDao;
 import com.monstaring.db.Database;
 import com.monstaring.dto.ProductRequest;
 import com.monstaring.http.ApiException;
+import com.monstaring.live.LiveUpdates;
+import com.monstaring.live.LiveUpdates.Topic;
 import com.monstaring.model.Product;
 
 import org.springframework.stereotype.Service;
@@ -17,11 +19,13 @@ import java.util.List;
 public class ProductService {
 
     private final Database db;
+    private final LiveUpdates live;
     private final ProductDao dao;
     private final CategoryDao categoryDao;
 
-    public ProductService(Database db, ProductDao dao, CategoryDao categoryDao) {
+    public ProductService(Database db, LiveUpdates live, ProductDao dao, CategoryDao categoryDao) {
         this.db = db;
+        this.live = live;
         this.dao = dao;
         this.categoryDao = categoryDao;
     }
@@ -48,6 +52,7 @@ public class ProductService {
         validate(r);
         if (r.stockQuantity() != null && r.stockQuantity() < 0) throw ApiException.badRequest("Tồn kho không được âm");
         int id = db.run(c -> dao.insert(c, r));
+        live.publish(Topic.PRODUCTS);
         return get(id);
     }
 
@@ -59,11 +64,13 @@ public class ProductService {
             get(id); // ném 404 nếu không tồn tại
             throw ApiException.conflict("Sản phẩm vừa được người khác cập nhật, hãy tải lại rồi sửa");
         }
+        live.publish(Topic.PRODUCTS);
         return get(id);
     }
 
     public void delete(int id) throws SQLException {
         if (!db.run(c -> dao.softDelete(c, id))) throw ApiException.notFound("Không tìm thấy sản phẩm #" + id);
+        live.publish(Topic.PRODUCTS);
     }
 
     private void validate(ProductRequest r) throws SQLException {

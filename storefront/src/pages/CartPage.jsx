@@ -5,15 +5,25 @@ import { money } from '../lib/format'
 import { useShop } from '../lib/shop'
 
 export default function CartPage() {
-  const { products, cart, count, total, error, setQuantity } = useShop()
+  const { products, cart, count, total, error, setQuantity, gone, dropGone } = useShop()
   const short = cart.filter((l) => l.quantity > l.product.available)
 
   if (!products) return error ? null : <p className="empty">Đang tải giỏ hàng...</p>
+
+  const goneNotice = gone > 0 && (
+    <div className="notice" role="status">
+      <span>{gone} món trong giỏ đã ngừng bán nên không đặt được nữa.</span>
+      <button type="button" className="btn btn-quiet" onClick={dropGone}>
+        Bỏ khỏi giỏ
+      </button>
+    </div>
+  )
   if (cart.length === 0) {
     return (
       <div className="empty">
         <title>Giỏ hàng – Mon Staring</title>
         <h1>Giỏ hàng đang trống</h1>
+        {goneNotice}
         <Link to="/" className="btn btn-main">
           Chọn sản phẩm
         </Link>
@@ -25,6 +35,7 @@ export default function CartPage() {
     <>
       <title>Giỏ hàng – Mon Staring</title>
       <h1>Giỏ hàng</h1>
+      {goneNotice}
       <div className="two-col">
         <ul className="lines panel">
           {cart.map(({ product: p, quantity }) => (

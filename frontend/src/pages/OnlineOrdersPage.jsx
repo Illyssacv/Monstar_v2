@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { api, qs } from '../api/client'
 import { useApi } from '../api/useApi'
 import { DataTable } from '../components/DataTable'
@@ -7,8 +7,6 @@ import { Badge, Card, LoadError, PageHeader } from '../components/ui'
 import { dateTime, money } from '../lib/format'
 import { ORDER_STATUS, PAYMENT_LABELS } from '../lib/labels'
 
-const REFRESH_MS = 30_000
-
 /** Đơn khách đặt trên web (storefront/): gọi xác nhận, giao hàng, rồi hoàn tất hoặc hủy (Cashier+). */
 export default function OnlineOrdersPage() {
   const feedback = useFeedback()
@@ -16,16 +14,12 @@ export default function OnlineOrdersPage() {
   const [selectedId, setSelectedId] = useState(null)
   const [busy, setBusy] = useState(false)
 
-  const orders = useApi('/online-orders' + qs({ status }))
+  const orders = useApi('/online-orders' + qs({ status }), { live: ['orders'] })
   const selected = orders.data?.find((o) => o.orderId === selectedId)
   const detail = useApi(selected ? `/orders/${selectedId}` : null)
   const items = detail.data?.id === selectedId ? detail.data.items : null
 
   const { reload } = orders
-  useEffect(() => {
-    const timer = setInterval(reload, REFRESH_MS)
-    return () => clearInterval(timer)
-  }, [reload])
 
   async function finish(newStatus, question, done) {
     if (!(await feedback.confirm(question))) return
@@ -126,6 +120,9 @@ export default function OnlineOrdersPage() {
                 <div>{selected.address}</div>
               </div>
               {selected.note && <p>Khách ghi chú: {selected.note}</p>}
+              {selected.expiresAt && (
+                <p className="muted small">Tự hủy lúc {dateTime(selected.expiresAt)} nếu chưa hoàn tất.</p>
+              )}
               <LoadError of={detail} />
               <ul className="order-items">
                 {items?.map((i) => (

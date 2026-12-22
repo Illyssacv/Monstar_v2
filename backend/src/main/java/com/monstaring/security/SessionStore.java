@@ -47,6 +47,12 @@ public class SessionStore {
         return Optional.ofNullable(e).map(Entry::session);
     }
 
+    /** Kiểm tra mà không gia hạn, để kết nối chạy nền không giữ phiên sống mãi. */
+    public boolean isActive(String token) {
+        Entry e = store.get(token);
+        return e != null && !e.lastAccess().plus(timeout).isBefore(Instant.now());
+    }
+
     public void remove(String token) {
         store.remove(token);
     }

@@ -37,7 +37,10 @@ public class HelloApplication extends Application {
         this.stylesheet = Objects.requireNonNull(
                 HelloApplication.class.getResource("styles.css")).toExternalForm();
 
-        apiClient.setOnUnauthorized(() -> Platform.runLater(this::showLogin));
+        apiClient.setOnUnauthorized(() -> Platform.runLater(() -> {
+            session.clear();
+            showLogin();
+        }));
 
         stage.setTitle("Mon Staring – Pet Shop Management");
         stage.setMinWidth(1024);

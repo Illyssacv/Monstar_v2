@@ -9,6 +9,7 @@ import com.monstaring.model.Role;
 public final class SessionContext {
 
     private final ApiClient api;
+    private final LiveUpdates live;
     private LoginResponse user;
 
     /**
@@ -18,6 +19,12 @@ public final class SessionContext {
      */
     public SessionContext(ApiClient api) {
         this.api = api;
+        this.live = new LiveUpdates(api);
+    }
+
+    /** @return nguồn tin để màn hình tự tải lại khi máy khác vừa đổi dữ liệu */
+    public LiveUpdates live() {
+        return live;
     }
 
     /** @return {@link ApiClient} dùng để gọi REST API */
@@ -38,10 +45,12 @@ public final class SessionContext {
     public void setSession(LoginResponse login) {
         this.api.setToken(login.token());
         this.user = login;
+        this.live.start();
     }
 
     /** Xóa token và thông tin người dùng khi đăng xuất hoặc hết phiên. */
     public void clear() {
+        this.live.stop();
         this.api.setToken(null);
         this.user = null;
     }

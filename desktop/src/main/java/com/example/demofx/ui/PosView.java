@@ -3,6 +3,7 @@ package com.example.demofx.ui;
 import com.example.demofx.api.ApiClient;
 import com.example.demofx.api.FormatUtil;
 import com.example.demofx.api.FxAsync;
+import com.example.demofx.api.LiveUpdates;
 import com.example.demofx.api.SessionContext;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.monstaring.dto.CheckoutRequest;
@@ -18,6 +19,7 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 /**
  * UC-05 Bán hàng (POS). Gửi giỏ hàng lên POST /api/orders/checkout.
@@ -25,7 +27,7 @@ import java.util.Map;
 public class PosView extends HBox {
 
     private static final class CartLine {
-        final Product product;
+        Product product;        // cập nhật theo giá và tồn kho mới nhất
         int quantity;
 
         CartLine(Product product, int quantity) {
@@ -48,6 +50,10 @@ public class PosView extends HBox {
     private final Button checkoutBtn = UiHelper.primaryBtn("Thanh toán");
 
     private final List<CartLine> cart = new ArrayList<>();
+    private List<Product> shownProducts = List.of();
+    private String shownQuery = "";             // điều kiện của lưới đang hiện, không phải chữ đang gõ dở
+    private boolean paying;                     // đang chờ backend trả lời thanh toán
+    private CheckoutRequest unconfirmedSale;    // lần thanh toán chưa rõ kết quả
 
     public PosView(SessionContext session) {
         this.session = session;
@@ -148,6 +154,7 @@ public class PosView extends HBox {
         renderCart();
         loadCustomers();
         searchProducts();
+        session.live().refresh(this, this::refreshProducts, LiveUpdates.PRODUCTS);
     }
 
     private void loadCustomers() {
@@ -175,10 +182,33 @@ public class PosView extends HBox {
                         keywordField.clear();
                         return;
                     }
-                    renderProductTiles(list);
+                    shownQuery = query;
+                    showProducts(list);
                 },
                 err -> UiHelper.showError(banner, err)
         );
+    }
+
+    /** Tải lại đúng lưới đang hiện, chạy ngầm khi giá hoặc tồn kho vừa đổi ở máy khác. */
+    private void refreshProducts() {
+        String query = shownQuery;
+        FxAsync.run(
+                () -> session.api().get("/products" + query, new TypeReference<List<Product>>() {}),
+                list -> {
+                    if (query.equals(shownQuery)) showProducts(list);
+                },
+                null    // lỗi mạng thoáng qua: giữ lưới cũ, lần thanh toán vẫn kiểm tra lại tồn kho
+        );
+    }
+
+    private void showProducts(List<Product> list) {
+        if (list.equals(shownProducts)) return;
+        shownProducts = list;
+        renderProductTiles(list);
+        for (CartLine line : cart) {
+            list.stream().filter(p -> p.id().equals(line.product.id())).findFirst().ifPresent(p -> line.product = p);
+        }
+        renderCart();
     }
 
     private void renderProductTiles(List<Product> products) {
@@ -276,7 +306,7 @@ public class PosView extends HBox {
                 cartItemsBox.getChildren().add(row);
             }
         }
-        checkoutBtn.setDisable(cart.isEmpty());
+        checkoutBtn.setDisable(paying || cart.isEmpty());
         updateTotals();
     }
 
@@ -294,6 +324,19 @@ public class PosView extends HBox {
     private BigDecimal parseDiscount() {
         String t = discountField.getText();
         return t == null || t.isBlank() ? BigDecimal.ZERO : FormatUtil.parseMoney(t);
+    }
+
+    /** Mạng rớt rồi bấm lại đúng giỏ đó thì dùng lại mã cũ, để backend không bán hai lần. */
+    private CheckoutRequest withRequestId(CheckoutRequest sale) {
+        String id = unconfirmedSale == null ? null : unconfirmedSale.requestId();
+        CheckoutRequest retry = new CheckoutRequest(sale.customerId(), sale.items(), sale.discount(),
+                sale.paymentMethod(), sale.note(), id);
+        if (id == null || !retry.equals(unconfirmedSale)) {
+            retry = new CheckoutRequest(sale.customerId(), sale.items(), sale.discount(),
+                    sale.paymentMethod(), sale.note(), UUID.randomUUID().toString());
+        }
+        unconfirmedSale = retry;
+        return retry;
     }
 
     private void checkout() {
@@ -315,14 +358,19 @@ public class PosView extends HBox {
                 lines,
                 discount,
                 paymentCombo.getValue(),
-                noteField.getText().trim().isEmpty() ? null : noteField.getText().trim()
+                noteField.getText().trim().isEmpty() ? null : noteField.getText().trim(),
+                null
         );
+        CheckoutRequest sent = withRequestId(req);
 
+        paying = true;
         checkoutBtn.setDisable(true);
         FxAsync.run(
-                () -> session.api().post("/orders/checkout", req, Order.class),
+                () -> session.api().post("/orders/checkout", sent, Order.class),
                 order -> {
                     UiHelper.showSuccess(banner, "Đã thanh toán hóa đơn " + order.code() + " – " + FormatUtil.money(order.finalAmount()));
+                    paying = false;
+                    unconfirmedSale = null;
                     cart.clear();
                     discountField.setText("0");
                     customerCombo.setValue(null);
@@ -331,6 +379,7 @@ public class PosView extends HBox {
                     searchProducts();
                 },
                 err -> {
+                    paying = false;
                     checkoutBtn.setDisable(false);
                     UiHelper.showError(banner, err);
                 }

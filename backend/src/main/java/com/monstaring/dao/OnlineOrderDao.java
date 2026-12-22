@@ -45,6 +45,32 @@ public class OnlineOrderDao {
         }
     }
 
+    /**
+     * Xếp hàng các request cùng SĐT cho tới hết transaction, để giới hạn số đơn chờ và việc nhận ra
+     * đơn gửi lại vẫn đúng khi chúng đến cùng lúc.
+     */
+    public void lockPhone(Connection c, String phone) throws SQLException {
+        try (PreparedStatement ps = c.prepareStatement("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))")) {
+            ps.setString(1, "online-order:" + phone);
+            ps.executeQuery().close();
+        }
+    }
+
+    public List<Integer> findPendingIdsBefore(Connection c, OffsetDateTime time) throws SQLException {
+        String sql = """
+                SELECT o.id FROM online_orders oo JOIN orders o ON o.id = oo.order_id
+                WHERE o.status = 'PENDING' AND o.deleted = FALSE AND o.created_at < ? ORDER BY o.id
+                """;
+        try (PreparedStatement ps = c.prepareStatement(sql)) {
+            ps.setObject(1, time);
+            try (ResultSet rs = ps.executeQuery()) {
+                List<Integer> ids = new ArrayList<>();
+                while (rs.next()) ids.add(rs.getInt(1));
+                return ids;
+            }
+        }
+    }
+
     public int countPendingByPhone(Connection c, String phone) throws SQLException {
         String sql = """
                 SELECT count(*) FROM online_orders oo JOIN orders o ON o.id = oo.order_id
@@ -110,6 +136,7 @@ public class OnlineOrderDao {
                 rs.getString("payment_method"),
                 rs.getBigDecimal("final_amount"),
                 rs.getObject("created_at", OffsetDateTime.class),
+                null,
                 null);
     }
 }

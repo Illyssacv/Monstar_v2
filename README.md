@@ -143,15 +143,16 @@ backend/             ── REST API (Spring Boot), package com.monstaring
   service/             nghiệp vụ + validate + transaction
   dao/                 SQL thuần qua JDBC
   http/                lỗi → JSON, giới hạn số lượt theo IP
+  live/                báo "dữ liệu vừa đổi" cho các máy đang mở (SSE)
   security/ db/ util/  token, băm mật khẩu, chạy transaction
   resources/static/swagger/   openapi.yaml + Swagger UI tại /swagger/
 desktop/             ── APP JAVAFX, package com.example.demofx
   Launcher, HelloApplication   khởi động app, đổi màn Login ↔ MainShell
-  api/                 ApiClient (HttpClient + Bearer), FxAsync (chạy nền), SessionContext
+  api/                 ApiClient (HttpClient + Bearer), FxAsync (chạy nền), LiveUpdates (nhận SSE), SessionContext
   ui/                  LoginView, MainShell (sidebar theo quyền) + 9 màn hình *View
 frontend/src/        ── WEB NHÂN VIÊN (React + Vite)
   screens.js           khai báo màn hình: đường dẫn, nhãn menu, quyền tối thiểu
-  api/                 client.js (fetch + Bearer, xử lý 401), useApi.js (GET + tải lại)
+  api/                 client.js (fetch + Bearer, xử lý 401), useApi.js (GET + tải lại), live.js (nhận SSE)
   auth/                phiên đăng nhập, thứ bậc vai trò
   components/          AppShell (sidebar theo quyền), DataTable, Dialog, thông báo, biểu đồ
   pages/               LoginPage + 9 màn hình *Page (tương ứng *View bên JavaFX) + OnlineOrdersPage
@@ -179,7 +180,8 @@ Phân lớp backend: **Controller → Service → DAO → PostgreSQL**. Controll
    1. Trừ kho từng sản phẩm bằng `UPDATE … WHERE stock_quantity >= qty` — thiếu hàng ⇒ rollback toàn bộ.
    2. Ghi `orders` + `order_details`.
    3. Ghi `inventory_transactions` loại `SALE`, cộng điểm cho khách.
-4. Hủy hóa đơn (`PUT /api/orders/{id}/status`) ⇒ hoàn kho, ghi phiếu `ADJUST`.
+4. Client gửi kèm `requestId`. Mạng rớt rồi bấm lại thì backend nhận ra mã cũ và trả hóa đơn đã tạo, không bán hai lần.
+5. Hủy hóa đơn (`PUT /api/orders/{id}/status`) ⇒ hoàn kho, ghi phiếu `ADJUST`.
 
 ### Đặt hàng online
 
@@ -187,11 +189,23 @@ Phân lớp backend: **Controller → Service → DAO → PostgreSQL**. Controll
 2. Khách nhận link chứa mã theo dõi ngẫu nhiên để xem đơn, và tự hủy được khi đơn còn `PENDING`.
 3. Nhân viên mở **Hóa đơn** trong app JavaFX (đơn có trạng thái "Chờ", thu ngân "Đơn online") hoặc **Đơn online** trên web nhân viên: gọi xác nhận, giao hàng, rồi bấm hoàn tất (`PAID`, cộng điểm) hoặc hủy (`CANCELLED`, hoàn kho).
 
+4. Đơn chờ quá `orders.pending-expire-hours` giờ (mặc định 72) thì `PendingOrderCleaner` tự hủy và trả hàng về kho. Giờ tự hủy hiện trên đơn cho cả khách và nhân viên. Đặt `0` để tắt.
+5. Web khách sinh sẵn mã theo dõi, nên gửi lại do mạng rớt vẫn chỉ ra một đơn.
+
 "Đơn online" là tài khoản hệ thống `online-shop` đã khóa, không đăng nhập được.
+
+### Tự cập nhật giữa các máy
+
+1. Web nhân viên và app JavaFX giữ một kết nối `GET /api/events` (Server-Sent Events) suốt phiên đăng nhập.
+2. Service nào vừa đổi dữ liệu thì gọi `LiveUpdates.publish(...)` sau khi commit. Tin chỉ có tên loại dữ liệu (`orders`, `products`).
+3. Màn hình đang mở tự đọc lại qua API thường. Mất kết nối thì client tự nối lại và tải lại hết.
+4. Web khách không giữ kết nối: trang đơn chờ hỏi lại mỗi 15 giây, danh sách sản phẩm mỗi 60 giây, chỉ khi tab đang mở.
+
+Các kết nối nằm trong RAM nên chỉ chạy **một** tiến trình backend. nginx cần `proxy_read_timeout` trên 20 giây cho `/api/events` (mặc định 60 giây là đủ).
 
 ### Kho hàng
 
-`POST /api/inventory/adjust` (nhập / xuất / kiểm kê) → cập nhật tồn kho + ghi lịch sử. `CHECK (stock_quantity >= 0)` trong DB chặn âm kho; sửa sản phẩm dùng optimistic lock qua cột `version`.
+`POST /api/inventory/adjust` (nhập / xuất / kiểm kê) → cập nhật tồn kho + ghi lịch sử. `CHECK (stock_quantity >= 0)` trong DB chặn âm kho; sửa sản phẩm dùng optimistic lock qua cột `version` (bán hàng không làm đổi `version`).
 
 ### Chấm công
 
@@ -229,6 +243,7 @@ Tiền tố `/api`. Cột quyền là vai trò tối thiểu.
 | Báo cáo | `GET /reports/sales` | MANAGER |
 | Web khách | `GET /shop/products`, `POST /shop/orders`, `GET /shop/orders/{token}`, `POST /shop/orders/{token}/cancel` | công khai |
 | Đơn online | `GET /online-orders`, `/online-orders/{id}` | CASHIER |
+| Tự cập nhật | `GET /events` (SSE) | ASSISTANT |
 
 Lỗi luôn trả `{"error": "..."}`. Lỗi ràng buộc DB: trùng → `409`, sai khóa ngoại / CHECK → `400`.
 
@@ -248,7 +263,19 @@ Bản web nhân viên có đủ các màn hình này với tên `*Page` thay cho
 | `EmployeesView` | UC-04 | Tài khoản, đổi mật khẩu/mã thẻ, khóa tài khoản |
 | `ReportsView` | UC-01 | KPI, biểu đồ doanh thu theo ngày, top sản phẩm |
 
-## 6. Thêm một chức năng mới (quy trình)
+## 6. Chạy test
+
+```powershell
+.\mvnw.cmd test
+```
+
+Các test bán hàng đồng thời (`SalesConcurrencyTest`) cần PostgreSQL thật nên mặc định bị bỏ qua. Để chạy, đặt `TEST_DB_URL` trước; test tạo một schema riêng rồi xóa đi, không đụng tới bảng đang có:
+
+```powershell
+$env:TEST_DB_URL = "jdbc:postgresql://localhost:5432/pet_shop_db"
+```
+
+## 7. Thêm một chức năng mới (quy trình)
 
 1. **DB:** thêm bảng/cột vào `database/01_schema.sql` (và dữ liệu vào `02_seed.sql`).
 2. **Model/DTO:** `com.monstaring.model` (dữ liệu trả về), `com.monstaring.dto` (body request).
