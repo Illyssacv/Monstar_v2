@@ -7,11 +7,14 @@ import com.example.demofx.api.LiveUpdates;
 import com.example.demofx.api.SessionContext;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.monstaring.dto.StatusRequest;
+import com.monstaring.dto.UpdateRequest;
 import com.monstaring.model.OnlineOrder;
 import com.monstaring.model.Order;
 import com.monstaring.model.OrderItem;
 import com.monstaring.model.OrderStatus;
+import com.monstaring.model.OrderUpdate;
 import com.monstaring.model.Role;
+import com.monstaring.model.Shipment;
 import javafx.collections.FXCollections;
 import javafx.geometry.Pos;
 import javafx.scene.control.*;
@@ -24,6 +27,9 @@ import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * UC-07 Quản lý hóa đơn (Cashier+ xem & hủy; Manager xóa mềm).
@@ -32,6 +38,14 @@ public class OrdersView extends VBox {
 
     private static final String[] CANCEL_REASONS = {
             "Không liên lạc được khách", "Khách đổi ý", "Hết hàng", "Ngoài khu vực giao hàng", "Khách không nhận hàng"
+    };
+
+    private static final String[] CARRIERS = {
+            "Cửa hàng tự giao", "GHN", "GHTK", "Viettel Post", "J&T Express", "VNPost", "Ahamove", "Grab"
+    };
+    private static final String[] PROGRESS = {
+            "Đã lấy hàng", "Đang trên đường giao", "Sắp tới nơi, bạn để ý điện thoại nhé",
+            "Chưa gặp được bạn, cửa hàng sẽ giao lại"
     };
 
     private final SessionContext session;
@@ -185,13 +199,19 @@ public class OrdersView extends VBox {
 
         HBox actions = new HBox(8);
         VBox delivery = new VBox(4);
+        HBox deliveryActions = new HBox(8);
         if (d.online()) loadDelivery(d.id(), delivery);
         // Đơn khách đặt trên web: gọi xác nhận → giao hàng → thu tiền, hoặc hủy kèm lý do
         switch (OrderStatus.valueOf(d.status())) {
             case PENDING -> actions.getChildren().add(stepButton(d, OrderStatus.CONFIRMED, "Xác nhận đơn"));
-            case CONFIRMED -> actions.getChildren().add(stepButton(d, OrderStatus.SHIPPING, "Bắt đầu giao"));
+            case CONFIRMED -> actions.getChildren().add(startDeliveryButton(d));
             case SHIPPING -> actions.getChildren().add(stepButton(d, OrderStatus.PAID, "Đã giao, đã thu tiền"));
             default -> { }
+        }
+        if ("SHIPPING".equals(d.status())) {
+            Button updateBtn = UiHelper.smallGhostBtn("Cập nhật tiến độ");
+            updateBtn.setOnAction(e -> addUpdate(d));
+            deliveryActions.getChildren().add(updateBtn);
         }
         if (!"CANCELLED".equals(d.status())) {
             Button cancelBtn = UiHelper.dangerBtn(d.online() ? "Hủy đơn" : "Hủy hóa đơn");
@@ -208,6 +228,7 @@ public class OrdersView extends VBox {
                 UiHelper.sectionTitle(d.code()),
                 meta,
                 delivery,
+                deliveryActions,
                 itemTable,
                 rowTotal,
                 rowDiscount,
@@ -229,9 +250,18 @@ public class OrdersView extends VBox {
                     }
                     if (o.cancelReason() != null) box.getChildren().add(new Label("Lý do hủy: " + o.cancelReason()));
                     if (o.note() != null) box.getChildren().add(new Label("Khách ghi chú: " + o.note()));
+                    if (o.shipment() != null) {
+                        Shipment s = o.shipment();
+                        box.getChildren().add(new Label("Người giao: " + Stream.of(s.carrier(), s.phone(), s.trackingCode())
+                                .filter(Objects::nonNull).collect(Collectors.joining(" – "))));
+                    }
+                    for (OrderUpdate u : o.updates().stream().limit(3).toList()) {    // mới nhất trước, đủ chỗ cho 3 mốc
+                        box.getChildren().add(new Label("• " + FormatUtil.dateTime(u.at()) + "  " + u.message()));
+                    }
                     box.getChildren().forEach(n -> {
-                        ((Label) n).setWrapText(true);
-                        ((Label) n).setMinHeight(USE_PREF_SIZE);
+                        if (!(n instanceof Label l)) return;
+                        l.setWrapText(true);
+                        l.setMinHeight(USE_PREF_SIZE);
                     });
                 },
                 err -> UiHelper.showError(banner, "Không tải được thông tin giao hàng: " + err)
@@ -249,11 +279,36 @@ public class OrdersView extends VBox {
         return btn;
     }
 
+    /** Hỏi ai giao rồi mới chuyển sang Đang giao. Mã và link vận đơn nhập ở web nhân viên. */
+    private Button startDeliveryButton(Order o) {
+        Button btn = UiHelper.primaryBtn("Bắt đầu giao");
+        btn.setOnAction(e -> UiHelper.askText("Giao đơn " + o.code(), "Người giao hoặc hãng vận chuyển (khách xem được)",
+                "Bắt đầu giao", "Đóng", CARRIERS).ifPresent(carrier -> {
+            UiHelper.hideBanner(banner);
+            FxAsync.run(
+                    () -> session.api().put("/online-orders/" + o.id() + "/shipment",
+                            new Shipment(carrier, null, null, null), OnlineOrder.class),
+                    saved -> changeStatus(o, OrderStatus.SHIPPING, null, "Đơn " + o.code() + ": đang giao"),
+                    err -> UiHelper.showError(banner, err)
+            );
+        }));
+        return btn;
+    }
+
+    private void addUpdate(Order o) {
+        UiHelper.askText("Cập nhật tiến độ " + o.code(), "Khách sẽ thấy mốc này trên trang đơn hàng.", "Thêm", "Đóng", PROGRESS)
+                .ifPresent(message -> FxAsync.run(
+                        () -> session.api().post("/online-orders/" + o.id() + "/updates", new UpdateRequest(message), OnlineOrder.class),
+                        saved -> loadDetail(o.id()),
+                        err -> UiHelper.showError(banner, err)
+                ));
+    }
+
     private void cancelOrder(Order o) {
         String done = "Đã hủy hóa đơn " + o.code() + " và hoàn kho.";
         if (o.online()) {
-            UiHelper.askReason("Hủy đơn " + o.code(), "Lý do hủy (khách xem được). Hàng sẽ được hoàn lại kho.",
-                    "Hủy đơn", CANCEL_REASONS).ifPresent(reason -> changeStatus(o, OrderStatus.CANCELLED, reason, done));
+            UiHelper.askText("Hủy đơn " + o.code(), "Lý do hủy (khách xem được). Hàng sẽ được hoàn lại kho.",
+                    "Hủy đơn", "Không hủy", CANCEL_REASONS).ifPresent(reason -> changeStatus(o, OrderStatus.CANCELLED, reason, done));
         } else if (UiHelper.confirm("Hủy hóa đơn", "Hủy hóa đơn " + o.code() + "? Hàng sẽ được hoàn lại kho.")) {
             changeStatus(o, OrderStatus.CANCELLED, null, done);
         }

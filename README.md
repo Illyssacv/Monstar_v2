@@ -197,11 +197,13 @@ Phân lớp backend: **Controller → Service → DAO → PostgreSQL**. Controll
    |---|---|---|
    | `PENDING` | Chờ xác nhận | Gọi khách rồi bấm **Xác nhận đơn** |
    | `CONFIRMED` | Đã xác nhận, đang chuẩn bị hàng | **Bắt đầu giao** |
-   | `SHIPPING` | Đang giao | **Đã giao, đã thu tiền** |
+   | `SHIPPING` | Đang giao, cập nhật được tiến độ | **Đã giao, đã thu tiền** |
    | `PAID` | Hoàn tất, cộng điểm | |
    | `CANCELLED` | Đã hủy, hoàn kho | |
 
    Đơn chỉ đi tới, không quay lại. Nhân viên hủy được ở mọi bước và phải chọn lý do; khách xem được lý do này. Giờ của từng bước lưu trong `online_order_history`.
+
+   Khi bắt đầu giao, nhân viên ghi người giao hoặc hãng vận chuyển, kèm mã và link vận đơn nếu có. Trong lúc giao, nhân viên thêm các mốc ("Đã lấy hàng", "Chưa gặp được bạn, cửa hàng sẽ giao lại"...). Khách thấy tất cả trên trang đơn hàng. Nút **Nhắn Zalo** trên web nhân viên soạn sẵn tin nhắn, sao chép và mở khung chat Zalo với số của khách để dán vào.
 4. Đơn chưa xác nhận quá `orders.pending-expire-hours` giờ (mặc định 72) thì `PendingOrderCleaner` tự hủy và trả hàng về kho. Đã xác nhận thì không bao giờ tự hủy. Đặt `0` để tắt.
 5. Web khách sinh sẵn mã theo dõi, nên gửi lại do mạng rớt vẫn chỉ ra một đơn.
 6. Phí giao đồng giá `shop.shipping-fee` (mặc định 25.000 ₫), miễn phí khi tiền hàng từ `shop.free-shipping-from` (mặc định 500.000 ₫, `0` là không miễn). Phí nằm trong thành tiền và doanh thu, nhưng không được tính điểm.
@@ -257,7 +259,7 @@ Tiền tố `/api`. Cột quyền là vai trò tối thiểu.
 | | `POST /schedules`, `DELETE /schedules/{id}` | MANAGER |
 | Báo cáo | `GET /reports/sales` | MANAGER |
 | Web khách | `GET /shop/products`, `GET /shop/shipping`, `POST /shop/orders`, `GET /shop/orders/{token}`, `POST /shop/orders/{token}/cancel` | công khai |
-| Đơn online | `GET /online-orders`, `/online-orders/{id}` | CASHIER |
+| Đơn online | `GET /online-orders`, `/online-orders/{id}`, `PUT /online-orders/{id}/shipment`, `POST /online-orders/{id}/updates` | CASHIER |
 | Tự cập nhật | `GET /events` (SSE) | ASSISTANT |
 
 Lỗi luôn trả `{"error": "..."}`. Lỗi ràng buộc DB: trùng → `409`, sai khóa ngoại / CHECK → `400`.

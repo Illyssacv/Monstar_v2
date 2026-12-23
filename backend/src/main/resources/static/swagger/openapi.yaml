@@ -560,6 +560,38 @@ paths:
       responses:
         '200': { $ref: '#/components/responses/OnlineOrderOk' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /online-orders/{id}/shipment:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    put:
+      tags: [Shop]
+      summary: Ghi người giao / hãng vận chuyển, mã vận đơn (đơn chưa xong) – CASHIER
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Shipment' }
+      responses:
+        '200': { $ref: '#/components/responses/OnlineOrderOk' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /online-orders/{id}/updates:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    post:
+      tags: [Shop]
+      summary: Thêm mốc tiến độ cho khách xem (đơn chưa xong) – CASHIER
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [message]
+              properties:
+                message: { type: string, maxLength: 200, example: Đã lấy hàng }
+      responses:
+        '201': { $ref: '#/components/responses/OnlineOrderOk' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
 
 components:
   securitySchemes:
@@ -682,6 +714,15 @@ components:
             properties:
               productId: { type: integer, example: 1 }
               quantity: { type: integer, example: 1 }
+    Shipment:
+      type: object
+      nullable: true
+      required: [carrier]
+      properties:
+        carrier: { type: string, maxLength: 100, example: GHN }
+        phone: { type: string, nullable: true }
+        trackingCode: { type: string, nullable: true }
+        trackingUrl: { type: string, nullable: true, format: uri }
     OnlineOrder:
       type: object
       properties:
@@ -700,6 +741,16 @@ components:
         expiresAt: { type: string, format: date-time, nullable: true, description: Lúc đơn chờ sẽ tự hủy }
         items: { type: array, nullable: true, items: { $ref: '#/components/schemas/OrderItem' } }
         cancelReason: { type: string, nullable: true }
+        shipment: { $ref: '#/components/schemas/Shipment' }
+        updates:
+          type: array
+          nullable: true
+          description: Mới nhất trước
+          items:
+            type: object
+            properties:
+              message: { type: string }
+              at: { type: string, format: date-time }
         history:
           type: array
           nullable: true

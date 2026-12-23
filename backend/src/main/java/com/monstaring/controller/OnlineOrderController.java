@@ -1,12 +1,21 @@
 package com.monstaring.controller;
 
+import com.monstaring.dto.UpdateRequest;
 import com.monstaring.model.OnlineOrder;
+import com.monstaring.model.Shipment;
+import com.monstaring.security.Session;
 import com.monstaring.service.ShopService;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.sql.SQLException;
@@ -31,5 +40,17 @@ public class OnlineOrderController {
     @GetMapping("/{id}")
     public OnlineOrder get(@PathVariable int id) throws SQLException {
         return service.get(id);
+    }
+
+    @PutMapping("/{id}/shipment")
+    public OnlineOrder updateShipment(@PathVariable int id, @RequestBody Shipment body) throws SQLException {
+        return service.updateShipment(id, body);
+    }
+
+    @PostMapping("/{id}/updates")
+    @ResponseStatus(HttpStatus.CREATED)
+    public OnlineOrder addUpdate(@PathVariable int id, @RequestBody UpdateRequest body,
+                                 @AuthenticationPrincipal Session session) throws SQLException {
+        return service.addUpdate(id, body.message(), session.employeeId());
     }
 }

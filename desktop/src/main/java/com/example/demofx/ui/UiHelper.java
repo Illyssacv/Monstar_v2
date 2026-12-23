@@ -140,22 +140,22 @@ public final class UiHelper {
         return res.isPresent() && res.get() == ButtonType.OK;
     }
 
-    /** Hỏi lý do: chọn sẵn hoặc tự gõ. Rỗng nếu người dùng đóng hộp thoại hoặc không nhập gì. */
-    public static Optional<String> askReason(String title, String message, String okText, String... suggestions) {
-        ComboBox<String> reason = new ComboBox<>();
-        reason.getItems().addAll(suggestions);
-        reason.setEditable(true);
-        reason.setMaxWidth(Double.MAX_VALUE);
-        reason.setPromptText("Chọn hoặc gõ lý do...");
+    /** Hỏi một dòng chữ: chọn sẵn hoặc tự gõ. Rỗng nếu người dùng đóng hộp thoại hoặc không nhập gì. */
+    public static Optional<String> askText(String title, String message, String okText, String cancelText, String... suggestions) {
+        ComboBox<String> input = new ComboBox<>();
+        input.getItems().addAll(suggestions);
+        input.setEditable(true);
+        input.setMaxWidth(Double.MAX_VALUE);
+        input.setPromptText("Chọn hoặc tự gõ...");
 
         ButtonType ok = new ButtonType(okText, ButtonBar.ButtonData.OK_DONE);
         Dialog<String> dialog = new Dialog<>();
         dialog.setTitle(title);
-        dialog.getDialogPane().getButtonTypes().addAll(ok, new ButtonType("Không hủy", ButtonBar.ButtonData.CANCEL_CLOSE));
-        dialog.getDialogPane().setContent(new VBox(10, new Label(message), reason));
+        dialog.getDialogPane().getButtonTypes().addAll(ok, new ButtonType(cancelText, ButtonBar.ButtonData.CANCEL_CLOSE));
+        dialog.getDialogPane().setContent(new VBox(10, new Label(message), input));
         dialog.getDialogPane().setPrefWidth(420);
-        dialog.getDialogPane().lookupButton(ok).disableProperty().bind(reason.getEditor().textProperty().map(String::isBlank));
-        dialog.setResultConverter(b -> b == ok ? reason.getEditor().getText().trim() : null);
+        dialog.getDialogPane().lookupButton(ok).disableProperty().bind(input.getEditor().textProperty().map(String::isBlank));
+        dialog.setResultConverter(b -> b == ok ? input.getEditor().getText().trim() : null);
         return dialog.showAndWait();
     }
 

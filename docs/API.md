@@ -323,8 +323,13 @@ Cần chạy `database/03_online_shop.sql` và `database/04_delivery.sql`.
 | `GET` | `/api/shop/orders/{token}` | Ai có mã theo dõi | Xem đơn |
 | `POST` | `/api/shop/orders/{token}/cancel` | Ai có mã theo dõi | Hủy đơn còn `PENDING`, hoàn kho |
 | `GET` | `/api/online-orders` | `CASHIER` | Tối đa 200 đơn online theo `?status=` (`OPEN` là mọi đơn chưa xong), đơn chưa xong cũ nhất lên đầu |
-| `GET` | `/api/online-orders/{id}` | `CASHIER` | Chi tiết đơn online theo mã hóa đơn, kèm địa chỉ giao và `items` |
+| `GET` | `/api/online-orders/{id}` | `CASHIER` | Chi tiết đơn online theo mã hóa đơn, kèm địa chỉ giao, `items` và tiến độ |
+| `PUT` | `/api/online-orders/{id}/shipment` | `CASHIER` | Ghi người giao / hãng vận chuyển và mã vận đơn |
+| `POST` | `/api/online-orders/{id}/updates` | `CASHIER` | Thêm một mốc tiến độ (`201 Created`) |
 
+- **Request `PUT /api/online-orders/{id}/shipment`:** `{ "carrier": "GHN", "phone": null, "trackingCode": "GHN123", "trackingUrl": "https://..." }`. Chỉ `carrier` là bắt buộc.
+- **Request `POST /api/online-orders/{id}/updates`:** `{ "message": "Đã lấy hàng" }`, tối đa 200 ký tự.
+- Hai endpoint trên trả về đơn sau khi cập nhật; đơn đã xong hoặc đã hủy trả `409`. Khách xem được các thông tin này.
 - **Request `POST /api/shop/orders`:**
   ```json
   {
@@ -341,7 +346,7 @@ Cần chạy `database/03_online_shop.sql` và `database/04_delivery.sql`.
   - `expectedTotal` *(tùy chọn)*: tổng tiền khách đang thấy, gồm phí giao hàng; khác giá hiện tại thì trả `409`.
   - `trackingToken` *(tùy chọn)*: 32 ký tự base64url ngẫu nhiên do client sinh. Gửi lại cùng mã thì nhận lại đơn cũ. Không gửi thì server tự sinh.
   - Mỗi sản phẩm tối đa 20, mỗi số điện thoại tối đa 3 đơn chờ.
-- **Response:** `orderId`, `trackingToken`, `code`, `status`, `recipientName`, `phone`, `address`, `note`, `paymentMethod`, `shippingFee`, `finalAmount` (đã gồm phí giao), `createdAt`, `expiresAt` (lúc đơn chờ sẽ tự hủy, `null` nếu đã xử lý), `cancelReason`, `items`, `history` (`status`, `at` của từng bước). Với `/api/online-orders` thì `trackingToken` là `null`, và danh sách không kèm `items` và `history`.
+- **Response:** `orderId`, `trackingToken`, `code`, `status`, `recipientName`, `phone`, `address`, `note`, `paymentMethod`, `shippingFee`, `finalAmount` (đã gồm phí giao), `createdAt`, `expiresAt` (lúc đơn chờ sẽ tự hủy, `null` nếu đã xử lý), `cancelReason`, `items`, `history` (`status`, `at` của từng bước), `shipment` (`carrier`, `phone`, `trackingCode`, `trackingUrl`, hoặc `null`), `updates` (`message`, `at`, mới nhất trước). Với `/api/online-orders` thì `trackingToken` là `null`, và danh sách không kèm `items`, `history` và `updates`.
 
 ---
 

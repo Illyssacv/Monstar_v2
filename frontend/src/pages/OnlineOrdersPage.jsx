@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { api, qs } from '../api/client'
 import { useApi } from '../api/useApi'
 import { CancelOrderDialog } from '../components/CancelOrderDialog'
+import { ShipmentDialog, ZaloDialog } from '../components/DeliveryDialogs'
+import { DeliveryProgress } from '../components/DeliveryProgress'
 import { DataTable } from '../components/DataTable'
 import { useFeedback } from '../components/FeedbackContext'
 import { Badge, Card, LoadError, PageHeader } from '../components/ui'
@@ -11,7 +13,7 @@ import { isOpen, ORDER_STATUS, PAYMENT_LABELS } from '../lib/labels'
 /** Bước kế tiếp của mỗi trạng thái: nút chính trên đơn. */
 const NEXT_STEP = {
   PENDING: { status: 'CONFIRMED', action: 'Xác nhận đơn', done: 'Đã xác nhận đơn' },
-  CONFIRMED: { status: 'SHIPPING', action: 'Bắt đầu giao', done: 'Đơn đang được giao:' },
+  CONFIRMED: { status: 'SHIPPING', action: 'Bắt đầu giao' }, // hỏi người giao trước, xem saveShipment
   SHIPPING: { status: 'PAID', action: 'Đã giao, đã thu tiền', done: 'Đã hoàn tất đơn' },
 }
 
@@ -21,12 +23,12 @@ export default function OnlineOrdersPage() {
   const [status, setStatus] = useState('OPEN')
   const [selectedId, setSelectedId] = useState(null)
   const [busy, setBusy] = useState(false)
-  const [cancelling, setCancelling] = useState(null)
+  const [dialog, setDialog] = useState(null) // 'cancel' | 'start' | 'shipment' | 'zalo'
 
   const orders = useApi('/online-orders' + qs({ status }), { live: ['orders'] })
   const selected = orders.data?.find((o) => o.orderId === selectedId)
-  const detail = useApi(selected ? `/orders/${selectedId}` : null)
-  const items = detail.data?.id === selectedId ? detail.data.items : null
+  const detail = useApi(selected ? `/online-orders/${selectedId}` : null, { live: ['orders'] })
+  const order = detail.data?.orderId === selectedId ? detail.data : null // có thêm items, updates
 
   const { reload } = orders
 
@@ -50,13 +52,34 @@ export default function OnlineOrdersPage() {
     }
     setBusy(false)
     reload()
+    detail.reload()
   }
 
   async function cancel(reason) {
-    await api.put(`/orders/${cancelling.orderId}/status`, { status: 'CANCELLED', reason })
-    feedback.success(`Đã hủy đơn ${cancelling.code} và hoàn kho.`)
-    setCancelling(null)
+    await api.put(`/orders/${order.orderId}/status`, { status: 'CANCELLED', reason })
+    feedback.success(`Đã hủy đơn ${order.code} và hoàn kho.`)
+    setDialog(null)
     reload()
+  }
+
+  async function saveShipment(shipment) {
+    await api.put(`/online-orders/${order.orderId}/shipment`, shipment)
+    if (dialog === 'start') await api.put(`/orders/${order.orderId}/status`, { status: 'SHIPPING' })
+    feedback.success(dialog === 'start' ? `Đơn đang được giao: ${order.code}` : 'Đã lưu thông tin giao hàng')
+    setDialog(null)
+    reload()
+    detail.reload()
+  }
+
+  async function addUpdate(message) {
+    try {
+      await api.post(`/online-orders/${order.orderId}/updates`, { message })
+      detail.reload()
+      return true
+    } catch (err) {
+      feedback.error(err.message)
+      return false
+    }
   }
 
   const nextStep = NEXT_STEP[selected?.status]
@@ -87,7 +110,10 @@ export default function OnlineOrdersPage() {
             rowKey={(o) => o.orderId}
             loading={orders.loading && !orders.data}
             empty={status === 'OPEN' ? 'Không có đơn nào cần xử lý' : 'Không có đơn online'}
-            onRowClick={(o) => setSelectedId(o.orderId)}
+            onRowClick={(o) => {
+              setSelectedId(o.orderId)
+              setDialog(null)
+            }}
             rowClass={(o) => (o.orderId === selectedId ? 'is-selected' : '')}
             columns={[
               {
@@ -127,7 +153,12 @@ export default function OnlineOrdersPage() {
               {selected.cancelReason && <p>Lý do hủy: {selected.cancelReason}</p>}
               <div>
                 <div className="strong">{selected.recipientName}</div>
-                <a href={`tel:${selected.phone}`}>{selected.phone}</a>
+                <span className="contact">
+                  <a href={`tel:${selected.phone}`}>{selected.phone}</a>
+                  <button type="button" className="link" disabled={!order} onClick={() => setDialog('zalo')}>
+                    Nhắn Zalo
+                  </button>
+                </span>
                 <div>{selected.address}</div>
               </div>
               {selected.note && <p>Khách ghi chú: {selected.note}</p>}
@@ -135,8 +166,16 @@ export default function OnlineOrdersPage() {
                 <p className="muted small">Tự hủy lúc {dateTime(selected.expiresAt)} nếu chưa xác nhận.</p>
               )}
               <LoadError of={detail} />
+              {order && (
+                <DeliveryProgress
+                  key={order.orderId}
+                  order={order}
+                  onEdit={isOpen(order.status) ? () => setDialog('shipment') : undefined}
+                  onAdd={['CONFIRMED', 'SHIPPING'].includes(order.status) ? addUpdate : undefined}
+                />
+              )}
               <ul className="order-items">
-                {items?.map((i) => (
+                {order?.items.map((i) => (
                   <li key={i.productId}>
                     <span>{i.productName}</span>
                     <span className="muted">x{i.quantity}</span>
@@ -157,16 +196,16 @@ export default function OnlineOrdersPage() {
                   <button
                     type="button"
                     className="btn btn-primary"
-                    disabled={busy}
-                    onClick={() => moveTo(selected, nextStep)}
+                    disabled={busy || !order}
+                    onClick={() => (nextStep.status === 'SHIPPING' ? setDialog('start') : moveTo(order, nextStep))}
                   >
                     {nextStep.action}
                   </button>
                   <button
                     type="button"
                     className="btn btn-danger-ghost"
-                    disabled={busy}
-                    onClick={() => setCancelling(selected)}
+                    disabled={busy || !order}
+                    onClick={() => setDialog('cancel')}
                   >
                     Hủy đơn
                   </button>
@@ -176,7 +215,18 @@ export default function OnlineOrdersPage() {
           )}
         </Card>
       </div>
-      {cancelling && <CancelOrderDialog order={cancelling} onCancel={cancel} onClose={() => setCancelling(null)} />}
+      {order && dialog === 'cancel' && (
+        <CancelOrderDialog order={order} onCancel={cancel} onClose={() => setDialog(null)} />
+      )}
+      {order && (dialog === 'start' || dialog === 'shipment') && (
+        <ShipmentDialog
+          order={order}
+          starting={dialog === 'start'}
+          onSave={saveShipment}
+          onClose={() => setDialog(null)}
+        />
+      )}
+      {order && dialog === 'zalo' && <ZaloDialog order={order} onClose={() => setDialog(null)} />}
     </>
   )
 }

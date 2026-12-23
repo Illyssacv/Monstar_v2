@@ -14,6 +14,7 @@ import com.monstaring.model.Customer;
 import com.monstaring.model.OnlineOrder;
 import com.monstaring.model.Order;
 import com.monstaring.model.OrderItem;
+import com.monstaring.model.Shipment;
 import com.monstaring.model.ShippingPolicy;
 import com.monstaring.model.ShopProduct;
 
@@ -185,13 +186,41 @@ public class ShopService {
     public OnlineOrder get(int orderId) throws SQLException {
         return db.run(c -> withExpiry(dao.findByOrderId(c, orderId)
                 .orElseThrow(() -> ApiException.notFound("Không tìm thấy đơn online #" + orderId)))
-                .withDetails(orderDao.findItems(c, orderId), dao.findHistory(c, orderId))
+                .withDetails(orderDao.findItems(c, orderId), dao.findHistory(c, orderId), dao.findUpdates(c, orderId))
                 .withoutToken());
+    }
+
+    /** Ghi người giao / hãng vận chuyển và mã vận đơn, sửa lại được cho tới khi đơn xong. */
+    public OnlineOrder updateShipment(int orderId, Shipment s) throws SQLException {
+        String url = Validate.maxLength(Validate.trimToNull(s.trackingUrl()), "Link vận đơn", 500);
+        if (url != null && !url.matches("https?://\\S+")) {      // link hiện cho khách bấm nên chỉ nhận trang web
+            throw ApiException.badRequest("Link vận đơn phải bắt đầu bằng https://");
+        }
+        Shipment clean = new Shipment(
+                Validate.maxLength(Validate.required(s.carrier(), "Người giao"), "Người giao", 100),
+                Validate.maxLength(Validate.trimToNull(s.phone()), "Số điện thoại người giao", 15),
+                Validate.maxLength(Validate.trimToNull(s.trackingCode()), "Mã vận đơn", 50),
+                url);
+        return changeOpenOrder(orderId, c -> dao.updateShipment(c, orderId, clean));
+    }
+
+    /** Thêm một mốc tiến độ cho khách xem. */
+    public OnlineOrder addUpdate(int orderId, String message, int employeeId) throws SQLException {
+        String text = Validate.maxLength(Validate.required(message, "Nội dung"), "Nội dung", 200);
+        return changeOpenOrder(orderId, c -> dao.addUpdate(c, orderId, text, employeeId));
+    }
+
+    private OnlineOrder changeOpenOrder(int orderId, Database.SqlWork<Boolean> change) throws SQLException {
+        get(orderId);   // 404 nếu không có
+        if (!db.run(change)) throw ApiException.conflict("Đơn đã xong hoặc đã hủy, không cập nhật giao hàng được nữa");
+        live.publish(Topic.ORDERS);
+        return get(orderId);
     }
 
     private OnlineOrder find(Connection c, String token) throws SQLException {
         OnlineOrder o = dao.findByToken(c, token).orElseThrow(() -> ApiException.notFound("Không tìm thấy đơn hàng"));
-        return withExpiry(o).withDetails(orderDao.findItems(c, o.orderId()), dao.findHistory(c, o.orderId()));
+        int id = o.orderId();
+        return withExpiry(o).withDetails(orderDao.findItems(c, id), dao.findHistory(c, id), dao.findUpdates(c, id));
     }
 
     private OnlineOrder withExpiry(OnlineOrder o) {

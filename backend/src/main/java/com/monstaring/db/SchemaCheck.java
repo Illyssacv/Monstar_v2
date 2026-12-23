@@ -21,7 +21,7 @@ public class SchemaCheck implements ApplicationRunner {
     @Override
     public void run(ApplicationArguments args) throws SQLException {
         warnIfMissing("online_orders", "database/03_online_shop.sql");
-        warnIfMissing("online_order_history", "database/04_delivery.sql");
+        warnIfMissing("online_order_updates", "database/04_delivery.sql");
     }
 
     private void warnIfMissing(String table, String file) throws SQLException {

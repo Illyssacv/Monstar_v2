@@ -2,7 +2,7 @@ import { useCallback, useMemo, useState } from 'react'
 import { Link, useLocation } from 'react-router'
 import { api } from '../lib/api'
 import { notify, notifyPermission } from '../lib/notify'
-import { isOpen, isUnseen, ORDER_LABELS, OrdersContext } from '../lib/orders'
+import { isOpen, isUnseen, markOf, ORDER_LABELS, OrdersContext } from '../lib/orders'
 import { load, save } from '../lib/storage'
 import { useAutoRefresh } from '../lib/useAutoRefresh'
 
@@ -30,17 +30,19 @@ export function OrdersProvider({ children }) {
   async function check(saved) {
     const path = `/orders/${saved.token}`
     if (path === pathname && document.visibilityState === 'visible') return // trang đơn đang mở tự cập nhật
-    let status
+    let order
     try {
-      status = (await api.get(`/shop${path}`)).status
+      order = await api.get(`/shop${path}`)
     } catch (err) {
-      if (err.status === 404) patch(saved.token, { status: 'REMOVED', seen: 'REMOVED' })
+      if (err.status === 404) patch(saved.token, { status: 'REMOVED', mark: null })
       return // lỗi mạng: thử lại lần sau
     }
-    if (status === saved.status) return
-    if (!saved.status) return patch(saved.token, { status, seen: status }) // đơn lưu từ bản web cũ
-    patch(saved.token, { status })
-    const text = `Đơn ${saved.code}: ${ORDER_LABELS[status]}`
+    const { status } = order
+    const mark = markOf(order)
+    if (mark === saved.mark) return
+    if (!saved.mark) return patch(saved.token, { status, mark, seen: mark }) // đơn lưu từ bản web cũ
+    patch(saved.token, { status, mark })
+    const text = `Đơn ${saved.code}: ${status === saved.status ? order.updates[0].message : ORDER_LABELS[status]}`
     setNews({ token: saved.token, text })
     notify('Mon Staring', text, path)
   }
@@ -54,10 +56,18 @@ export function OrdersProvider({ children }) {
       unseen: orders.filter(isUnseen).length,
       remember: (o) =>
         update((list) => [
-          { token: o.trackingToken, code: o.code, createdAt: o.createdAt, total: o.finalAmount, status: o.status, seen: o.status },
+          {
+            token: o.trackingToken,
+            code: o.code,
+            createdAt: o.createdAt,
+            total: o.finalAmount,
+            status: o.status,
+            mark: markOf(o),
+            seen: markOf(o),
+          },
           ...list.filter((x) => x.token !== o.trackingToken),
         ]),
-      markSeen: (o) => patch(o.trackingToken, { status: o.status, seen: o.status }),
+      markSeen: (o) => patch(o.trackingToken, { status: o.status, mark: markOf(o), seen: markOf(o) }),
     }),
     [orders, update, patch],
   )

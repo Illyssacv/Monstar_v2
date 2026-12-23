@@ -19,6 +19,22 @@ CREATE TABLE IF NOT EXISTS online_order_history (
     PRIMARY KEY (order_id, status)
 );
 
+-- Người giao hoặc hãng vận chuyển, và mã / link vận đơn để khách tự tra
+ALTER TABLE online_orders ADD COLUMN IF NOT EXISTS carrier       VARCHAR(100);
+ALTER TABLE online_orders ADD COLUMN IF NOT EXISTS carrier_phone VARCHAR(15);
+ALTER TABLE online_orders ADD COLUMN IF NOT EXISTS tracking_code VARCHAR(50);
+ALTER TABLE online_orders ADD COLUMN IF NOT EXISTS tracking_url  VARCHAR(500);
+
+-- Các mốc tiến độ dọc đường, nhân viên ghi và khách xem được
+CREATE TABLE IF NOT EXISTS online_order_updates (
+    id           INTEGER      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    order_id     INTEGER      NOT NULL REFERENCES online_orders(order_id) ON DELETE CASCADE,
+    message      VARCHAR(200) NOT NULL,
+    employee_id  INTEGER      NOT NULL REFERENCES employees(id),
+    created_at   TIMESTAMPTZ  NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_online_order_updates_order ON online_order_updates(order_id);
+
 -- Đơn có từ trước: lấy lúc đặt và lần cập nhật cuối làm mốc thời gian
 INSERT INTO online_order_history (order_id, status, employee_id, created_at)
 SELECT o.id, 'PENDING', o.employee_id, o.created_at FROM orders o JOIN online_orders oo ON oo.order_id = o.id

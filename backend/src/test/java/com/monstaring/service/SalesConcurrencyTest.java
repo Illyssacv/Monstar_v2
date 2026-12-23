@@ -4,6 +4,8 @@ import com.monstaring.db.Database;
 import com.monstaring.dto.CheckoutRequest;
 import com.monstaring.dto.ShopOrderRequest;
 import com.monstaring.http.ApiException;
+import com.monstaring.model.OrderUpdate;
+import com.monstaring.model.Shipment;
 import com.monstaring.model.StatusStep;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -212,6 +214,25 @@ class SalesConcurrencyTest {
             together(6, i -> () -> orders.changeStatus(id, "CANCELLED", "thử", EMPLOYEE));
             assertEquals(20, stock(PRODUCT), "hủy ở bước " + step);
         }
+    }
+
+    @Test
+    void customerSeesShipmentAndProgress() throws Exception {
+        var placed = shop.placeOrder(online("0919000000", null, List.of(new CheckoutRequest.Line(PRODUCT, 1))));
+        int id = placed.orderId();
+        assertNull(placed.shipment());
+        assertThrows(ApiException.class, () -> shop.updateShipment(id, new Shipment("GHN", null, null, "javascript:alert(1)")));
+
+        shop.updateShipment(id, new Shipment(" GHN ", "", "GHN123", "https://example.com/GHN123"));
+        shop.addUpdate(id, "Đã lấy hàng", EMPLOYEE);
+        shop.addUpdate(id, "Đang trên đường giao", EMPLOYEE);
+        var seen = shop.track(placed.trackingToken());
+        assertEquals(new Shipment("GHN", null, "GHN123", "https://example.com/GHN123"), seen.shipment());
+        assertEquals(List.of("Đang trên đường giao", "Đã lấy hàng"), seen.updates().stream().map(OrderUpdate::message).toList());
+
+        orders.changeStatus(id, "PAID", null, EMPLOYEE);
+        assertThrows(ApiException.class, () -> shop.addUpdate(id, "muộn", EMPLOYEE), "đơn xong thì thôi cập nhật");
+        assertThrows(ApiException.class, () -> shop.updateShipment(id, new Shipment("GHTK", null, null, null)));
     }
 
     @Test

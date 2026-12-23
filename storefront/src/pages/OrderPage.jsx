@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router'
 import { CircleCheck, CircleX, PackageCheck, PhoneCall, Truck } from 'lucide-react'
+import { DeliveryInfo } from '../components/DeliveryInfo'
 import { OrderProgress } from '../components/OrderProgress'
 import { Totals } from '../components/Totals'
 import { api } from '../lib/api'
 import { dateTime, money } from '../lib/format'
 import { notifyPermission } from '../lib/notify'
-import { isOpen, useOrders } from '../lib/orders'
+import { isOpen, markOf, useOrders } from '../lib/orders'
 import { PAYMENTS, useShop } from '../lib/shop'
 import { useAutoRefresh } from '../lib/useAutoRefresh'
 
@@ -66,10 +67,10 @@ function Order({ token }) {
   useAutoRefresh(() => api.get(path).then(setOrder, () => {}), isOpen(order?.status) ? 15 : 0)
 
   const see = useEffectEvent(() => markSeen(order))
-  const status = order?.status
+  const mark = order && markOf(order)
   useEffect(() => {
-    if (status) see()
-  }, [status])
+    if (mark) see()
+  }, [mark])
 
   async function cancel() {
     dialog.current.close()
@@ -110,6 +111,7 @@ function Order({ token }) {
         </div>
       </section>
       <OrderProgress order={order} />
+      <DeliveryInfo order={order} />
       {error && (
         <div className="notice notice-error" role="alert">
           {error}

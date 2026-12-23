@@ -2,6 +2,8 @@ package com.monstaring.dao;
 
 import com.monstaring.model.OnlineOrder;
 import com.monstaring.model.OrderStatus;
+import com.monstaring.model.OrderUpdate;
+import com.monstaring.model.Shipment;
 import com.monstaring.model.StatusStep;
 
 import org.springframework.stereotype.Repository;
@@ -21,7 +23,8 @@ public class OnlineOrderDao {
     private static final String SELECT = """
             SELECT o.id, oo.tracking_token, o.code, o.status, oo.recipient_name, oo.phone, oo.address,
                    o.note, o.payment_method, o.final_amount - o.total_amount + o.discount AS shipping_fee,
-                   o.final_amount, o.created_at, h.note AS cancel_reason
+                   o.final_amount, o.created_at, h.note AS cancel_reason,
+                   oo.carrier, oo.carrier_phone, oo.tracking_code, oo.tracking_url
             FROM online_orders oo
             JOIN orders o ON o.id = oo.order_id
             LEFT JOIN online_order_history h ON h.order_id = o.id AND h.status = 'CANCELLED'
@@ -59,6 +62,50 @@ public class OnlineOrderDao {
             try (ResultSet rs = ps.executeQuery()) {
                 List<StatusStep> list = new ArrayList<>();
                 while (rs.next()) list.add(new StatusStep(rs.getString(1), rs.getObject(2, OffsetDateTime.class)));
+                return list;
+            }
+        }
+    }
+
+    /** Lưu người giao. Trả về false nếu đơn đã xong hoặc đã hủy. */
+    public boolean updateShipment(Connection c, int orderId, Shipment s) throws SQLException {
+        String sql = """
+                UPDATE online_orders oo SET carrier = ?, carrier_phone = ?, tracking_code = ?, tracking_url = ?
+                FROM orders o WHERE o.id = oo.order_id AND oo.order_id = ? AND o.deleted = FALSE
+                """ + OrderDao.OPEN_ONLY;
+        try (PreparedStatement ps = c.prepareStatement(sql)) {
+            ps.setString(1, s.carrier());
+            ps.setString(2, s.phone());
+            ps.setString(3, s.trackingCode());
+            ps.setString(4, s.trackingUrl());
+            ps.setInt(5, orderId);
+            return ps.executeUpdate() == 1;
+        }
+    }
+
+    /** Thêm mốc tiến độ. Trả về false nếu đơn đã xong hoặc đã hủy. */
+    public boolean addUpdate(Connection c, int orderId, String message, int employeeId) throws SQLException {
+        String sql = """
+                INSERT INTO online_order_updates (order_id, message, employee_id)
+                SELECT oo.order_id, ?, ? FROM online_orders oo JOIN orders o ON o.id = oo.order_id
+                WHERE oo.order_id = ? AND o.deleted = FALSE
+                """ + OrderDao.OPEN_ONLY;
+        try (PreparedStatement ps = c.prepareStatement(sql)) {
+            ps.setString(1, message);
+            ps.setInt(2, employeeId);
+            ps.setInt(3, orderId);
+            return ps.executeUpdate() == 1;
+        }
+    }
+
+    /** Mới nhất trước. */
+    public List<OrderUpdate> findUpdates(Connection c, int orderId) throws SQLException {
+        String sql = "SELECT message, created_at FROM online_order_updates WHERE order_id = ? ORDER BY id DESC";
+        try (PreparedStatement ps = c.prepareStatement(sql)) {
+            ps.setInt(1, orderId);
+            try (ResultSet rs = ps.executeQuery()) {
+                List<OrderUpdate> list = new ArrayList<>();
+                while (rs.next()) list.add(new OrderUpdate(rs.getString(1), rs.getObject(2, OffsetDateTime.class)));
                 return list;
             }
         }
@@ -167,6 +214,9 @@ public class OnlineOrderDao {
                 rs.getObject("created_at", OffsetDateTime.class),
                 null,
                 rs.getString("cancel_reason"),
+                rs.getString("carrier") == null ? null : new Shipment(rs.getString("carrier"),
+                        rs.getString("carrier_phone"), rs.getString("tracking_code"), rs.getString("tracking_url")),
+                null,
                 null,
                 null);
     }
