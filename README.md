@@ -143,6 +143,7 @@ shared/              ── model/ (dữ liệu trả về) và dto/ (body reque
 backend/             ── REST API (Spring Boot), package com.monstaring
   BackendApplication   điểm khởi động
   config/              SecurityConfig (endpoint nào công khai, CORS), WebConfig
+  carrier/             kết nối GHTK, TrackingMore (Shopee Express)
   controller/          @RestController: nhận request, kiểm tra quyền, gọi service
   service/             nghiệp vụ + validate + transaction
   dao/                 SQL thuần qua JDBC
@@ -211,6 +212,34 @@ Phân lớp backend: **Controller → Service → DAO → PostgreSQL**. Controll
 
 "Đơn online" là tài khoản hệ thống `online-shop` đã khóa, không đăng nhập được.
 
+### Tự cập nhật từ hãng vận chuyển
+
+Khi giao đơn, nhân viên chọn hãng và nhập mã vận đơn. Sau đó `CarrierSync` tự ghi mốc tiến độ cho khách và chuyển trạng thái đơn:
+
+| Hãng báo | Đơn online |
+|---|---|
+| Đã lấy hàng, đang vận chuyển, đang giao, hẹn giao lại | Chuyển sang Đang giao, thêm mốc tiến độ |
+| Đã giao (hãng chốt, không tính shipper báo tạm) | Tự hoàn tất: tính doanh thu, cộng điểm. Tắt bằng `delivery.auto-complete=false` |
+| Không giao được, đang trả hàng, đã trả hàng, hủy vận đơn | Hiện **Cần xử lý** cho nhân viên. Không tự hủy, vì phải nhận lại hàng rồi mới cộng kho |
+
+| Hãng | Cách kết nối | Cần có |
+|---|---|---|
+| GHTK | API và webhook chính thức của GHTK | `GHTK_TOKEN` (trang quản lý shop GHTK) |
+| Shopee Express | Qua [TrackingMore](https://www.trackingmore.com), dịch vụ tra vận đơn có tính phí. SPX chỉ cấp API riêng cho từng shop | `TRACKINGMORE_API_KEY` |
+
+Khóa là bí mật nên đặt bằng biến môi trường, không ghi vào file được commit:
+
+```powershell
+$env:GHTK_TOKEN = "<token GHTK>"
+```
+
+Có khóa là backend tự hỏi hãng mỗi `delivery.poll-minutes` phút (mặc định 10), chạy được cả trên máy cá nhân. Muốn cập nhật tức thì từ GHTK thì cần thêm tên miền có HTTPS:
+
+1. Đặt `GHTK_WEBHOOK_SECRET` là một chuỗi ngẫu nhiên từ 16 ký tự.
+2. Đăng ký với GHTK đường dẫn `https://<tên miền>/api/carriers/ghtk/webhook?hash=<chuỗi đó>`.
+
+Hãng khác có trên TrackingMore thì thêm vào `trackingmore.couriers` theo dạng `Tên hãng=mã`, cách nhau dấu phẩy.
+
 ### Tự cập nhật giữa các máy
 
 1. Web nhân viên và app JavaFX giữ một kết nối `GET /api/events` (Server-Sent Events) suốt phiên đăng nhập.
@@ -259,7 +288,9 @@ Tiền tố `/api`. Cột quyền là vai trò tối thiểu.
 | | `POST /schedules`, `DELETE /schedules/{id}` | MANAGER |
 | Báo cáo | `GET /reports/sales` | MANAGER |
 | Web khách | `GET /shop/products`, `GET /shop/shipping`, `POST /shop/orders`, `GET /shop/orders/{token}`, `POST /shop/orders/{token}/cancel` | công khai |
-| Đơn online | `GET /online-orders`, `/online-orders/{id}`, `PUT /online-orders/{id}/shipment`, `POST /online-orders/{id}/updates` | CASHIER |
+| Đơn online | `GET /online-orders`, `/online-orders/{id}`, `PUT /online-orders/{id}/shipment`, `POST /online-orders/{id}/shipment/refresh`, `POST /online-orders/{id}/updates` | CASHIER |
+| Hãng vận chuyển | `GET /carriers` | CASHIER |
+| | `POST /carriers/ghtk/webhook?hash=` | GHTK gọi, cần mã bảo mật |
 | Tự cập nhật | `GET /events` (SSE) | ASSISTANT |
 
 Lỗi luôn trả `{"error": "..."}`. Lỗi ràng buộc DB: trùng → `409`, sai khóa ngoại / CHECK → `400`.

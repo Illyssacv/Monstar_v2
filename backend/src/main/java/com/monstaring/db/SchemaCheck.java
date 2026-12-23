@@ -20,20 +20,22 @@ public class SchemaCheck implements ApplicationRunner {
 
     @Override
     public void run(ApplicationArguments args) throws SQLException {
-        warnIfMissing("online_orders", "database/03_online_shop.sql");
-        warnIfMissing("online_order_updates", "database/04_delivery.sql");
+        warnIfMissing("online_orders", "order_id", "database/03_online_shop.sql");
+        warnIfMissing("online_order_updates", "source_key", "database/04_delivery.sql");
     }
 
-    private void warnIfMissing(String table, String file) throws SQLException {
+    private void warnIfMissing(String table, String column, String file) throws SQLException {
         boolean exists = db.run(c -> {
-            try (var ps = c.prepareStatement("SELECT to_regclass(?) IS NOT NULL")) {
+            try (var ps = c.prepareStatement(
+                    "SELECT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass(?) AND attname = ?)")) {
                 ps.setString(1, table);
+                ps.setString(2, column);
                 try (var rs = ps.executeQuery()) {
                     rs.next();
                     return rs.getBoolean(1);
                 }
             }
         });
-        if (!exists) log.warn("Database chưa có bảng {}: đơn online sẽ báo lỗi cho tới khi bạn chạy {}", table, file);
+        if (!exists) log.warn("Database chưa được nâng cấp cho đơn online, hãy chạy {}", file);
     }
 }

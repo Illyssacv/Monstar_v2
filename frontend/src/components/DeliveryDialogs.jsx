@@ -1,14 +1,20 @@
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import { Dialog, FormDialog } from './Dialog'
 import { useFeedback } from './FeedbackContext'
 import { Field } from './ui'
+import { useApi } from '../api/useApi'
 import { money, trimToNull } from '../lib/format'
 
-const CARRIERS = ['Cửa hàng tự giao', 'GHN', 'GHTK', 'Viettel Post', 'J&T Express', 'VNPost', 'Ahamove', 'Grab']
+const CARRIERS = ['Cửa hàng tự giao', 'GHTK', 'Shopee Express', 'GHN', 'Viettel Post', 'J&T Express', 'VNPost', 'Ahamove', 'Grab']
 
 /** Ai giao đơn. `starting`: mở lúc bấm "Bắt đầu giao", lưu xong thì đơn chuyển sang Đang giao. */
 export function ShipmentDialog({ order, starting, onSave, onClose }) {
   const s = order.shipment
+  const [carrier, setCarrier] = useState(s?.carrier ?? CARRIERS[0])
+  const known = useApi('/carriers').data?.find((c) => c.name.toLowerCase() === carrier.trim().toLowerCase())
+  const codeHint = known?.autoSync
+    ? `Nhập mã để trạng thái tự cập nhật từ ${known.name}`
+    : known && `${known.name} tự cập nhật được, nhưng cửa hàng chưa nhập khóa API`
   return (
     <FormDialog
       title={starting ? `Giao đơn ${order.code}` : 'Sửa thông tin giao hàng'}
@@ -24,7 +30,7 @@ export function ShipmentDialog({ order, starting, onSave, onClose }) {
       onClose={onClose}
     >
       <Field label="Người giao / hãng vận chuyển *" hint="Khách xem được các thông tin này">
-        <input name="carrier" list="carriers" maxLength={100} defaultValue={s?.carrier ?? CARRIERS[0]} required />
+        <input name="carrier" list="carriers" maxLength={100} value={carrier} onChange={(e) => setCarrier(e.target.value)} required />
         <datalist id="carriers">
           {CARRIERS.map((c) => (
             <option key={c} value={c} />
@@ -34,7 +40,7 @@ export function ShipmentDialog({ order, starting, onSave, onClose }) {
       <Field label="Số điện thoại người giao">
         <input name="phone" type="tel" maxLength={15} defaultValue={s?.phone ?? ''} />
       </Field>
-      <Field label="Mã vận đơn">
+      <Field label="Mã vận đơn" hint={codeHint}>
         <input name="trackingCode" maxLength={50} defaultValue={s?.trackingCode ?? ''} />
       </Field>
       <Field label="Link theo dõi" hint="Dán link tra cứu của hãng, nếu có">

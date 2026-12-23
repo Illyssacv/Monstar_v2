@@ -220,7 +220,8 @@ public class ShopService {
     private OnlineOrder find(Connection c, String token) throws SQLException {
         OnlineOrder o = dao.findByToken(c, token).orElseThrow(() -> ApiException.notFound("Không tìm thấy đơn hàng"));
         int id = o.orderId();
-        return withExpiry(o).withDetails(orderDao.findItems(c, id), dao.findHistory(c, id), dao.findUpdates(c, id));
+        return withExpiry(o).withoutAttention()
+                .withDetails(orderDao.findItems(c, id), dao.findHistory(c, id), dao.findUpdates(c, id));
     }
 
     private OnlineOrder withExpiry(OnlineOrder o) {

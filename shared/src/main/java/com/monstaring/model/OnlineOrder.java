@@ -7,6 +7,7 @@ import java.util.List;
 /**
  * Đơn khách đặt trên web kèm thông tin giao hàng. {@code finalAmount} đã gồm {@code shippingFee}.
  * {@code trackingToken} chỉ có khi trả về cho khách; {@code items}, {@code history}, {@code updates} null trong danh sách;
+ * {@code attention}: việc hãng báo cần nhân viên xử lý, không gửi cho khách;
  * {@code shipment} null khi chưa có thông tin người giao;
  * {@code expiresAt} là lúc đơn chờ sẽ tự hủy, null nếu đơn đã xử lý hoặc không bật tự hủy.
  */
@@ -26,25 +27,32 @@ public record OnlineOrder(
         OffsetDateTime expiresAt,
         String cancelReason,
         Shipment shipment,
+        String attention,
         List<OrderItem> items,
         List<StatusStep> history,
         List<OrderUpdate> updates
 ) {
     public OnlineOrder withDetails(List<OrderItem> newItems, List<StatusStep> newHistory, List<OrderUpdate> newUpdates) {
         return new OnlineOrder(orderId, trackingToken, code, status, recipientName, phone, address, note,
-                paymentMethod, shippingFee, finalAmount, createdAt, expiresAt, cancelReason, shipment,
+                paymentMethod, shippingFee, finalAmount, createdAt, expiresAt, cancelReason, shipment, attention,
                 newItems, newHistory, newUpdates);
     }
 
     public OnlineOrder withoutToken() {
         return new OnlineOrder(orderId, null, code, status, recipientName, phone, address, note,
-                paymentMethod, shippingFee, finalAmount, createdAt, expiresAt, cancelReason, shipment,
+                paymentMethod, shippingFee, finalAmount, createdAt, expiresAt, cancelReason, shipment, attention,
                 items, history, updates);
     }
 
     public OnlineOrder withExpiresAt(OffsetDateTime time) {
         return new OnlineOrder(orderId, trackingToken, code, status, recipientName, phone, address, note,
-                paymentMethod, shippingFee, finalAmount, createdAt, time, cancelReason, shipment,
+                paymentMethod, shippingFee, finalAmount, createdAt, time, cancelReason, shipment, attention,
+                items, history, updates);
+    }
+
+    public OnlineOrder withoutAttention() {
+        return new OnlineOrder(orderId, trackingToken, code, status, recipientName, phone, address, note,
+                paymentMethod, shippingFee, finalAmount, createdAt, expiresAt, cancelReason, shipment, null,
                 items, history, updates);
     }
 }

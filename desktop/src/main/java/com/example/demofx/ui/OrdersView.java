@@ -41,7 +41,7 @@ public class OrdersView extends VBox {
     };
 
     private static final String[] CARRIERS = {
-            "Cửa hàng tự giao", "GHN", "GHTK", "Viettel Post", "J&T Express", "VNPost", "Ahamove", "Grab"
+            "Cửa hàng tự giao", "GHTK", "Shopee Express", "GHN", "Viettel Post", "J&T Express", "VNPost", "Ahamove", "Grab"
     };
     private static final String[] PROGRESS = {
             "Đã lấy hàng", "Đang trên đường giao", "Sắp tới nơi, bạn để ý điện thoại nhé",
@@ -255,6 +255,11 @@ public class OrdersView extends VBox {
                         box.getChildren().add(new Label("Người giao: " + Stream.of(s.carrier(), s.phone(), s.trackingCode())
                                 .filter(Objects::nonNull).collect(Collectors.joining(" – "))));
                     }
+                    if (o.attention() != null) {
+                        Label warn = new Label("Cần xử lý: " + o.attention());
+                        warn.setStyle("-fx-text-fill: #c62a2f; -fx-font-weight: bold;");
+                        box.getChildren().add(warn);
+                    }
                     for (OrderUpdate u : o.updates().stream().limit(3).toList()) {    // mới nhất trước, đủ chỗ cho 3 mốc
                         box.getChildren().add(new Label("• " + FormatUtil.dateTime(u.at()) + "  " + u.message()));
                     }
@@ -279,15 +284,14 @@ public class OrdersView extends VBox {
         return btn;
     }
 
-    /** Hỏi ai giao rồi mới chuyển sang Đang giao. Mã và link vận đơn nhập ở web nhân viên. */
+    /** Hỏi ai giao rồi mới chuyển sang Đang giao. Số điện thoại và link vận đơn nhập ở web nhân viên. */
     private Button startDeliveryButton(Order o) {
         Button btn = UiHelper.primaryBtn("Bắt đầu giao");
-        btn.setOnAction(e -> UiHelper.askText("Giao đơn " + o.code(), "Người giao hoặc hãng vận chuyển (khách xem được)",
-                "Bắt đầu giao", "Đóng", CARRIERS).ifPresent(carrier -> {
+        btn.setOnAction(e -> UiHelper.askShipment("Giao đơn " + o.code(), CARRIERS).ifPresent(answer -> {
             UiHelper.hideBanner(banner);
             FxAsync.run(
                     () -> session.api().put("/online-orders/" + o.id() + "/shipment",
-                            new Shipment(carrier, null, null, null), OnlineOrder.class),
+                            new Shipment(answer[0], null, answer[1], null), OnlineOrder.class),
                     saved -> changeStatus(o, OrderStatus.SHIPPING, null, "Đơn " + o.code() + ": đang giao"),
                     err -> UiHelper.showError(banner, err)
             );

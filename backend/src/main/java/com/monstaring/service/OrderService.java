@@ -32,6 +32,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeSet;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /** UC-05 Point of Sale + UC-07 Invoice Management. */
 @Service
@@ -40,6 +41,7 @@ public class OrderService {
     /** 10.000đ = 1 điểm tích lũy. */
     private static final BigDecimal VND_PER_POINT = BigDecimal.valueOf(10_000);
     private static final DateTimeFormatter CODE_FMT = DateTimeFormatter.ofPattern("yyMMddHHmmss");
+    private static final AtomicInteger CODE_SEQUENCE = new AtomicInteger(ThreadLocalRandom.current().nextInt(1000));
 
     private final Database db;
     private final LiveUpdates live;
@@ -216,7 +218,8 @@ public class OrderService {
         return amount.divideToIntegralValue(VND_PER_POINT).intValue();
     }
 
+    /** Giờ phút giây + 3 số tăng dần, nên các đơn trong cùng một giây không bao giờ trùng mã. */
     static String newCode() {
-        return "HD" + LocalDateTime.now().format(CODE_FMT) + ThreadLocalRandom.current().nextInt(100, 1000);
+        return "HD" + LocalDateTime.now().format(CODE_FMT) + "%03d".formatted(Math.floorMod(CODE_SEQUENCE.getAndIncrement(), 1000));
     }
 }

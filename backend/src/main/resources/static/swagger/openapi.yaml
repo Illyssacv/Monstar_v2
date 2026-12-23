@@ -574,6 +574,55 @@ paths:
         '200': { $ref: '#/components/responses/OnlineOrderOk' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+  /online-orders/{id}/shipment/refresh:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    post:
+      tags: [Shop]
+      summary: Hỏi trạng thái mới nhất từ hãng vận chuyển – CASHIER
+      responses:
+        '200': { $ref: '#/components/responses/OnlineOrderOk' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /carriers:
+    get:
+      tags: [Shop]
+      summary: Các hãng vận chuyển tự cập nhật được – CASHIER
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    name: { type: string, example: GHTK }
+                    autoSync: { type: boolean, description: Đã nhập khóa API }
+  /carriers/ghtk/webhook:
+    post:
+      tags: [Shop]
+      summary: GHTK gọi khi đơn đổi trạng thái (kiểm tra bằng mã bảo mật)
+      security: []
+      parameters:
+        - { name: hash, in: query, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: &ghtk
+              type: object
+              properties:
+                label_id: { type: string, example: S1.A1.17373471 }
+                partner_id: { type: string, description: Mã đơn của cửa hàng }
+                status_id: { type: integer, example: 5 }
+                action_time: { type: string, format: date-time }
+                reason: { type: string }
+          application/x-www-form-urlencoded:
+            schema: *ghtk
+      responses:
+        '200': { description: Đã nhận }
+        '403': { $ref: '#/components/responses/Forbidden' }
   /online-orders/{id}/updates:
     parameters: [ { $ref: '#/components/parameters/Id' } ]
     post:
@@ -742,6 +791,7 @@ components:
         items: { type: array, nullable: true, items: { $ref: '#/components/schemas/OrderItem' } }
         cancelReason: { type: string, nullable: true }
         shipment: { $ref: '#/components/schemas/Shipment' }
+        attention: { type: string, nullable: true, description: Việc hãng báo cần nhân viên xử lý; luôn null với khách }
         updates:
           type: array
           nullable: true

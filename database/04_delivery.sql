@@ -25,7 +25,10 @@ ALTER TABLE online_orders ADD COLUMN IF NOT EXISTS carrier_phone VARCHAR(15);
 ALTER TABLE online_orders ADD COLUMN IF NOT EXISTS tracking_code VARCHAR(50);
 ALTER TABLE online_orders ADD COLUMN IF NOT EXISTS tracking_url  VARCHAR(500);
 
--- Các mốc tiến độ dọc đường, nhân viên ghi và khách xem được
+-- Hãng báo việc cần nhân viên xử lý (không giao được, trả hàng về...), chỉ nhân viên thấy
+ALTER TABLE online_orders ADD COLUMN IF NOT EXISTS attention     VARCHAR(200);
+
+-- Các mốc tiến độ dọc đường, do nhân viên ghi hoặc hãng vận chuyển báo; khách xem được
 CREATE TABLE IF NOT EXISTS online_order_updates (
     id           INTEGER      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     order_id     INTEGER      NOT NULL REFERENCES online_orders(order_id) ON DELETE CASCADE,
@@ -34,6 +37,9 @@ CREATE TABLE IF NOT EXISTS online_order_updates (
     created_at   TIMESTAMPTZ  NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS idx_online_order_updates_order ON online_order_updates(order_id);
+-- Tin từ hãng có khóa riêng, nên hãng gửi lại cùng một tin cũng chỉ ghi một lần (NULL: nhân viên ghi)
+ALTER TABLE online_order_updates ADD COLUMN IF NOT EXISTS source_key VARCHAR(100);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_online_order_updates_source ON online_order_updates(order_id, source_key);
 
 -- Đơn có từ trước: lấy lúc đặt và lần cập nhật cuối làm mốc thời gian
 INSERT INTO online_order_history (order_id, status, employee_id, created_at)

@@ -71,6 +71,17 @@ export default function OnlineOrdersPage() {
     detail.reload()
   }
 
+  async function refreshShipment() {
+    try {
+      await api.post(`/online-orders/${order.orderId}/shipment/refresh`)
+      feedback.success(`Đã lấy trạng thái mới nhất từ ${order.shipment.carrier}`)
+      reload()
+      detail.reload()
+    } catch (err) {
+      feedback.error(err.message)
+    }
+  }
+
   async function addUpdate(message) {
     try {
       await api.post(`/online-orders/${order.orderId}/updates`, { message })
@@ -81,6 +92,11 @@ export default function OnlineOrdersPage() {
       return false
     }
   }
+
+  const carriers = useApi('/carriers')
+  const canSync = (o) =>
+    o.shipment?.trackingCode &&
+    carriers.data?.some((c) => c.autoSync && c.name.toLowerCase() === o.shipment.carrier.toLowerCase())
 
   const nextStep = NEXT_STEP[selected?.status]
 
@@ -138,7 +154,15 @@ export default function OnlineOrdersPage() {
                 ),
               },
               { header: 'Thành tiền', cell: (o) => money(o.finalAmount), numeric: true },
-              { header: 'Trạng thái', cell: (o) => <Badge of={ORDER_STATUS[o.status]} /> },
+              {
+                header: 'Trạng thái',
+                cell: (o) => (
+                  <>
+                    <Badge of={ORDER_STATUS[o.status]} />
+                    {o.attention && isOpen(o.status) && <div className="text-danger small">Cần xử lý</div>}
+                  </>
+                ),
+              },
             ]}
           />
         </div>
@@ -171,6 +195,7 @@ export default function OnlineOrdersPage() {
                   key={order.orderId}
                   order={order}
                   onEdit={isOpen(order.status) ? () => setDialog('shipment') : undefined}
+                  onRefresh={isOpen(order.status) && canSync(order) ? refreshShipment : undefined}
                   onAdd={['CONFIRMED', 'SHIPPING'].includes(order.status) ? addUpdate : undefined}
                 />
               )}

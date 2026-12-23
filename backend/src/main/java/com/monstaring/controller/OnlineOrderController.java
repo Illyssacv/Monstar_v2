@@ -4,6 +4,7 @@ import com.monstaring.dto.UpdateRequest;
 import com.monstaring.model.OnlineOrder;
 import com.monstaring.model.Shipment;
 import com.monstaring.security.Session;
+import com.monstaring.service.CarrierSync;
 import com.monstaring.service.ShopService;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -28,8 +29,12 @@ import java.util.List;
 public class OnlineOrderController {
 
     private final ShopService service;
+    private final CarrierSync carriers;
 
-    public OnlineOrderController(ShopService service) { this.service = service; }
+    public OnlineOrderController(ShopService service, CarrierSync carriers) {
+        this.service = service;
+        this.carriers = carriers;
+    }
 
     /** GET /api/online-orders?status=PENDING. status=OPEN: mọi đơn chưa xong */
     @GetMapping
@@ -52,5 +57,11 @@ public class OnlineOrderController {
     public OnlineOrder addUpdate(@PathVariable int id, @RequestBody UpdateRequest body,
                                  @AuthenticationPrincipal Session session) throws SQLException {
         return service.addUpdate(id, body.message(), session.employeeId());
+    }
+
+    /** Hỏi hãng vận chuyển ngay, không đợi lần tự kiểm tra kế tiếp. */
+    @PostMapping("/{id}/shipment/refresh")
+    public OnlineOrder refreshShipment(@PathVariable int id) throws SQLException {
+        return carriers.refresh(id);
     }
 }

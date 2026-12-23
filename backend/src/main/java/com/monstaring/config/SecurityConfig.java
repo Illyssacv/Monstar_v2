@@ -43,6 +43,8 @@ public class SecurityConfig {
                 .authorizeHttpRequests(a -> a
                         .dispatcherTypeMatchers(DispatcherType.ASYNC, DispatcherType.ERROR, DispatcherType.FORWARD).permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/login").permitAll()
+                        // GHTK gọi vào, tự kiểm tra bằng mã bảo mật trong CarrierController
+                        .requestMatchers(HttpMethod.POST, "/api/carriers/ghtk/webhook").permitAll()
                         .requestMatchers("/api/shop/**", "/swagger", "/swagger/**").permitAll()
                         .anyRequest().authenticated())
                 .exceptionHandling(e -> e

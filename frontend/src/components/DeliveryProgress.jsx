@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Banner } from './ui'
 import { dateTime } from '../lib/format'
 
 const SUGGESTIONS = [
@@ -8,8 +9,8 @@ const SUGGESTIONS = [
   'Chưa gặp được bạn, cửa hàng sẽ giao lại',
 ]
 
-/** Người giao và các mốc tiến độ của đơn. `onAdd(message)` / `onEdit` chỉ có khi đơn còn sửa được. */
-export function DeliveryProgress({ order, onEdit, onAdd }) {
+/** Người giao và các mốc tiến độ của đơn. `onAdd(message)`, `onEdit`, `onRefresh` chỉ có khi đơn còn sửa được. */
+export function DeliveryProgress({ order, onEdit, onAdd, onRefresh }) {
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
   const s = order.shipment
@@ -21,9 +22,16 @@ export function DeliveryProgress({ order, onEdit, onAdd }) {
     setBusy(false)
   }
 
+  async function refresh() {
+    setBusy(true)
+    await onRefresh()
+    setBusy(false)
+  }
+
   if (!s && !order.updates.length && !onAdd) return null
   return (
     <section className="delivery" aria-label="Tiến độ giao hàng">
+      {order.attention && <Banner tone="error">Cần xử lý: {order.attention}</Banner>}
       {s && (
         <div className="delivery-carrier">
           <div>
@@ -36,11 +44,18 @@ export function DeliveryProgress({ order, onEdit, onAdd }) {
               </a>
             )}
           </div>
-          {onEdit && (
-            <button type="button" className="btn btn-ghost btn-small" onClick={onEdit}>
-              Sửa
-            </button>
-          )}
+          <div className="delivery-actions">
+            {onEdit && (
+              <button type="button" className="btn btn-ghost btn-small" onClick={onEdit}>
+                Sửa
+              </button>
+            )}
+            {onRefresh && (
+              <button type="button" className="btn btn-ghost btn-small" disabled={busy} onClick={refresh}>
+                Kiểm tra ngay
+              </button>
+            )}
+          </div>
         </div>
       )}
       {onAdd && (
