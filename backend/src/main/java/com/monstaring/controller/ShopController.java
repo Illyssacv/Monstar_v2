@@ -3,6 +3,7 @@ package com.monstaring.controller;
 import com.monstaring.dto.ShopOrderRequest;
 import com.monstaring.http.RateLimits;
 import com.monstaring.model.OnlineOrder;
+import com.monstaring.model.ShippingPolicy;
 import com.monstaring.model.ShopProduct;
 import com.monstaring.service.ShopService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -34,6 +35,11 @@ public class ShopController {
     @GetMapping("/products")
     public List<ShopProduct> products() throws SQLException {
         return service.products();
+    }
+
+    @GetMapping("/shipping")
+    public ShippingPolicy shipping() {
+        return service.shipping();
     }
 
     @PostMapping("/orders")

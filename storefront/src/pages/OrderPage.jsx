@@ -1,8 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router'
-import { CircleCheck, CircleX, PhoneCall } from 'lucide-react'
+import { CircleCheck, CircleX, PackageCheck, PhoneCall, Truck } from 'lucide-react'
+import { OrderProgress } from '../components/OrderProgress'
+import { Totals } from '../components/Totals'
 import { api } from '../lib/api'
 import { dateTime, money } from '../lib/format'
+import { notifyPermission } from '../lib/notify'
+import { isOpen, useOrders } from '../lib/orders'
 import { PAYMENTS, useShop } from '../lib/shop'
 import { useAutoRefresh } from '../lib/useAutoRefresh'
 
@@ -12,10 +16,20 @@ const STATUS = {
     title: 'Chờ cửa hàng xác nhận',
     text: (o) =>
       `Cửa hàng sẽ gọi số ${o.phone} trước khi giao.` +
-      (o.expiresAt ? ` Đơn tự hủy nếu chưa hoàn tất trước ${dateTime(o.expiresAt)}.` : ''),
+      (o.expiresAt ? ` Đơn tự hủy nếu chưa được xác nhận trước ${dateTime(o.expiresAt)}.` : ''),
+  },
+  CONFIRMED: {
+    icon: PackageCheck,
+    title: 'Cửa hàng đang chuẩn bị hàng',
+    text: () => 'Đơn đã được xác nhận. Muốn đổi hoặc hủy, bạn gọi cửa hàng nhé.',
+  },
+  SHIPPING: {
+    icon: Truck,
+    title: 'Đơn đang được giao',
+    text: (o) => `Bạn chuẩn bị ${money(o.finalAmount)} khi nhận hàng.`,
   },
   PAID: { icon: CircleCheck, title: 'Đã giao và thanh toán', text: () => 'Cảm ơn bạn đã mua hàng ở Mon Staring.' },
-  CANCELLED: { icon: CircleX, title: 'Đơn đã hủy', text: () => 'Bạn không phải thanh toán gì cho đơn này.' },
+  CANCELLED: { icon: CircleX, title: 'Đơn đã hủy', text: (o) => (o.cancelReason ? `Lý do: ${o.cancelReason}.` : '') },
 }
 
 export default function OrderPage() {
@@ -26,7 +40,9 @@ export default function OrderPage() {
 function Order({ token }) {
   const { reload: reloadProducts } = useShop()
   const justPlaced = useLocation().state?.justPlaced
+  const { markSeen } = useOrders()
   const [order, setOrder] = useState(null)
+  const [permission, setPermission] = useState(notifyPermission)
   const [error, setError] = useState(null)
   const [busy, setBusy] = useState(false)
   const dialog = useRef(null)
@@ -47,7 +63,13 @@ function Order({ token }) {
     load()
   }, [load])
   // Chờ cửa hàng xử lý thì tự cập nhật; lỗi mạng thoáng qua thì thử lại ở lần sau
-  useAutoRefresh(() => api.get(path).then(setOrder, () => {}), order?.status === 'PENDING' ? 15 : 0)
+  useAutoRefresh(() => api.get(path).then(setOrder, () => {}), isOpen(order?.status) ? 15 : 0)
+
+  const see = useEffectEvent(() => markSeen(order))
+  const status = order?.status
+  useEffect(() => {
+    if (status) see()
+  }, [status])
 
   async function cancel() {
     dialog.current.close()
@@ -87,10 +109,26 @@ function Order({ token }) {
           <p>{text(order)}</p>
         </div>
       </section>
+      <OrderProgress order={order} />
       {error && (
         <div className="notice notice-error" role="alert">
           {error}
         </div>
+      )}
+      {isOpen(order.status) && permission === 'default' && (
+        <div className="notice">
+          <span>Muốn biết ngay khi đơn được xác nhận hoặc bắt đầu giao?</span>
+          <button
+            type="button"
+            className="btn btn-quiet"
+            onClick={async () => setPermission(await Notification.requestPermission())}
+          >
+            Bật thông báo
+          </button>
+        </div>
+      )}
+      {isOpen(order.status) && permission === 'granted' && (
+        <p className="muted">Trình duyệt sẽ báo khi đơn thay đổi, miễn là bạn còn mở một tab của cửa hàng.</p>
       )}
       <div className="two-col">
         <div className="panel">
@@ -106,10 +144,11 @@ function Order({ token }) {
               </li>
             ))}
           </ul>
-          <dl className="order-total">
-            <dt>Tổng cộng</dt>
-            <dd className="price price-large">{money(order.finalAmount)}</dd>
-          </dl>
+          <Totals
+            goods={order.finalAmount - order.shippingFee}
+            shipping={order.shippingFee}
+            total={order.finalAmount}
+          />
         </div>
         <aside className="panel">
           <h2>Giao đến</h2>

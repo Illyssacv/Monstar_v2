@@ -255,7 +255,7 @@ paths:
     parameters: [ { $ref: '#/components/parameters/Id' } ]
     put:
       tags: [Orders]
-      summary: Đổi trạng thái (PENDING → PAID cộng điểm; → CANCELLED hoàn kho) – CASHIER
+      summary: Đổi trạng thái (chỉ đi tới; → PAID cộng điểm; → CANCELLED hoàn kho) – CASHIER
       requestBody:
         required: true
         content:
@@ -265,7 +265,8 @@ paths:
               required: [status]
               properties:
                 status: { $ref: '#/components/schemas/OrderStatus' }
-            example: { status: CANCELLED }
+                reason: { type: string, nullable: true, maxLength: 200, description: Lý do hủy }
+            example: { status: CANCELLED, reason: Hết hàng }
       responses:
         '200': { $ref: '#/components/responses/OrderOk' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -490,6 +491,21 @@ paths:
           content:
             application/json:
               schema: { type: array, items: { $ref: '#/components/schemas/ShopProduct' } }
+  /shop/shipping:
+    get:
+      tags: [Shop]
+      summary: Phí giao hàng (công khai)
+      security: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  fee: { type: number, example: 25000 }
+                  freeFrom: { type: number, nullable: true, example: 500000, description: Tiền hàng từ mức này được miễn phí }
   /shop/orders:
     post:
       tags: [Shop]
@@ -678,10 +694,20 @@ components:
         address: { type: string }
         note: { type: string, nullable: true }
         paymentMethod: { type: string }
+        shippingFee: { type: number }
         finalAmount: { type: number }
         createdAt: { type: string, format: date-time }
         expiresAt: { type: string, format: date-time, nullable: true, description: Lúc đơn chờ sẽ tự hủy }
         items: { type: array, nullable: true, items: { $ref: '#/components/schemas/OrderItem' } }
+        cancelReason: { type: string, nullable: true }
+        history:
+          type: array
+          nullable: true
+          items:
+            type: object
+            properties:
+              status: { $ref: '#/components/schemas/OrderStatus' }
+              at: { type: string, format: date-time }
     Error:
       type: object
       properties:
@@ -691,7 +717,8 @@ components:
       enum: [ASSISTANT, CASHIER, MANAGER]
     OrderStatus:
       type: string
-      enum: [PENDING, PAID, CANCELLED]
+      description: Theo thứ tự PENDING → CONFIRMED → SHIPPING → PAID; hủy được ở mọi bước
+      enum: [PENDING, CONFIRMED, SHIPPING, PAID, CANCELLED]
 
     LoginRequest:
       type: object
@@ -794,11 +821,13 @@ components:
         employeeName: { type: string }
         totalAmount: { type: number }
         discount: { type: number }
+        shippingFee: { type: number, description: Chỉ có ở đơn online }
         finalAmount: { type: number }
         paymentMethod: { type: string, enum: [CASH, QR, CARD] }
         status: { $ref: '#/components/schemas/OrderStatus' }
         note: { type: string, nullable: true }
         createdAt: { type: string, format: date-time }
+        online: { type: boolean, description: Đơn khách đặt trên web }
         items:
           type: array
           nullable: true

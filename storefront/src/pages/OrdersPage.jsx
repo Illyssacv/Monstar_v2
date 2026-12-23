@@ -1,10 +1,10 @@
 import { Link } from 'react-router'
 import { ChevronRight } from 'lucide-react'
 import { dateTime, money } from '../lib/format'
-import { savedOrders } from '../lib/storage'
+import { isOpen, isUnseen, ORDER_LABELS, useOrders } from '../lib/orders'
 
 export default function OrdersPage() {
-  const orders = savedOrders()
+  const { orders } = useOrders()
   return (
     <>
       <title>Đơn của tôi – Mon Staring</title>
@@ -26,6 +26,7 @@ export default function OrdersPage() {
                     <strong>{o.code}</strong>
                     <span className="muted">{dateTime(o.createdAt)}</span>
                   </span>
+                  <Tag order={o} />
                   <strong>{money(o.total)}</strong>
                   <ChevronRight size={20} aria-hidden="true" />
                 </Link>
@@ -37,4 +38,10 @@ export default function OrdersPage() {
       )}
     </>
   )
+}
+
+function Tag({ order }) {
+  if (!ORDER_LABELS[order.status]) return <i />
+  const tone = isUnseen(order) ? 'new' : isOpen(order.status) ? 'open' : order.status.toLowerCase()
+  return <span className={`tag tag-${tone}`}>{ORDER_LABELS[order.status]}</span>
 }

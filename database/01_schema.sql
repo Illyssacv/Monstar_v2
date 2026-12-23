@@ -6,7 +6,7 @@
 -- =====================================================================
 
 -- Xóa sạch để chạy lại nhiều lần
-DROP TABLE IF EXISTS online_orders CASCADE;  -- tạo ở 03_online_shop.sql
+DROP TABLE IF EXISTS online_order_history, online_orders CASCADE;  -- tạo ở 03_online_shop.sql, 04_delivery.sql
 DROP TABLE IF EXISTS inventory_transactions, order_details, orders,
                      attendance, schedules, shift_types, employee_leaves,
                      customers, products, categories, employees CASCADE;

@@ -22,7 +22,7 @@ public class OnlineOrderController {
 
     public OnlineOrderController(ShopService service) { this.service = service; }
 
-    /** GET /api/online-orders?status=PENDING */
+    /** GET /api/online-orders?status=PENDING. status=OPEN: mọi đơn chưa xong */
     @GetMapping
     public List<OnlineOrder> list(@RequestParam(required = false) String status) throws SQLException {
         return service.list(status);

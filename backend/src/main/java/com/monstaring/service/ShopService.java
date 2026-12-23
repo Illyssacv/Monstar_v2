@@ -12,7 +12,9 @@ import com.monstaring.live.LiveUpdates;
 import com.monstaring.live.LiveUpdates.Topic;
 import com.monstaring.model.Customer;
 import com.monstaring.model.OnlineOrder;
+import com.monstaring.model.Order;
 import com.monstaring.model.OrderItem;
+import com.monstaring.model.ShippingPolicy;
 import com.monstaring.model.ShopProduct;
 
 import org.springframework.beans.factory.annotation.Value;
@@ -46,19 +48,26 @@ public class ShopService {
     private final Database db;
     private final LiveUpdates live;
     private final Duration pendingTimeout;
+    private final ShippingPolicy shipping;
     private final OnlineOrderDao dao;
     private final OrderDao orderDao;
     private final ProductDao productDao;
     private final CustomerDao customerDao;
     private final OrderService orderService;
 
-    /** @param pendingHours đơn chờ quá số giờ này thì tự hủy, 0 là không tự hủy */
+    /**
+     * @param pendingHours đơn chờ xác nhận quá số giờ này thì tự hủy, 0 là không tự hủy
+     * @param freeFrom     tiền hàng từ mức này được miễn phí giao, 0 là không miễn
+     */
     public ShopService(Database db, LiveUpdates live, OnlineOrderDao dao, OrderDao orderDao, ProductDao productDao,
                        CustomerDao customerDao, OrderService orderService,
-                       @Value("${orders.pending-expire-hours}") long pendingHours) {
+                       @Value("${orders.pending-expire-hours}") long pendingHours,
+                       @Value("${shop.shipping-fee}") BigDecimal shippingFee,
+                       @Value("${shop.free-shipping-from}") BigDecimal freeFrom) {
         this.db = db;
         this.live = live;
         this.pendingTimeout = Duration.ofHours(pendingHours);
+        this.shipping = new ShippingPolicy(shippingFee, freeFrom.signum() > 0 ? freeFrom : null);
         this.dao = dao;
         this.orderDao = orderDao;
         this.productDao = productDao;
@@ -72,6 +81,8 @@ public class ShopService {
                         Math.min(p.stockQuantity(), MAX_QUANTITY), p.unit(), p.description(), p.imageUrl()))
                 .toList();
     }
+
+    public ShippingPolicy shipping() { return shipping; }
 
     /**
      * Đặt hàng trong một transaction: trừ kho để giữ hàng, tạo đơn PENDING, lưu thông tin giao hàng.
@@ -95,16 +106,18 @@ public class ShopService {
             }
             int employeeId = systemEmployeeId(c);
             List<OrderItem> items = orderService.takeStock(c, lines);
-            BigDecimal total = OrderService.totalOf(items);
+            BigDecimal goods = OrderService.totalOf(items);
+            BigDecimal total = goods.add(shipping.feeFor(goods));
             if (r.expectedTotal() != null && r.expectedTotal().compareTo(total) != 0) {
-                throw ApiException.conflict("Giá sản phẩm vừa thay đổi, vui lòng kiểm tra lại giỏ hàng");
+                throw ApiException.conflict("Giá sản phẩm hoặc phí giao hàng vừa thay đổi, vui lòng kiểm tra lại giỏ hàng");
             }
             Integer customerId = customerDao.findOrCreateByPhone(c, new Customer(null, name, phone, null, address, 0));
-            int id = orderDao.insertOrder(c, OrderService.newCode(), customerId, employeeId, total, BigDecimal.ZERO,
+            int id = orderDao.insertOrder(c, OrderService.newCode(), customerId, employeeId, goods, BigDecimal.ZERO,
                     total, payment, "PENDING", note);
             orderDao.insertItems(c, id, items);
             orderService.recordSale(c, id, items, employeeId);
             dao.insert(c, id, token, name, phone, address);
+            dao.addHistory(c, id, "PENDING", null, employeeId);
             return null;
         });
         live.publish(Topic.ORDERS, Topic.PRODUCTS);
@@ -115,12 +128,11 @@ public class ShopService {
         return db.run(c -> find(c, token));
     }
 
-    /** Khách tự hủy, chỉ khi cửa hàng chưa xử lý. */
+    /** Khách tự hủy, chỉ khi cửa hàng chưa xác nhận. */
     public OnlineOrder cancel(String token) throws SQLException {
         db.tx(c -> {
-            OnlineOrder o = find(c, token);
-            if ("PAID".equals(o.status())) throw ApiException.conflict("Đơn đã hoàn tất, vui lòng liên hệ cửa hàng");
-            orderService.changeStatus(c, orderDao.findById(c, o.orderId()).orElseThrow(), "CANCELLED", systemEmployeeId(c));
+            Order o = orderDao.findById(c, find(c, token).orderId()).orElseThrow();
+            if (!"CANCELLED".equals(o.status())) cancelPending(c, o, "Khách tự hủy trên web");
             return null;
         });
         live.publish(Topic.ORDERS, Topic.PRODUCTS);
@@ -138,8 +150,8 @@ public class ShopService {
         for (int id : db.run(c -> dao.findPendingIdsBefore(c, OffsetDateTime.now().minus(pendingTimeout)))) {
             try {
                 db.tx(c -> {
-                    var order = orderDao.findById(c, id).orElseThrow();
-                    orderService.changeStatus(c, order, "CANCELLED", systemEmployeeId(c));
+                    cancelPending(c, orderDao.findById(c, id).orElseThrow(),
+                            "Quá " + pendingTimeout.toHours() + " giờ chưa được xác nhận");
                     return null;
                 });
                 cancelled++;
@@ -151,9 +163,20 @@ public class ShopService {
         return cancelled;
     }
 
+    /**
+     * Khách và tác vụ nền chỉ được hủy đơn chưa xác nhận. Kiểm tra trên chính bản ghi sẽ đem đi cập nhật
+     * có điều kiện, nên nhân viên xác nhận đúng lúc đó thì chỉ một bên thành công.
+     */
+    private void cancelPending(Connection c, Order o, String reason) throws SQLException {
+        if (!"PENDING".equals(o.status())) {
+            throw ApiException.conflict("Cửa hàng đã xác nhận đơn này, vui lòng gọi cửa hàng nếu muốn hủy");
+        }
+        orderService.changeStatus(c, o, "CANCELLED", reason, systemEmployeeId(c));
+    }
+
     /** Danh sách cho nhân viên, không kèm mã theo dõi của khách. */
     public List<OnlineOrder> list(String status) throws SQLException {
-        if (status != null) Validate.oneOf(status, "Trạng thái", "PENDING", "PAID", "CANCELLED");
+        if (status != null) Validate.oneOf(status, "Trạng thái", "OPEN", "PENDING", "CONFIRMED", "SHIPPING", "PAID", "CANCELLED");
         return db.run(c -> dao.findRecent(c, status, 200)).stream()
                 .map(o -> withExpiry(o).withoutToken()).toList();
     }
@@ -162,13 +185,13 @@ public class ShopService {
     public OnlineOrder get(int orderId) throws SQLException {
         return db.run(c -> withExpiry(dao.findByOrderId(c, orderId)
                 .orElseThrow(() -> ApiException.notFound("Không tìm thấy đơn online #" + orderId)))
-                .withItems(orderDao.findItems(c, orderId))
+                .withDetails(orderDao.findItems(c, orderId), dao.findHistory(c, orderId))
                 .withoutToken());
     }
 
     private OnlineOrder find(Connection c, String token) throws SQLException {
         OnlineOrder o = dao.findByToken(c, token).orElseThrow(() -> ApiException.notFound("Không tìm thấy đơn hàng"));
-        return withExpiry(o).withItems(orderDao.findItems(c, o.orderId()));
+        return withExpiry(o).withDetails(orderDao.findItems(c, o.orderId()), dao.findHistory(c, o.orderId()));
     }
 
     private OnlineOrder withExpiry(OnlineOrder o) {

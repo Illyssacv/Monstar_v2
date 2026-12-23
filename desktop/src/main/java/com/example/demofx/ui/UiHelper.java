@@ -140,6 +140,25 @@ public final class UiHelper {
         return res.isPresent() && res.get() == ButtonType.OK;
     }
 
+    /** Hỏi lý do: chọn sẵn hoặc tự gõ. Rỗng nếu người dùng đóng hộp thoại hoặc không nhập gì. */
+    public static Optional<String> askReason(String title, String message, String okText, String... suggestions) {
+        ComboBox<String> reason = new ComboBox<>();
+        reason.getItems().addAll(suggestions);
+        reason.setEditable(true);
+        reason.setMaxWidth(Double.MAX_VALUE);
+        reason.setPromptText("Chọn hoặc gõ lý do...");
+
+        ButtonType ok = new ButtonType(okText, ButtonBar.ButtonData.OK_DONE);
+        Dialog<String> dialog = new Dialog<>();
+        dialog.setTitle(title);
+        dialog.getDialogPane().getButtonTypes().addAll(ok, new ButtonType("Không hủy", ButtonBar.ButtonData.CANCEL_CLOSE));
+        dialog.getDialogPane().setContent(new VBox(10, new Label(message), reason));
+        dialog.getDialogPane().setPrefWidth(420);
+        dialog.getDialogPane().lookupButton(ok).disableProperty().bind(reason.getEditor().textProperty().map(String::isBlank));
+        dialog.setResultConverter(b -> b == ok ? reason.getEditor().getText().trim() : null);
+        return dialog.showAndWait();
+    }
+
     public static Label badge(String text, String styleClass) {
         Label l = new Label(text);
         l.getStyleClass().add(styleClass);

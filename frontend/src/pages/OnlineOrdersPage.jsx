@@ -1,18 +1,27 @@
 import { useState } from 'react'
 import { api, qs } from '../api/client'
 import { useApi } from '../api/useApi'
+import { CancelOrderDialog } from '../components/CancelOrderDialog'
 import { DataTable } from '../components/DataTable'
 import { useFeedback } from '../components/FeedbackContext'
 import { Badge, Card, LoadError, PageHeader } from '../components/ui'
 import { dateTime, money } from '../lib/format'
-import { ORDER_STATUS, PAYMENT_LABELS } from '../lib/labels'
+import { isOpen, ORDER_STATUS, PAYMENT_LABELS } from '../lib/labels'
 
-/** Đơn khách đặt trên web (storefront/): gọi xác nhận, giao hàng, rồi hoàn tất hoặc hủy (Cashier+). */
+/** Bước kế tiếp của mỗi trạng thái: nút chính trên đơn. */
+const NEXT_STEP = {
+  PENDING: { status: 'CONFIRMED', action: 'Xác nhận đơn', done: 'Đã xác nhận đơn' },
+  CONFIRMED: { status: 'SHIPPING', action: 'Bắt đầu giao', done: 'Đơn đang được giao:' },
+  SHIPPING: { status: 'PAID', action: 'Đã giao, đã thu tiền', done: 'Đã hoàn tất đơn' },
+}
+
+/** Đơn khách đặt trên web (storefront/): gọi xác nhận → giao hàng → thu tiền, hoặc hủy kèm lý do (Cashier+). */
 export default function OnlineOrdersPage() {
   const feedback = useFeedback()
-  const [status, setStatus] = useState('PENDING')
+  const [status, setStatus] = useState('OPEN')
   const [selectedId, setSelectedId] = useState(null)
   const [busy, setBusy] = useState(false)
+  const [cancelling, setCancelling] = useState(null)
 
   const orders = useApi('/online-orders' + qs({ status }), { live: ['orders'] })
   const selected = orders.data?.find((o) => o.orderId === selectedId)
@@ -21,12 +30,21 @@ export default function OnlineOrdersPage() {
 
   const { reload } = orders
 
-  async function finish(newStatus, question, done) {
-    if (!(await feedback.confirm(question))) return
+  async function moveTo(order, step) {
+    // Chỉ hỏi lại ở bước thu tiền; các bước trước làm liền tay
+    if (step.status === 'PAID') {
+      const ok = await feedback.confirm({
+        title: 'Hoàn tất đơn',
+        message: `Đã giao đơn ${order.code} và thu đủ ${money(order.finalAmount)}?`,
+        action: 'Hoàn tất đơn',
+        tone: 'primary',
+      })
+      if (!ok) return
+    }
     setBusy(true)
     try {
-      await api.put(`/orders/${selected.orderId}/status`, { status: newStatus })
-      feedback.success(done)
+      await api.put(`/orders/${order.orderId}/status`, { status: step.status })
+      feedback.success(`${step.done} ${order.code}`)
     } catch (err) {
       feedback.error(err.message)
     }
@@ -34,37 +52,26 @@ export default function OnlineOrdersPage() {
     reload()
   }
 
-  const complete = () =>
-    finish(
-      'PAID',
-      {
-        title: 'Hoàn tất đơn',
-        message: `Đã giao đơn ${selected.code} và thu đủ ${money(selected.finalAmount)}?`,
-        action: 'Hoàn tất đơn',
-        tone: 'primary',
-      },
-      `Đã hoàn tất đơn ${selected.code}`,
-    )
+  async function cancel(reason) {
+    await api.put(`/orders/${cancelling.orderId}/status`, { status: 'CANCELLED', reason })
+    feedback.success(`Đã hủy đơn ${cancelling.code} và hoàn kho.`)
+    setCancelling(null)
+    reload()
+  }
 
-  const cancel = () =>
-    finish(
-      'CANCELLED',
-      {
-        title: 'Hủy đơn',
-        message: `Hủy đơn ${selected.code}? Hàng sẽ được hoàn lại kho.`,
-        action: 'Hủy đơn',
-      },
-      `Đã hủy đơn ${selected.code} và hoàn kho.`,
-    )
+  const nextStep = NEXT_STEP[selected?.status]
 
   return (
     <>
       <PageHeader title="Đơn online" />
       <div className="toolbar">
         <select aria-label="Trạng thái" value={status} onChange={(e) => setStatus(e.target.value)}>
-          <option value="PENDING">Chờ xử lý</option>
-          <option value="PAID">{ORDER_STATUS.PAID.label}</option>
-          <option value="CANCELLED">{ORDER_STATUS.CANCELLED.label}</option>
+          <option value="OPEN">Chưa xong</option>
+          {Object.entries(ORDER_STATUS).map(([value, { label }]) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
           <option value="">Mọi trạng thái</option>
         </select>
         <button type="button" className="btn btn-ghost" onClick={reload}>
@@ -79,7 +86,7 @@ export default function OnlineOrdersPage() {
             rows={orders.data}
             rowKey={(o) => o.orderId}
             loading={orders.loading && !orders.data}
-            empty={status === 'PENDING' ? 'Không có đơn nào đang chờ' : 'Không có đơn online'}
+            empty={status === 'OPEN' ? 'Không có đơn nào cần xử lý' : 'Không có đơn online'}
             onRowClick={(o) => setSelectedId(o.orderId)}
             rowClass={(o) => (o.orderId === selectedId ? 'is-selected' : '')}
             columns={[
@@ -115,13 +122,17 @@ export default function OnlineOrdersPage() {
           {selected && (
             <>
               <div>
+                <Badge of={ORDER_STATUS[selected.status]} />
+              </div>
+              {selected.cancelReason && <p>Lý do hủy: {selected.cancelReason}</p>}
+              <div>
                 <div className="strong">{selected.recipientName}</div>
                 <a href={`tel:${selected.phone}`}>{selected.phone}</a>
                 <div>{selected.address}</div>
               </div>
               {selected.note && <p>Khách ghi chú: {selected.note}</p>}
               {selected.expiresAt && (
-                <p className="muted small">Tự hủy lúc {dateTime(selected.expiresAt)} nếu chưa hoàn tất.</p>
+                <p className="muted small">Tự hủy lúc {dateTime(selected.expiresAt)} nếu chưa xác nhận.</p>
               )}
               <LoadError of={detail} />
               <ul className="order-items">
@@ -136,15 +147,27 @@ export default function OnlineOrdersPage() {
               <dl className="totals">
                 <dt>Thu khi giao</dt>
                 <dd>{PAYMENT_LABELS[selected.paymentMethod]}</dd>
+                <dt>Phí giao hàng</dt>
+                <dd>{selected.shippingFee > 0 ? money(selected.shippingFee) : 'Miễn phí'}</dd>
                 <dt className="total-big">Thành tiền</dt>
                 <dd className="total-big">{money(selected.finalAmount)}</dd>
               </dl>
-              {selected.status === 'PENDING' && (
+              {isOpen(selected.status) && (
                 <div className="actions">
-                  <button type="button" className="btn btn-primary" disabled={busy} onClick={complete}>
-                    Đã giao, đã thu tiền
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    disabled={busy}
+                    onClick={() => moveTo(selected, nextStep)}
+                  >
+                    {nextStep.action}
                   </button>
-                  <button type="button" className="btn btn-danger-ghost" disabled={busy} onClick={cancel}>
+                  <button
+                    type="button"
+                    className="btn btn-danger-ghost"
+                    disabled={busy}
+                    onClick={() => setCancelling(selected)}
+                  >
                     Hủy đơn
                   </button>
                 </div>
@@ -153,6 +176,7 @@ export default function OnlineOrdersPage() {
           )}
         </Card>
       </div>
+      {cancelling && <CancelOrderDialog order={cancelling} onCancel={cancel} onClose={() => setCancelling(null)} />}
     </>
   )
 }

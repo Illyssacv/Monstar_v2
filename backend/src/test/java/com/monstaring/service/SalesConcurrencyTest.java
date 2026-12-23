@@ -4,6 +4,7 @@ import com.monstaring.db.Database;
 import com.monstaring.dto.CheckoutRequest;
 import com.monstaring.dto.ShopOrderRequest;
 import com.monstaring.http.ApiException;
+import com.monstaring.model.StatusStep;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -14,6 +15,7 @@ import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
+import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
@@ -51,12 +53,14 @@ class SalesConcurrencyTest {
         try (Connection c = connect()) {
             c.createStatement().execute("CREATE SCHEMA " + SCHEMA);
             c.createStatement().execute("SET search_path TO " + SCHEMA);
-            for (String file : List.of("01_schema.sql", "02_seed.sql", "03_online_shop.sql")) {
+            for (String file : List.of("01_schema.sql", "02_seed.sql", "03_online_shop.sql", "04_delivery.sql")) {
                 c.createStatement().execute(Files.readString(Path.of("../database", file)));
             }
         }
         String url = System.getenv("TEST_DB_URL");
         registry.add("spring.datasource.url", () -> url + (url.contains("?") ? "&" : "?") + "currentSchema=" + SCHEMA);
+        registry.add("shop.shipping-fee", () -> "25000");
+        registry.add("shop.free-shipping-from", () -> "500000");
     }
 
     @AfterAll
@@ -76,6 +80,7 @@ class SalesConcurrencyTest {
         execute("DELETE FROM orders");
         execute("DELETE FROM inventory_transactions");
         execute("UPDATE products SET stock_quantity = 20");
+        execute("DELETE FROM customers WHERE id > 3");
     }
 
     @Test
@@ -144,12 +149,76 @@ class SalesConcurrencyTest {
         assertEquals(8, stock(PRODUCT));
 
         // Tự hủy chạy ở nhiều nơi, đúng lúc nhân viên hoàn tất một đơn
-        together(5, i -> i == 0 ? () -> orders.changeStatus(ids.getFirst(), "PAID", EMPLOYEE) : () -> shop.cancelExpired());
+        together(5, i -> i == 0 ? () -> orders.changeStatus(ids.getFirst(), "PAID", null, EMPLOYEE) : () -> shop.cancelExpired());
 
         String first = shop.get(ids.getFirst()).status();
         assertEquals("PAID".equals(first) ? 16 : 18, stock(PRODUCT));
         assertEquals("CANCELLED", shop.get(ids.get(1)).status());
         assertEquals("PENDING", shop.get(ids.getLast()).status(), "đơn chưa quá hạn thì giữ nguyên");
+    }
+
+    @Test
+    void confirmedOrderIsNeverAutoCancelled() throws Exception {
+        var line = List.of(new CheckoutRequest.Line(PRODUCT, 1));
+        List<Integer> ids = new ArrayList<>();
+        for (int i = 0; i < 10; i++) ids.add(shop.placeOrder(online("091500000" + i, null, line)).orderId());
+        execute("UPDATE orders SET created_at = now() - interval '100 hours'");
+
+        // Nhân viên xác nhận từng đơn đúng lúc tác vụ tự hủy đang chạy
+        var results = together(13, i -> i < 10
+                ? () -> orders.changeStatus(ids.get(i), "CONFIRMED", null, EMPLOYEE) : () -> shop.cancelExpired());
+        int confirmed = 0;
+        for (int i = 0; i < 10; i++) {
+            boolean ok = results.get(i) == null;
+            assertEquals(ok ? "CONFIRMED" : "CANCELLED", shop.get(ids.get(i)).status());
+            if (ok) confirmed++;
+        }
+        assertEquals(20 - confirmed, stock(PRODUCT));
+
+        assertEquals(0, shop.cancelExpired(), "đơn đã xác nhận không còn hạn tự hủy");
+    }
+
+    @Test
+    void orderGoesThroughDeliverySteps() throws Exception {
+        var placed = shop.placeOrder(online("0916000000", null, List.of(new CheckoutRequest.Line(OTHER_PRODUCT, 2))));
+        int id = placed.orderId();
+        assertEquals(new BigDecimal(25_000), placed.shippingFee());
+        assertEquals(new BigDecimal(44_000 + 25_000), placed.finalAmount());
+
+        orders.changeStatus(id, "CONFIRMED", null, EMPLOYEE);
+        assertThrows(ApiException.class, () -> shop.cancel(placed.trackingToken()), "đã xác nhận thì khách phải gọi cửa hàng");
+        assertThrows(ApiException.class, () -> orders.delete(id), "đơn chưa xong thì không ẩn được");
+        orders.changeStatus(id, "SHIPPING", null, EMPLOYEE);
+        assertThrows(ApiException.class, () -> orders.changeStatus(id, "CONFIRMED", null, EMPLOYEE), "không đi lùi");
+        orders.changeStatus(id, "PAID", null, EMPLOYEE);
+        assertEquals(4, number("SELECT loyalty_points FROM customers WHERE phone = '0916000000'"), "phí giao không tính điểm");
+        assertEquals(List.of("PENDING", "CONFIRMED", "SHIPPING", "PAID"),
+                shop.track(placed.trackingToken()).history().stream().map(StatusStep::status).toList());
+
+        orders.changeStatus(id, "CANCELLED", "Khách trả hàng", EMPLOYEE);
+        assertEquals("Khách trả hàng", shop.track(placed.trackingToken()).cancelReason());
+        assertEquals(0, number("SELECT loyalty_points FROM customers WHERE phone = '0916000000'"));
+        assertEquals(20, stock(OTHER_PRODUCT));
+        assertThrows(ApiException.class, () -> orders.changeStatus(id, "PAID", null, EMPLOYEE), "đã hủy thì thôi");
+    }
+
+    @Test
+    void cancellingAtAnyStepReturnsStockOnce() throws Exception {
+        var line = List.of(new CheckoutRequest.Line(PRODUCT, 3));
+        for (String step : List.of("PENDING", "CONFIRMED", "SHIPPING", "PAID")) {
+            int id = shop.placeOrder(online("0917000000", null, line)).orderId();
+            orders.changeStatus(id, step, null, EMPLOYEE);
+            assertEquals(17, stock(PRODUCT));
+            together(6, i -> () -> orders.changeStatus(id, "CANCELLED", "thử", EMPLOYEE));
+            assertEquals(20, stock(PRODUCT), "hủy ở bước " + step);
+        }
+    }
+
+    @Test
+    void largeOrderShipsFree() throws Exception {
+        var o = shop.placeOrder(online("0918000000", null, List.of(new CheckoutRequest.Line(PRODUCT, 2))));
+        assertEquals(0, o.shippingFee().signum());
+        assertEquals(new BigDecimal(840_000), o.finalAmount());
     }
 
     // ---------- Helper ----------

@@ -1,13 +1,15 @@
 import { useRef, useState } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router'
 import { api } from '../lib/api'
+import { Totals } from '../components/Totals'
 import { money } from '../lib/format'
+import { useOrders } from '../lib/orders'
 import { PAYMENTS, useShop } from '../lib/shop'
-import { rememberOrder } from '../lib/storage'
 import { newTrackingToken } from '../lib/token'
 
 export default function CheckoutPage() {
-  const { products, cart, total, error: loadError, clearCart, reload } = useShop()
+  const { products, cart, total, shipping, payable, error: loadError, clearCart, reload } = useShop()
+  const { remember } = useOrders()
   const navigate = useNavigate()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
@@ -25,14 +27,14 @@ export default function CheckoutPage() {
       const body = {
         ...form,
         phone: form.phone.replace(/[\s.-]/g, ''),
-        expectedTotal: total,
+        expectedTotal: payable,
         items: cart.map((l) => ({ productId: l.product.id, quantity: l.quantity })),
       }
       // Mạng rớt rồi bấm gửi lại đúng đơn đó: dùng lại mã cũ để cửa hàng không nhận hai đơn
       const content = JSON.stringify(body)
       if (attempt.current?.content !== content) attempt.current = { content, trackingToken: newTrackingToken() }
       const order = await api.post('/shop/orders', { ...body, trackingToken: attempt.current.trackingToken })
-      rememberOrder(order)
+      remember(order)
       navigate(`/orders/${order.trackingToken}`, { replace: true, state: { justPlaced: true } })
       clearCart()
       reload()
@@ -96,11 +98,7 @@ export default function CheckoutPage() {
               </li>
             ))}
           </ul>
-          <dl>
-            <dt>Tổng cộng</dt>
-            <dd className="price price-large">{money(total)}</dd>
-          </dl>
-          <p className="muted">Chưa gồm phí giao hàng, cửa hàng sẽ báo khi gọi xác nhận.</p>
+          <Totals goods={total} shipping={shipping} total={payable} />
           {error && (
             <div className="notice notice-error" role="alert">
               <span>

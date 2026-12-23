@@ -1,12 +1,14 @@
 import { useState } from 'react'
+import { Link } from 'react-router'
 import { api, qs } from '../api/client'
 import { useApi } from '../api/useApi'
 import { useAuth } from '../auth/AuthContext'
+import { CancelOrderDialog } from '../components/CancelOrderDialog'
 import { DataTable } from '../components/DataTable'
 import { useFeedback } from '../components/FeedbackContext'
 import { Badge, Card, LoadError, PageHeader } from '../components/ui'
 import { dateTime, firstDayOfMonth, money, today } from '../lib/format'
-import { ORDER_STATUS, PAYMENT_LABELS } from '../lib/labels'
+import { isOpen, ORDER_STATUS, PAYMENT_LABELS } from '../lib/labels'
 
 /** UC-07 Quản lý hóa đơn (Cashier+ xem & hủy; Manager xóa mềm). */
 export default function OrdersPage() {
@@ -15,6 +17,7 @@ export default function OrdersPage() {
   const [draft, setDraft] = useState(() => ({ from: firstDayOfMonth(), to: today(), status: '', q: '' }))
   const [filter, setFilter] = useState(draft)
   const [selectedId, setSelectedId] = useState(null)
+  const [cancelling, setCancelling] = useState(null)
 
   const orders = useApi('/orders' + qs(filter), { live: ['orders'] })
   const detail = useApi(selectedId && `/orders/${selectedId}`, { live: ['orders'] })
@@ -44,6 +47,14 @@ export default function OrdersPage() {
     } catch (err) {
       feedback.error(err.message)
     }
+    orders.reload()
+    detail.reload()
+  }
+
+  async function cancelOnline(reason) {
+    await api.put(`/orders/${cancelling.id}/status`, { status: 'CANCELLED', reason })
+    feedback.success(`Đã hủy hóa đơn ${cancelling.code} và hoàn kho.`)
+    setCancelling(null)
     orders.reload()
     detail.reload()
   }
@@ -151,16 +162,31 @@ export default function OrdersPage() {
                 <dd>{money(order.totalAmount)}</dd>
                 <dt>Giảm giá</dt>
                 <dd>{order.discount > 0 ? `-${money(order.discount)}` : money(0)}</dd>
+                {order.shippingFee > 0 && (
+                  <>
+                    <dt>Phí giao hàng</dt>
+                    <dd>{money(order.shippingFee)}</dd>
+                  </>
+                )}
                 <dt className="total-big">Thành tiền</dt>
                 <dd className="total-big">{money(order.finalAmount)}</dd>
               </dl>
               <div className="actions">
                 {order.status === 'PAID' && (
-                  <button type="button" className="btn btn-danger" onClick={cancel}>
+                  <button
+                    type="button"
+                    className="btn btn-danger"
+                    onClick={order.online ? () => setCancelling(order) : cancel}
+                  >
                     Hủy hóa đơn
                   </button>
                 )}
-                {isManager && order.status !== 'PENDING' && (
+                {isOpen(order.status) && (
+                  <Link to="/online-orders" className="btn btn-primary">
+                    Xử lý ở Đơn online
+                  </Link>
+                )}
+                {isManager && !isOpen(order.status) && (
                   <button type="button" className="btn btn-ghost" onClick={remove}>
                     Xóa (ẩn)
                   </button>
@@ -170,6 +196,9 @@ export default function OrdersPage() {
           )}
         </Card>
       </div>
+      {cancelling && (
+        <CancelOrderDialog order={cancelling} onCancel={cancelOnline} onClose={() => setCancelling(null)} />
+      )}
     </>
   )
 }

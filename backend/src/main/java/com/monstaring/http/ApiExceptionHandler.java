@@ -80,6 +80,10 @@ public class ApiExceptionHandler {
             case "23514" -> error(400, "Giá trị không hợp lệ: " + detail(e));
             case "22001" -> error(400, "Nội dung nhập quá dài");
             case "22003" -> error(400, "Con số nhập vào quá lớn");
+            case "42P01", "42703" -> {      // thiếu bảng / cột
+                log.error("Database chưa được nâng cấp", e);
+                yield error(500, "Database chưa được nâng cấp, hãy chạy các file còn thiếu trong thư mục database");
+            }
             default -> {
                 log.error("Lỗi cơ sở dữ liệu", e);
                 yield error(500, "Lỗi cơ sở dữ liệu");

@@ -10,6 +10,7 @@ import com.monstaring.dto.StatusRequest;
 import com.monstaring.model.OnlineOrder;
 import com.monstaring.model.Order;
 import com.monstaring.model.OrderItem;
+import com.monstaring.model.OrderStatus;
 import com.monstaring.model.Role;
 import javafx.collections.FXCollections;
 import javafx.geometry.Pos;
@@ -29,11 +30,9 @@ import java.util.Map;
  */
 public class OrdersView extends VBox {
 
-    private static final Map<String, String> STATUS_LABELS = Map.of(
-            "PAID", "Đã thanh toán",
-            "PENDING", "Chờ",
-            "CANCELLED", "Đã hủy"
-    );
+    private static final String[] CANCEL_REASONS = {
+            "Không liên lạc được khách", "Khách đổi ý", "Hết hàng", "Ngoài khu vực giao hàng", "Khách không nhận hàng"
+    };
 
     private final SessionContext session;
     private final Label banner = UiHelper.banner();
@@ -41,7 +40,7 @@ public class OrdersView extends VBox {
     private final DatePicker toPicker = new DatePicker(LocalDate.now());
     private final ComboBox<String> statusCombo = new ComboBox<>();
     private final TextField queryField = new TextField();
-    private final Button pendingBtn = UiHelper.ghostBtn("");
+    private final Button openBtn = UiHelper.ghostBtn("");
     private final TableView<Order> table = new TableView<>();
     private final VBox detailCard = new VBox(10);
     private boolean refreshing;
@@ -50,12 +49,14 @@ public class OrdersView extends VBox {
         this.session = session;
         UiHelper.pad(this);
 
-        statusCombo.getItems().addAll("", "PAID", "PENDING", "CANCELLED");
+        statusCombo.getItems().addAll("", OrderStatus.OPEN);
+        for (OrderStatus status : OrderStatus.values()) statusCombo.getItems().add(status.name());
         statusCombo.setValue("");
         statusCombo.setConverter(new StringConverter<>() {
             @Override
             public String toString(String s) {
-                return (s == null || s.isEmpty()) ? "Mọi trạng thái" : STATUS_LABELS.getOrDefault(s, s);
+                if (OrderStatus.OPEN.equals(s)) return "Đơn chưa xong";
+                return (s == null || s.isEmpty()) ? "Mọi trạng thái" : OrderStatus.labelOf(s);
             }
 
             @Override
@@ -70,21 +71,22 @@ public class OrdersView extends VBox {
 
         Button filterBtn = UiHelper.primaryBtn("Lọc");
         filterBtn.setOnAction(e -> load());
+        filterBtn.setMinWidth(USE_PREF_SIZE);
 
         HBox toolbar = new HBox(8, fromPicker, toPicker, statusCombo, queryField, filterBtn);
         toolbar.setAlignment(Pos.CENTER_LEFT);
 
-        // Lọc "Chờ" thì hiện mọi đơn chờ bất kể ngày, để đơn từ tháng trước không bị bỏ sót
+        // Lọc đơn chưa xong thì hiện hết bất kể ngày, để đơn từ tháng trước không bị bỏ sót
         statusCombo.valueProperty().addListener((obs, o, status) -> {
-            fromPicker.setDisable("PENDING".equals(status));
-            toPicker.setDisable("PENDING".equals(status));
+            fromPicker.setDisable(ignoresDates());
+            toPicker.setDisable(ignoresDates());
         });
-        pendingBtn.setOnAction(e -> {
-            statusCombo.setValue("PENDING");
+        openBtn.setOnAction(e -> {
+            statusCombo.setValue(OrderStatus.OPEN);
             queryField.clear();
             load();
         });
-        pendingBtn.setVisible(false);
+        openBtn.setVisible(false);
 
         buildTable();
         detailCard.getStyleClass().add("card");
@@ -96,7 +98,7 @@ public class OrdersView extends VBox {
         HBox.setHgrow(table, Priority.ALWAYS);
         VBox.setVgrow(split, Priority.ALWAYS);
 
-        getChildren().addAll(UiHelper.pageHeader("Hóa đơn", pendingBtn), toolbar, banner, split);
+        getChildren().addAll(UiHelper.pageHeader("Hóa đơn", openBtn), toolbar, banner, split);
         load();
         session.live().refresh(this, this::load, LiveUpdates.ORDERS);
     }
@@ -126,7 +128,7 @@ public class OrdersView extends VBox {
                     case "CANCELLED" -> "badge-danger";
                     default -> "badge-neutral";
                 };
-                setGraphic(UiHelper.badge(STATUS_LABELS.getOrDefault(status, status), cls));
+                setGraphic(UiHelper.badge(OrderStatus.labelOf(status), cls));
             }
         });
         table.getColumns().add(statusCol);
@@ -156,7 +158,7 @@ public class OrdersView extends VBox {
 
         Label meta = new Label(FormatUtil.dateTime(d.createdAt())
                 + " · " + d.paymentMethod()
-                + " · " + STATUS_LABELS.getOrDefault(d.status(), d.status()));
+                + " · " + OrderStatus.labelOf(d.status()));
         meta.getStyleClass().add("muted");
         meta.setWrapText(true);
 
@@ -171,7 +173,10 @@ public class OrdersView extends VBox {
         }
 
         HBox rowTotal = new HBox(new Label("Tổng"), UiHelper.spacer(), new Label(FormatUtil.money(d.totalAmount())));
-        HBox rowDiscount = new HBox(new Label("Giảm giá"), UiHelper.spacer(), new Label("-" + FormatUtil.money(d.discount())));
+        HBox rowDiscount = new HBox(new Label("Giảm giá"), UiHelper.spacer(), new Label(d.discount().signum() > 0 ? "-" + FormatUtil.money(d.discount()) : FormatUtil.money(0)));
+        HBox rowShipping = new HBox(new Label("Phí giao hàng"), UiHelper.spacer(), new Label(FormatUtil.money(d.shippingFee())));
+        rowShipping.setVisible(d.online());
+        rowShipping.setManaged(d.online());
         Label finTitle = new Label("Thành tiền");
         finTitle.getStyleClass().add("total-big");
         Label finVal = new Label(FormatUtil.money(d.finalAmount()));
@@ -179,22 +184,21 @@ public class OrdersView extends VBox {
         HBox rowFinal = new HBox(finTitle, UiHelper.spacer(), finVal);
 
         HBox actions = new HBox(8);
-        // Đơn chờ là đơn khách đặt trên web: gọi xác nhận, giao hàng rồi hoàn tất hoặc hủy
         VBox delivery = new VBox(4);
-        if ("PENDING".equals(d.status())) {
-            loadDelivery(d.id(), delivery);
-            Button completeBtn = UiHelper.primaryBtn("Đã giao, đã thu tiền");
-            completeBtn.setOnAction(e -> completeOrder(d));
-            Button cancelBtn = UiHelper.dangerBtn("Hủy đơn");
-            cancelBtn.setOnAction(e -> cancelOrder(d));
-            actions.getChildren().addAll(completeBtn, cancelBtn);
+        if (d.online()) loadDelivery(d.id(), delivery);
+        // Đơn khách đặt trên web: gọi xác nhận → giao hàng → thu tiền, hoặc hủy kèm lý do
+        switch (OrderStatus.valueOf(d.status())) {
+            case PENDING -> actions.getChildren().add(stepButton(d, OrderStatus.CONFIRMED, "Xác nhận đơn"));
+            case CONFIRMED -> actions.getChildren().add(stepButton(d, OrderStatus.SHIPPING, "Bắt đầu giao"));
+            case SHIPPING -> actions.getChildren().add(stepButton(d, OrderStatus.PAID, "Đã giao, đã thu tiền"));
+            default -> { }
         }
-        if ("PAID".equals(d.status())) {
-            Button cancelBtn = UiHelper.dangerBtn("Hủy hóa đơn");
+        if (!"CANCELLED".equals(d.status())) {
+            Button cancelBtn = UiHelper.dangerBtn(d.online() ? "Hủy đơn" : "Hủy hóa đơn");
             cancelBtn.setOnAction(e -> cancelOrder(d));
             actions.getChildren().add(cancelBtn);
         }
-        if (session.can(Role.MANAGER) && !"PENDING".equals(d.status())) {
+        if (session.can(Role.MANAGER) && !OrderStatus.isOpen(d.status())) {
             Button delBtn = UiHelper.ghostBtn("Xóa (ẩn)");
             delBtn.setOnAction(e -> deleteOrder(d));
             actions.getChildren().add(delBtn);
@@ -207,6 +211,7 @@ public class OrdersView extends VBox {
                 itemTable,
                 rowTotal,
                 rowDiscount,
+                rowShipping,
                 rowFinal,
                 actions
         );
@@ -220,8 +225,9 @@ public class OrdersView extends VBox {
                     name.setStyle("-fx-font-weight: bold;");
                     box.getChildren().addAll(name, new Label(o.address()));
                     if (o.expiresAt() != null) {
-                        box.getChildren().add(new Label("Tự hủy lúc " + FormatUtil.dateTime(o.expiresAt()) + " nếu chưa hoàn tất"));
+                        box.getChildren().add(new Label("Tự hủy lúc " + FormatUtil.dateTime(o.expiresAt()) + " nếu chưa xác nhận"));
                     }
+                    if (o.cancelReason() != null) box.getChildren().add(new Label("Lý do hủy: " + o.cancelReason()));
                     if (o.note() != null) box.getChildren().add(new Label("Khách ghi chú: " + o.note()));
                     box.getChildren().forEach(n -> {
                         ((Label) n).setWrapText(true);
@@ -232,28 +238,33 @@ public class OrdersView extends VBox {
         );
     }
 
-    private void completeOrder(Order o) {
-        if (!UiHelper.confirm("Hoàn tất đơn", "Đã giao đơn " + o.code() + " và thu đủ "
-                + FormatUtil.money(o.finalAmount()) + "?")) return;
-        UiHelper.hideBanner(banner);
-        FxAsync.run(
-                () -> session.api().put("/orders/" + o.id() + "/status", new StatusRequest("PAID"), Order.class),
-                updated -> {
-                    UiHelper.showSuccess(banner, "Đã hoàn tất đơn " + updated.code());
-                    renderDetail(updated);
-                    load();
-                },
-                err -> UiHelper.showError(banner, err)
-        );
+    private Button stepButton(Order o, OrderStatus next, String text) {
+        Button btn = UiHelper.primaryBtn(text);
+        btn.setOnAction(e -> {
+            // Chỉ hỏi lại ở bước thu tiền; các bước trước làm liền tay
+            if (next == OrderStatus.PAID && !UiHelper.confirm("Hoàn tất đơn", "Đã giao đơn " + o.code() + " và thu đủ "
+                    + FormatUtil.money(o.finalAmount()) + "?")) return;
+            changeStatus(o, next, null, "Đơn " + o.code() + ": " + next.label().toLowerCase());
+        });
+        return btn;
     }
 
     private void cancelOrder(Order o) {
-        if (!UiHelper.confirm("Hủy hóa đơn", "Hủy hóa đơn " + o.code() + "? Hàng sẽ được hoàn lại kho.")) return;
+        String done = "Đã hủy hóa đơn " + o.code() + " và hoàn kho.";
+        if (o.online()) {
+            UiHelper.askReason("Hủy đơn " + o.code(), "Lý do hủy (khách xem được). Hàng sẽ được hoàn lại kho.",
+                    "Hủy đơn", CANCEL_REASONS).ifPresent(reason -> changeStatus(o, OrderStatus.CANCELLED, reason, done));
+        } else if (UiHelper.confirm("Hủy hóa đơn", "Hủy hóa đơn " + o.code() + "? Hàng sẽ được hoàn lại kho.")) {
+            changeStatus(o, OrderStatus.CANCELLED, null, done);
+        }
+    }
+
+    private void changeStatus(Order o, OrderStatus next, String reason, String done) {
         UiHelper.hideBanner(banner);
         FxAsync.run(
-                () -> session.api().put("/orders/" + o.id() + "/status", new StatusRequest("CANCELLED"), Order.class),
+                () -> session.api().put("/orders/" + o.id() + "/status", new StatusRequest(next.name(), reason), Order.class),
                 updated -> {
-                    UiHelper.showSuccess(banner, "Đã hủy hóa đơn " + updated.code() + " và hoàn kho.");
+                    UiHelper.showSuccess(banner, done);
                     renderDetail(updated);
                     load();
                 },
@@ -276,23 +287,28 @@ public class OrdersView extends VBox {
     }
 
     private void load() {
-        loadPendingCount();
-        if ("PENDING".equals(statusCombo.getValue())) {
+        loadOpenCount();
+        if (ignoresDates()) {
             loadOrders(LocalDate.EPOCH, LocalDate.now());
         } else {
             loadOrders(fromPicker.getValue(), toPicker.getValue());
         }
     }
 
-    private void loadPendingCount() {
-        String query = ApiClient.qs(Map.of("from", LocalDate.EPOCH, "status", "PENDING"));
+    private boolean ignoresDates() {
+        String status = statusCombo.getValue();
+        return OrderStatus.OPEN.equals(status) || (status != null && !status.isEmpty() && OrderStatus.isOpen(status));
+    }
+
+    private void loadOpenCount() {
+        String query = ApiClient.qs(Map.of("from", LocalDate.EPOCH, "status", OrderStatus.OPEN));
         FxAsync.run(
                 () -> session.api().get("/orders" + query, new TypeReference<List<Order>>() {}),
                 list -> {
-                    pendingBtn.setText(list.size() + " đơn online chờ xử lý");
-                    pendingBtn.setVisible(!list.isEmpty());
+                    openBtn.setText(list.size() + " đơn online chưa xong");
+                    openBtn.setVisible(!list.isEmpty());
                 },
-                err -> pendingBtn.setVisible(false)   // lỗi kết nối đã được báo khi tải danh sách
+                err -> openBtn.setVisible(false)   // lỗi kết nối đã được báo khi tải danh sách
         );
     }
 

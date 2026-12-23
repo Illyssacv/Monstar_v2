@@ -1,6 +1,8 @@
 package com.monstaring.dao;
 
 import com.monstaring.model.OnlineOrder;
+import com.monstaring.model.OrderStatus;
+import com.monstaring.model.StatusStep;
 
 import org.springframework.stereotype.Repository;
 
@@ -18,9 +20,11 @@ public class OnlineOrderDao {
 
     private static final String SELECT = """
             SELECT o.id, oo.tracking_token, o.code, o.status, oo.recipient_name, oo.phone, oo.address,
-                   o.note, o.payment_method, o.final_amount, o.created_at
+                   o.note, o.payment_method, o.final_amount - o.total_amount + o.discount AS shipping_fee,
+                   o.final_amount, o.created_at, h.note AS cancel_reason
             FROM online_orders oo
             JOIN orders o ON o.id = oo.order_id
+            LEFT JOIN online_order_history h ON h.order_id = o.id AND h.status = 'CANCELLED'
             WHERE o.deleted = FALSE
             """;
 
@@ -34,6 +38,29 @@ public class OnlineOrderDao {
             ps.setString(4, phone);
             ps.setString(5, address);
             ps.executeUpdate();
+        }
+    }
+
+    public void addHistory(Connection c, int orderId, String status, String note, int employeeId) throws SQLException {
+        String sql = "INSERT INTO online_order_history (order_id, status, note, employee_id) VALUES (?, ?, ?, ?)";
+        try (PreparedStatement ps = c.prepareStatement(sql)) {
+            ps.setInt(1, orderId);
+            ps.setString(2, status);
+            ps.setString(3, note);
+            ps.setInt(4, employeeId);
+            ps.executeUpdate();
+        }
+    }
+
+    public List<StatusStep> findHistory(Connection c, int orderId) throws SQLException {
+        String sql = "SELECT status, created_at FROM online_order_history WHERE order_id = ? ORDER BY created_at";
+        try (PreparedStatement ps = c.prepareStatement(sql)) {
+            ps.setInt(1, orderId);
+            try (ResultSet rs = ps.executeQuery()) {
+                List<StatusStep> list = new ArrayList<>();
+                while (rs.next()) list.add(new StatusStep(rs.getString(1), rs.getObject(2, OffsetDateTime.class)));
+                return list;
+            }
         }
     }
 
@@ -103,17 +130,18 @@ public class OnlineOrderDao {
         }
     }
 
-    /** Đơn chờ xử lý lên trước (cũ nhất trước), rồi tới các đơn đã xong mới nhất. */
+    /** Đơn chưa xong lên trước (cũ nhất trước), rồi tới các đơn đã xong mới nhất. */
     public List<OnlineOrder> findRecent(Connection c, String status, int limit) throws SQLException {
-        String sql = SELECT + (status != null ? " AND o.status = ?" : "") + """
-                 ORDER BY (o.status = 'PENDING') DESC,
-                          CASE WHEN o.status = 'PENDING' THEN o.created_at END,
+        boolean open = OrderStatus.OPEN.equals(status);
+        String sql = SELECT + (open ? OrderDao.OPEN_ONLY : status != null ? " AND o.status = ?" : "") + """
+                 ORDER BY (o.status NOT IN ('PAID', 'CANCELLED')) DESC,
+                          CASE WHEN o.status NOT IN ('PAID', 'CANCELLED') THEN o.created_at END,
                           o.created_at DESC
                  LIMIT ?
                 """;
         try (PreparedStatement ps = c.prepareStatement(sql)) {
             int i = 1;
-            if (status != null) ps.setString(i++, status);
+            if (status != null && !open) ps.setString(i++, status);
             ps.setInt(i, limit);
             try (ResultSet rs = ps.executeQuery()) {
                 List<OnlineOrder> list = new ArrayList<>();
@@ -134,8 +162,11 @@ public class OnlineOrderDao {
                 rs.getString("address"),
                 rs.getString("note"),
                 rs.getString("payment_method"),
+                rs.getBigDecimal("shipping_fee"),
                 rs.getBigDecimal("final_amount"),
                 rs.getObject("created_at", OffsetDateTime.class),
+                null,
+                rs.getString("cancel_reason"),
                 null,
                 null);
     }
