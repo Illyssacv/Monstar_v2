@@ -93,17 +93,42 @@ class CarrierSyncTest extends DatabaseTest {
         ghtk("S1.A1.17373471", "", 12);
         assertEquals("CONFIRMED", status(o), "đang đến lấy thì hàng vẫn ở cửa hàng");
         ghtk("S1.A1.17373471", "", 123);
-        assertEquals("SHIPPING", status(o));
+        assertEquals("CONFIRMED", status(o), "shipper báo tạm thì chưa đổi trạng thái");
         ghtk("S1.A1.17373471", "", 3);
+        assertEquals("SHIPPING", status(o));
         ghtk("S1.A1.17373471", "", 4);
         ghtk("S1.A1.17373471", "", 45);
         assertEquals("SHIPPING", status(o), "shipper báo tạm thì chưa hoàn tất");
         ghtk("S1.A1.17373471", "", 5);
         assertEquals("PAID", status(o));
-        assertEquals(List.of("GHTK đã giao hàng", "GHTK đang giao hàng tới bạn", "GHTK đã lấy hàng", "GHTK đang đến lấy hàng"),
+        assertEquals(List.of("GHTK đã giao hàng", "GHTK: shipper báo đã giao hàng", "GHTK đang giao hàng tới bạn",
+                        "GHTK đã lấy hàng", "GHTK: shipper báo đã lấy hàng", "GHTK đang đến lấy hàng"),
                 shop.track(o.trackingToken()).updates().stream().map(OrderUpdate::message).toList());
         assertFalse(ghtk("S1.A1.17373471", "", 5), "GHTK gửi lại sau khi đơn đã xong");
         assertEquals(1, number("SELECT count(*) FROM online_order_history WHERE status = 'PAID'"));
+    }
+
+    @Test
+    void partialDeliveryWaitsForStaff() throws Exception {
+        OnlineOrder o = confirmed("GHTK", "444");
+        sync.receiveGhtk("444", "", GhtkTracker.event(5, null, null, 445_000L, true).orElseThrow());
+        assertEquals("SHIPPING", status(o));
+        assertEquals("GHTK đã giao một phần đơn hàng", shop.get(o.orderId()).attention());
+        ghtkOrders.put("444", "{\"status\":\"5\",\"modified\":\"2026-12-22 10:00:00\",\"pick_money\":445000}");
+        sync.poll();
+        assertEquals("SHIPPING", status(o), "lần tự kiểm tra sau không được hoàn tất đơn giao một phần");
+    }
+
+    @Test
+    void completesOnlyWhenCollectedMoneyMatches() throws Exception {
+        OnlineOrder wrong = confirmed("GHTK", "S1.555"), right = confirmed("GHTK", "S1.556");
+        ghtkOrders.put("S1.555", "{\"status\":\"5\",\"pick_money\":100000}");
+        ghtkOrders.put("S1.556", "{\"status\":\"5\",\"pick_money\":" + right.finalAmount() + "}");
+        sync.poll();
+        assertEquals("PAID", status(right));
+        assertEquals("SHIPPING", status(wrong));
+        assertEquals("GHTK đã giao, thu hộ 100.000 ₫ nhưng đơn là 445.000 ₫. Kiểm tra rồi bấm hoàn tất.",
+                shop.get(wrong.orderId()).attention());
     }
 
     @Test
@@ -189,7 +214,7 @@ class CarrierSyncTest extends DatabaseTest {
     }
 
     private boolean ghtk(String label, String partnerId, int status) throws Exception {
-        return sync.receiveGhtk(label, partnerId, GhtkTracker.event(status, null, "2026-12-22T10:00:00+07:00").orElseThrow());
+        return sync.receiveGhtk(label, partnerId, GhtkTracker.event(status, null, "2026-12-22T10:00:00+07:00", null, false).orElseThrow());
     }
 
     private String status(OnlineOrder o) throws Exception { return shop.get(o.orderId()).status(); }

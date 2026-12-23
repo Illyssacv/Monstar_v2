@@ -99,6 +99,6 @@ public class TrackingMoreTracker implements CarrierTracker {
         };
         if (step == null) return Optional.empty();
         String day = time != null && time.matches("\\d{4}-\\d{2}-\\d{2}.*") ? time.substring(0, 10) : null;
-        return Optional.of(new CarrierEvent(step, null, day, step == Step.DELIVERED));
+        return Optional.of(new CarrierEvent(step, null, day, true, null));
     }
 }

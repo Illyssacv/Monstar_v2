@@ -50,7 +50,7 @@ public class CarrierController {
 
     /**
      * GHTK gọi khi đơn đổi trạng thái. Đường dẫn đăng ký với GHTK có kèm {@code ?hash=<ghtk.webhook-secret>};
-     * ai không biết mã này thì bị từ chối. GHTK gửi lại nếu không nhận được 200.
+     * ai không biết mã này thì bị từ chối. GHTK chỉ gửi lại một lần nếu không nhận được 200, phần còn lại do lần tự kiểm tra định kỳ bù.
      */
     @PostMapping(path = "/ghtk/webhook", consumes = MediaType.APPLICATION_JSON_VALUE)
     public Map<String, Object> ghtkJson(@RequestParam(required = false) String hash, @RequestBody Map<String, Object> body)
@@ -76,7 +76,9 @@ public class CarrierController {
         } catch (NumberFormatException e) {
             throw ApiException.badRequest("status_id phải là số");
         }
-        var event = GhtkTracker.event(status, text(body, "reason"), text(body, "action_time"));
+        String cod = text(body, "pick_money");
+        var event = GhtkTracker.event(status, text(body, "reason"), text(body, "action_time"),
+                cod.matches("\\d{1,15}") ? Long.valueOf(cod) : null, text(body, "return_part_package").equals("1"));
         if (event.isPresent() && !sync.receiveGhtk(label, partner, event.get())) {
             log.info("Tin GHTK về vận đơn {} (mã {}) không khớp đơn nào đang giao", label, status);
         }

@@ -157,6 +157,17 @@ public class OnlineOrderDao {
         }
     }
 
+    public boolean hasCarrierUpdate(Connection c, int orderId, String key) throws SQLException {
+        String sql = "SELECT 1 FROM online_order_updates WHERE order_id = ? AND source_key = ?";
+        try (PreparedStatement ps = c.prepareStatement(sql)) {
+            ps.setInt(1, orderId);
+            ps.setString(2, key);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next();
+            }
+        }
+    }
+
     public void setAttention(Connection c, int orderId, String text) throws SQLException {
         try (PreparedStatement ps = c.prepareStatement("UPDATE online_orders SET attention = ? WHERE order_id = ?")) {
             ps.setString(1, text);

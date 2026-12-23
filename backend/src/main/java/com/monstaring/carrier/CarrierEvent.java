@@ -3,12 +3,14 @@ package com.monstaring.carrier;
 /**
  * Tin từ hãng vận chuyển, đã quy về các bước chung.
  *
- * @param step    bước hiện tại của kiện hàng
- * @param detail  chi tiết hãng gửi kèm (lý do hoãn, ...), có thể null
- * @param day     ngày xảy ra (yyyy-MM-dd), để phân biệt các lần hoãn / giao lại ở những ngày khác nhau; có thể null
- * @param settled hãng đã chốt kết quả giao, chứ không chỉ là shipper báo tạm
+ * @param step      bước hiện tại của kiện hàng
+ * @param detail    chi tiết hãng gửi kèm (lý do hoãn, ...), có thể null
+ * @param day       ngày xảy ra (yyyy-MM-dd), để phân biệt các lần hoãn / giao lại ở những ngày khác nhau; có thể null
+ * @param official  trạng thái chính thức của hãng; false là shipper báo tạm, có thể bị sửa lại nên chỉ để khách
+ *                  biết chứ không đổi trạng thái đơn
+ * @param collected tiền hãng thu hộ (COD), null nếu hãng không cho biết
  */
-public record CarrierEvent(Step step, String detail, String day, boolean settled) {
+public record CarrierEvent(Step step, String detail, String day, boolean official, Long collected) {
 
     public enum Step {
         ACCEPTED("đã tiếp nhận đơn", false, false),
@@ -20,6 +22,7 @@ public record CarrierEvent(Step step, String detail, String day, boolean settled
         DELIVERED("đã giao hàng", true, false),
         PICKUP_DELAYED("hẹn lấy hàng lại", false, false),
         // Các bước dưới cần nhân viên xử lý
+        PARTIALLY_DELIVERED("đã giao một phần đơn hàng", true, true),
         PICKUP_FAILED("không lấy được hàng", false, true),
         DELIVERY_FAILED("chưa giao được hàng", true, true),
         RETURNING("đang trả hàng về cửa hàng", true, true),
@@ -49,12 +52,12 @@ public record CarrierEvent(Step step, String detail, String day, boolean settled
 
     /** Khóa chống ghi trùng: hãng gửi lại webhook, hoặc webhook và lần tự kiểm tra cùng báo một bước. */
     public String key(String carrier) {
-        return carrier + ":" + step + (step.repeatable() && day != null ? ":" + day : "");
+        return carrier + ":" + step + (official ? "" : ":shipper") + (step.repeatable() && day != null ? ":" + day : "");
     }
 
     /** Câu hiện cho khách, ví dụ "GHTK hẹn giao lại: Không gọi được cho người nhận". */
     public String message(String carrier) {
-        String text = carrier + " " + step.text + (detail == null || detail.isBlank() ? "" : ": " + detail.trim());
+        String text = carrier + (official ? " " : ": shipper báo ") + step.text + (detail == null || detail.isBlank() ? "" : ": " + detail.trim());
         return text.length() <= 200 ? text : text.substring(0, 197) + "...";
     }
 }

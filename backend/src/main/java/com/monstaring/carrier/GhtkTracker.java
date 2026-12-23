@@ -54,7 +54,8 @@ public class GhtkTracker implements CarrierTracker {
                     continue;
                 }
                 JsonNode order = body.path("order");
-                event(order.path("status").asInt(0), null, order.path("modified").asString(null))
+                event(order.path("status").asInt(0), null, order.path("modified").asString(null),
+                        order.hasNonNull("pick_money") ? order.path("pick_money").asLong() : null, false)
                         .ifPresent(e -> events.put(code, e));
             } catch (Exception e) {
                 log.warn("Chưa tra được đơn GHTK {}: {}", code, e.getMessage());
@@ -67,16 +68,18 @@ public class GhtkTracker implements CarrierTracker {
      * Mã trạng thái GHTK → bước chung. Rỗng với mã không liên quan tới khách (chưa tiếp nhận,
      * đối soát trả hàng, bồi hoàn) và mã GHTK thêm sau này.
      *
-     * @param time thời điểm bắt đầu bằng yyyy-MM-dd, có thể null
+     * @param time      thời điểm bắt đầu bằng yyyy-MM-dd, có thể null
+     * @param collected tiền thu hộ, có thể null
+     * @param partial   GHTK báo đơn chỉ giao được một phần (return_part_package = 1)
      */
-    public static Optional<CarrierEvent> event(int status, String reason, String time) {
+    public static Optional<CarrierEvent> event(int status, String reason, String time, Long collected, boolean partial) {
         Step step = switch (status) {
             case 2 -> Step.ACCEPTED;
             case 12 -> Step.PICKING;
             case 3, 123 -> Step.PICKED_UP;
             case 4 -> Step.DELIVERING;
             case 10, 410 -> Step.DELAYED;
-            case 5, 6, 45 -> Step.DELIVERED;
+            case 5, 6, 45 -> partial ? Step.PARTIALLY_DELIVERED : Step.DELIVERED;
             case 8, 128 -> Step.PICKUP_DELAYED;
             case 7, 127 -> Step.PICKUP_FAILED;
             case 9, 49 -> Step.DELIVERY_FAILED;
@@ -87,7 +90,11 @@ public class GhtkTracker implements CarrierTracker {
         };
         if (step == null) return Optional.empty();
         String day = time != null && time.matches("\\d{4}-\\d{2}-\\d{2}.*") ? time.substring(0, 10) : null;
-        // 45 là shipper báo tạm; chỉ 5 (đã giao) và 6 (đã đối soát) mới là kết quả của GHTK
-        return Optional.of(new CarrierEvent(step, reason, day, status == 5 || status == 6));
+        // Theo tài liệu GHTK, các mã này do shipper báo, chỉ để tham khảo và có thể được sửa lại
+        boolean official = switch (status) {
+            case 123, 127, 128, 45, 49, 410 -> false;
+            default -> true;
+        };
+        return Optional.of(new CarrierEvent(step, reason, day, official, collected));
     }
 }

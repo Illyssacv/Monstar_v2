@@ -329,7 +329,7 @@ Cần chạy `database/03_online_shop.sql` và `database/04_delivery.sql`.
 | `POST` | `/api/online-orders/{id}/updates` | `CASHIER` | Thêm một mốc tiến độ (`201 Created`) |
 
 - **`GET /api/carriers`** *(CASHIER+)*: các hãng tự cập nhật được: `[{ "name": "GHTK", "autoSync": true }]`. `autoSync` là `false` khi chưa nhập khóa API.
-- **`POST /api/carriers/ghtk/webhook?hash=<mã bảo mật>`**: GHTK gọi khi đơn đổi trạng thái, nhận JSON hoặc form với `label_id`, `partner_id`, `status_id`, `action_time`, `reason`. Sai mã trả `403`. Tin không khớp đơn nào vẫn trả `200` để GHTK không gửi lại.
+- **`POST /api/carriers/ghtk/webhook?hash=<mã bảo mật>`**: GHTK gọi khi đơn đổi trạng thái, nhận JSON hoặc form với `label_id`, `partner_id`, `status_id`, `action_time`, `reason`, `pick_money`, `return_part_package`. Sai mã trả `403`. Tin không khớp đơn nào vẫn trả `200` để GHTK không gửi lại.
 - **Request `PUT /api/online-orders/{id}/shipment`:** `{ "carrier": "GHN", "phone": null, "trackingCode": "GHN123", "trackingUrl": "https://..." }`. Chỉ `carrier` là bắt buộc.
 - **Request `POST /api/online-orders/{id}/updates`:** `{ "message": "Đã lấy hàng" }`, tối đa 200 ký tự.
 - Hai endpoint trên trả về đơn sau khi cập nhật; đơn đã xong hoặc đã hủy trả `409`. Khách xem được các thông tin này.

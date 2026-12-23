@@ -219,7 +219,9 @@ Khi giao đơn, nhân viên chọn hãng và nhập mã vận đơn. Sau đó `C
 | Hãng báo | Đơn online |
 |---|---|
 | Đã lấy hàng, đang vận chuyển, đang giao, hẹn giao lại | Chuyển sang Đang giao, thêm mốc tiến độ |
-| Đã giao (hãng chốt, không tính shipper báo tạm) | Tự hoàn tất: tính doanh thu, cộng điểm. Tắt bằng `delivery.auto-complete=false` |
+| Đã giao, tiền thu hộ khớp với đơn | Tự hoàn tất: tính doanh thu, cộng điểm. Tắt bằng `delivery.auto-complete=false` |
+| Đã giao một phần, hoặc tiền thu hộ khác với đơn | Hiện **Cần xử lý**, nhân viên kiểm tra rồi tự hoàn tất |
+| Shipper báo tạm (đã lấy, đã giao...) | Chỉ thêm mốc tiến độ, không đổi trạng thái vì có thể được sửa lại |
 | Không giao được, đang trả hàng, đã trả hàng, hủy vận đơn | Hiện **Cần xử lý** cho nhân viên. Không tự hủy, vì phải nhận lại hàng rồi mới cộng kho |
 
 | Hãng | Cách kết nối | Cần có |

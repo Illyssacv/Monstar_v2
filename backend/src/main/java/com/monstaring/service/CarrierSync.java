@@ -22,8 +22,11 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
+import java.math.BigDecimal;
+import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.List;
+import java.util.Locale;
 import java.util.stream.Collectors;
 
 /**
@@ -136,14 +139,27 @@ public class CarrierSync {
             int system = dao.findSystemEmployeeId(c).orElseThrow();
             String message = event.message(carrier);
             boolean isNew = dao.addCarrierUpdate(c, orderId, event.key(carrier), message, system);
+            if (!event.official()) return isNew;
             if (isNew) dao.setAttention(c, orderId, event.step().needsAttention() ? message : null);
 
             OrderStatus now = OrderStatus.valueOf(order.status());
             OrderStatus next = now;
-            if (event.step() == Step.DELIVERED && event.settled() && autoComplete) next = OrderStatus.PAID;
+            if (event.step() == Step.DELIVERED && autoComplete && canComplete(c, order, carrier, event)) next = OrderStatus.PAID;
             else if (event.step().hasGoods() && now.canBecome(OrderStatus.SHIPPING)) next = OrderStatus.SHIPPING;
             if (next != now) orderService.changeStatus(c, order, next.name(), null, system);
             return isNew || next != now;
         });
     }
+
+    /** Hoàn tất là ghi nhận đủ tiền, nên giao một phần hoặc tiền thu hộ lệch thì để nhân viên quyết định. */
+    private boolean canComplete(Connection c, Order order, String carrier, CarrierEvent event) throws SQLException {
+        String partial = new CarrierEvent(Step.PARTIALLY_DELIVERED, null, null, true, null).key(carrier);
+        if (dao.hasCarrierUpdate(c, order.id(), partial)) return false;
+        if (event.collected() == null || order.finalAmount().compareTo(BigDecimal.valueOf(event.collected())) == 0) return true;
+        dao.setAttention(c, order.id(), "%s đã giao, thu hộ %s ₫ nhưng đơn là %s ₫. Kiểm tra rồi bấm hoàn tất."
+                .formatted(carrier, vnd(event.collected()), vnd(order.finalAmount().longValue())));
+        return false;
+    }
+
+    private static String vnd(long amount) { return String.format(Locale.of("vi", "VN"), "%,d", amount); }
 }
