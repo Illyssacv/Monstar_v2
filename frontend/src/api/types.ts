@@ -1,0 +1,194 @@
+/** Dữ liệu API trả về, khớp các record trong shared/src/main/java/com/monstaring/model. Ngày giờ là chuỗi ISO. */
+
+export type Role = 'ASSISTANT' | 'CASHIER' | 'MANAGER'
+export type OrderStatus = 'PENDING' | 'CONFIRMED' | 'SHIPPING' | 'PAID' | 'CANCELLED'
+export type PaymentMethod = 'CASH' | 'QR' | 'CARD'
+export type EmployeeStatus = 'ACTIVE' | 'INACTIVE'
+export type InventoryType = 'IMPORT' | 'EXPORT' | 'ADJUST' | 'SALE'
+
+export interface Session {
+  token: string
+  employeeId: number
+  username: string
+  fullName: string
+  role: Role
+  mustChangePassword: boolean
+}
+
+export interface Product {
+  id: number
+  categoryId: number
+  categoryName: string
+  name: string
+  barcode: string | null
+  price: number
+  stockQuantity: number
+  unit: string
+  description: string | null
+  imageUrl: string | null
+  version: number
+}
+
+export interface Category {
+  id: number
+  name: string
+  description: string | null
+}
+
+export interface Customer {
+  id: number
+  fullName: string
+  phone: string
+  email: string | null
+  address: string | null
+  loyaltyPoints: number
+}
+
+export interface Employee {
+  id: number
+  fullName: string
+  username: string
+  role: Role
+  phone: string | null
+  email: string | null
+  status: EmployeeStatus
+  mustChangePassword: boolean
+  createdAt: string
+}
+
+export interface OrderItem {
+  productId: number
+  productName: string
+  quantity: number
+  unitPrice: number
+  subtotal: number
+}
+
+export interface Order {
+  id: number
+  code: string
+  customerId: number | null
+  customerName: string | null
+  employeeId: number
+  employeeName: string
+  totalAmount: number
+  discount: number
+  shippingFee: number
+  finalAmount: number
+  paymentMethod: PaymentMethod
+  status: OrderStatus
+  note: string | null
+  createdAt: string
+  online: boolean
+  /** Chỉ có khi lấy một hóa đơn, danh sách thì null. */
+  items: OrderItem[] | null
+}
+
+export interface Shipment {
+  carrier: string
+  phone: string | null
+  trackingCode: string | null
+  trackingUrl: string | null
+}
+
+export interface OrderUpdate {
+  message: string
+  at: string
+}
+
+/** Đơn online trong danh sách. */
+export interface OnlineOrder {
+  orderId: number
+  code: string
+  status: OrderStatus
+  recipientName: string
+  phone: string
+  address: string
+  note: string | null
+  paymentMethod: PaymentMethod
+  shippingFee: number
+  finalAmount: number
+  createdAt: string
+  expiresAt: string | null
+  cancelReason: string | null
+  shipment: Shipment | null
+  /** Việc hãng vận chuyển báo cần cửa hàng xử lý. */
+  attention: string | null
+}
+
+/** Đơn online khi lấy riêng một đơn. */
+export interface OnlineOrderDetail extends OnlineOrder {
+  items: OrderItem[]
+  updates: OrderUpdate[]
+}
+
+export interface CarrierInfo {
+  name: string
+  autoSync: boolean
+}
+
+export interface InventoryTransaction {
+  id: number
+  productId: number
+  productName: string
+  employeeId: number
+  employeeName: string
+  type: InventoryType
+  quantity: number
+  note: string | null
+  createdAt: string
+}
+
+export interface Attendance {
+  id: number
+  employeeId: number
+  employeeName: string
+  workDate: string
+  checkIn: string | null
+  checkOut: string | null
+}
+
+export interface ScanResult {
+  action: 'CHECK_IN' | 'CHECK_OUT'
+  record: Attendance
+}
+
+export interface ShiftType {
+  id: number
+  name: string
+  startTime: string
+  endTime: string
+}
+
+export interface Schedule {
+  id: number
+  employeeId: number
+  employeeName: string
+  shiftTypeId: number
+  shiftName: string
+  startTime: string
+  endTime: string
+  workDate: string
+}
+
+export interface AuditEntry {
+  at: string
+  username: string
+  action: string
+  target: string
+  detail: string | null
+}
+
+export interface DailyRevenue {
+  date: string
+  orderCount: number
+  revenue: number
+}
+
+export interface SalesReport {
+  from: string
+  to: string
+  summary: { orderCount: number; revenue: number; averageOrder: number }
+  byDay: DailyRevenue[]
+  topProducts: { productId: number; name: string; quantity: number; revenue: number }[]
+}
