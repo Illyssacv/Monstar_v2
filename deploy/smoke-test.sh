@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# Dựng cả hệ thống bằng Docker rồi kiểm tra: web, API, phân luồng, sao lưu và khôi phục. CI chạy file này.
+# Dùng tên project và cổng riêng, và xóa sạch khi xong, nên không đụng tới hệ thống đang chạy.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+export COMPOSE_PROJECT_NAME=monstaring-smoke DB_PASSWORD=smoke-test DEMO_DATA=true STAFF_PORT=18081 SHOP_PORT=18082
+BACKUPS=$(mktemp -d)
+OVERRIDE=$(mktemp --suffix=.yaml)
+cat > "$OVERRIDE" <<YAML
+services:
+  backup:
+    volumes: !override
+      - $BACKUPS:/backups
+      - $PWD/deploy/backup.sh:/backup.sh:ro
+YAML
+dc() { docker compose --env-file /dev/null -f compose.yaml -f "$OVERRIDE" "$@"; }
+cleanup() {
+    status=$?
+    [ $status -eq 0 ] || dc logs --tail 60 || true
+    dc down --volumes --remove-orphans > /dev/null 2>&1 || true
+    docker run --rm -v "$BACKUPS:/b" postgres:17-alpine sh -c 'rm -rf /b/*' || true
+    rm -rf "$BACKUPS" "$OVERRIDE"
+    exit $status
+}
+trap cleanup EXIT
+
+STAFF=http://localhost:18081 SHOP=http://localhost:18082
+http() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
+expect() { if [ "$2" = "$3" ]; then echo "ok    $1"; else echo "LỖI   $1: cần $2, nhận $3"; exit 1; fi; }
+sql() { dc exec -T db psql -U postgres -d pet_shop_db -Atc "$1"; }
+
+dc up -d --build --wait --wait-timeout 240
+expect "web nhân viên" 200 "$(http $STAFF/)"
+expect "tải lại trang con" 200 "$(http $STAFF/online-orders)"
+expect "web khách" 200 "$(http $SHOP/)"
+expect "API web khách" 200 "$(http $SHOP/api/shop/products)"
+expect "web khách không mở đăng nhập nhân viên" 404 "$(http -X POST $SHOP/api/auth/login)"
+expect "API nhân viên cần đăng nhập" 401 "$(http $STAFF/api/products)"
+
+TOKEN=$(curl -s $STAFF/api/auth/login -H 'Content-Type: application/json' \
+    -d '{"username":"manager01","password":"123456"}' | sed 's/.*"token":"\([^"]*\)".*/\1/')
+expect "đăng nhập và gọi API" 200 "$(http -H "Authorization: Bearer $TOKEN" $STAFF/api/reports/sales)"
+EVENT=$(timeout 5 curl -sN -H "Authorization: Bearer $TOKEN" $STAFF/api/events | head -1 || true)
+expect "luồng tự cập nhật qua proxy" "event:ready" "$EVENT"
+
+# Mỗi khách một giới hạn riêng: IP thật phải đi qua được proxy, còn IP khách tự điền thì không
+for i in $(seq 121); do LAST=$(http -H "X-Forwarded-For: 9.9.9.$i" $SHOP/api/shop/products); done
+expect "giới hạn số lượt không né được bằng header giả" 429 "$LAST"
+
+dc run --rm backup now
+sql "UPDATE products SET name = 'BỊ SỬA NHẦM'; DELETE FROM order_details" > /dev/null
+dc stop backend > /dev/null 2>&1
+dc run --rm backup restore "$(ls "$BACKUPS" | grep dump | tail -1)"
+expect "khôi phục đủ sản phẩm" 0 "$(sql "SELECT count(*) FROM products WHERE name = 'BỊ SỬA NHẦM'")"
+expect "khôi phục đủ hóa đơn" 3 "$(sql 'SELECT count(*) FROM order_details')"
+dc up -d --wait backend > /dev/null 2>&1
+expect "chạy lại sau khôi phục" 200 "$(http -X POST $STAFF/api/auth/login -H 'Content-Type: application/json' -d '{"username":"manager01","password":"123456"}')"
+echo "Tất cả đều đạt"

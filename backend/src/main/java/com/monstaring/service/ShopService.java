@@ -231,7 +231,7 @@ public class ShopService {
 
     private int systemEmployeeId(Connection c) throws SQLException {
         return dao.findSystemEmployeeId(c).orElseThrow(() ->
-                new IllegalStateException("Thiếu tài khoản online-shop, hãy chạy database/03_online_shop.sql"));
+                new IllegalStateException("Thiếu tài khoản hệ thống online-shop trong bảng employees"));
     }
 
     private static Map<Integer, Integer> mergeLines(List<CheckoutRequest.Line> items) {

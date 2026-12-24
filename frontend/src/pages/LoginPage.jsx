@@ -49,11 +49,6 @@ export default function LoginPage() {
         <button type="submit" className="btn btn-primary btn-block" disabled={busy}>
           {busy ? 'Đang đăng nhập...' : 'Đăng nhập'}
         </button>
-        {import.meta.env.DEV && (
-          <p className="muted small">
-            Tài khoản mẫu: manager01 / cashier01 / assistant01 – mật khẩu: 123456
-          </p>
-        )}
       </form>
     </main>
   )

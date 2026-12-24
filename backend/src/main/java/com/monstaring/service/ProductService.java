@@ -11,8 +11,12 @@ import com.monstaring.model.Product;
 
 import org.springframework.stereotype.Service;
 
+import java.math.BigDecimal;
 import java.sql.SQLException;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
 
 /** UC-02 Product Management + UC-09 Product & Inventory Lookup. */
 @Service
@@ -22,12 +26,14 @@ public class ProductService {
     private final LiveUpdates live;
     private final ProductDao dao;
     private final CategoryDao categoryDao;
+    private final Audit audit;
 
-    public ProductService(Database db, LiveUpdates live, ProductDao dao, CategoryDao categoryDao) {
+    public ProductService(Database db, LiveUpdates live, ProductDao dao, CategoryDao categoryDao, Audit audit) {
         this.db = db;
         this.live = live;
         this.dao = dao;
         this.categoryDao = categoryDao;
+        this.audit = audit;
     }
 
     public List<Product> search(String keyword, Integer categoryId) throws SQLException {
@@ -51,7 +57,12 @@ public class ProductService {
     public Product create(ProductRequest r) throws SQLException {
         validate(r);
         if (r.stockQuantity() != null && r.stockQuantity() < 0) throw ApiException.badRequest("Tồn kho không được âm");
-        int id = db.run(c -> dao.insert(c, r));
+        int id = db.tx(c -> {
+            int newId = dao.insert(c, r);
+            audit.record(c, "Thêm sản phẩm", r.name(), "giá " + vnd(r.price()) + ", tồn đầu "
+                    + (r.stockQuantity() == null ? 0 : r.stockQuantity()));
+            return newId;
+        });
         live.publish(Topic.PRODUCTS);
         return get(id);
     }
@@ -59,19 +70,47 @@ public class ProductService {
     public Product update(int id, ProductRequest r) throws SQLException {
         validate(r);
         Validate.required(r.version(), "version");
-        boolean ok = db.run(c -> dao.update(c, id, r));
-        if (!ok) {
-            get(id); // ném 404 nếu không tồn tại
-            throw ApiException.conflict("Sản phẩm vừa được người khác cập nhật, hãy tải lại rồi sửa");
-        }
+        Product old = get(id); // ném 404 nếu không tồn tại
+        db.tx(c -> {
+            // version khớp nghĩa là chưa ai sửa từ lúc đọc, nên "old" đúng là giá trị ngay trước lần sửa này
+            if (!old.version().equals(r.version()) || !dao.update(c, id, r)) {
+                throw ApiException.conflict("Sản phẩm vừa được người khác cập nhật, hãy tải lại rồi sửa");
+            }
+            String changes = describeChanges(old, dao.findById(c, id).orElseThrow());
+            if (!changes.isEmpty()) audit.record(c, "Sửa sản phẩm", old.name(), changes);
+            return null;
+        });
         live.publish(Topic.PRODUCTS);
         return get(id);
     }
 
     public void delete(int id) throws SQLException {
-        if (!db.run(c -> dao.softDelete(c, id))) throw ApiException.notFound("Không tìm thấy sản phẩm #" + id);
+        Product p = get(id);
+        db.tx(c -> {
+            dao.softDelete(c, id);
+            audit.record(c, "Xóa sản phẩm", p.name(), "giá " + vnd(p.price()) + ", còn tồn " + p.stockQuantity());
+            return null;
+        });
         live.publish(Topic.PRODUCTS);
     }
+
+    private static String describeChanges(Product a, Product b) {
+        List<String> changes = new ArrayList<>();
+        if (a.price().compareTo(b.price()) != 0) changes.add("giá " + vnd(a.price()) + " → " + vnd(b.price()));
+        addChange(changes, "tên", a.name(), b.name());
+        addChange(changes, "danh mục", a.categoryName(), b.categoryName());
+        addChange(changes, "barcode", a.barcode(), b.barcode());
+        addChange(changes, "đơn vị", a.unit(), b.unit());
+        if (!Objects.equals(a.description(), b.description())) changes.add("mô tả");
+        if (!Objects.equals(a.imageUrl(), b.imageUrl())) changes.add("ảnh");
+        return String.join(", ", changes);
+    }
+
+    private static void addChange(List<String> changes, String field, String from, String to) {
+        if (!Objects.equals(from, to)) changes.add(field + " " + Objects.toString(from, "(trống)") + " → " + Objects.toString(to, "(trống)"));
+    }
+
+    private static String vnd(BigDecimal amount) { return String.format(Locale.of("vi", "VN"), "%,.0f ₫", amount); }
 
     private void validate(ProductRequest r) throws SQLException {
         Validate.required(r.name(), "Tên sản phẩm");

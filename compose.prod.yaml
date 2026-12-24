@@ -1,0 +1,12 @@
+# Chạy thật với tên miền, HTTPS tự động:
+#   docker compose -f compose.yaml -f compose.prod.yaml up -d --build
+# Cần: hai tên miền đã trỏ về máy chủ, và cổng 80, 443 mở ra Internet.
+services:
+  web:
+    environment:
+      STAFF_ADDRESS: ${STAFF_DOMAIN:?Đặt STAFF_DOMAIN trong .env, ví dụ quanly.monstaring.vn}
+      SHOP_ADDRESS: ${SHOP_DOMAIN:?Đặt SHOP_DOMAIN trong .env, ví dụ monstaring.vn}
+    ports: !override
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"

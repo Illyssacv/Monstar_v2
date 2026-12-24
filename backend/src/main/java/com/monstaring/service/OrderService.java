@@ -29,6 +29,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.TreeSet;
 import java.util.concurrent.ThreadLocalRandom;
@@ -51,9 +52,10 @@ public class OrderService {
     private final CustomerDao customerDao;
     private final InventoryDao inventoryDao;
     private final OnlineOrderDao onlineOrderDao;
+    private final Audit audit;
 
     public OrderService(Database db, LiveUpdates live, OrderDao orderDao, ProductDao productDao, CustomerDao customerDao, InventoryDao inventoryDao,
-                        OnlineOrderDao onlineOrderDao) {
+                        OnlineOrderDao onlineOrderDao, Audit audit) {
         this.db = db;
         this.live = live;
         this.orderDao = orderDao;
@@ -61,6 +63,7 @@ public class OrderService {
         this.customerDao = customerDao;
         this.inventoryDao = inventoryDao;
         this.onlineOrderDao = onlineOrderDao;
+        this.audit = audit;
     }
 
     /**
@@ -132,6 +135,7 @@ public class OrderService {
         db.tx(c -> {
             Order o = orderDao.findById(c, id).orElseThrow(() -> ApiException.notFound("Không tìm thấy hóa đơn #" + id));
             changeStatus(c, o, newStatus, note, employeeId);
+            if ("CANCELLED".equals(newStatus) && !"CANCELLED".equals(o.status())) audit.record(c, "Hủy hóa đơn", o.code(), describe(o, note));
             return null;
         });
         live.publish(Topic.ORDERS, Topic.PRODUCTS);
@@ -164,16 +168,26 @@ public class OrderService {
         }
     }
 
+    private static String describe(Order o, String reason) {
+        return String.format(Locale.of("vi", "VN"), "%,.0f ₫, trước đó: %s", o.finalAmount(), OrderStatus.labelOf(o.status()).toLowerCase())
+                + (reason == null ? "" : " – " + reason);
+    }
+
     private static OrderStatus parseStatus(String status) {
         return OrderStatus.valueOf(Validate.oneOf(status, "Trạng thái",
                 Arrays.stream(OrderStatus.values()).map(Enum::name).toArray(String[]::new)));
     }
 
     public void delete(int id) throws SQLException {
-        if (OrderStatus.isOpen(get(id).status())) {   // ẩn đơn đang giữ hàng thì số hàng đó sẽ kẹt lại
+        Order o = get(id);
+        if (OrderStatus.isOpen(o.status())) {   // ẩn đơn đang giữ hàng thì số hàng đó sẽ kẹt lại
             throw ApiException.conflict("Đơn online chưa xong, hãy hoàn tất hoặc hủy trước khi xóa");
         }
-        if (!db.run(c -> orderDao.softDelete(c, id))) throw ApiException.notFound("Không tìm thấy hóa đơn #" + id);
+        db.tx(c -> {
+            if (!orderDao.softDelete(c, id)) throw ApiException.notFound("Không tìm thấy hóa đơn #" + id);
+            audit.record(c, "Xóa hóa đơn", o.code(), describe(o, null));
+            return null;
+        });
         live.publish(Topic.ORDERS);
     }
 

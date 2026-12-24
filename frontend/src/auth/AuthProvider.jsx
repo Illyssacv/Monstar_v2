@@ -46,6 +46,11 @@ export function AuthProvider({ children }) {
         setExpired(false)
         setUser(session)
       },
+      passwordChanged() {
+        const session = { ...user, mustChangePassword: false }
+        sessionStorage.setItem(STORAGE_KEY, JSON.stringify(session))
+        setUser(session)
+      },
       async logout() {
         try {
           await api.post('/auth/logout')

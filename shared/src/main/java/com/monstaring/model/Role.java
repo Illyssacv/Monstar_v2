@@ -6,13 +6,19 @@ package com.monstaring.model;
  * Route khai báo quyền tối thiểu; role cao hơn tự động được phép.
  */
 public enum Role {
-    ASSISTANT(1),
-    CASHIER(2),
-    MANAGER(3);
+    ASSISTANT(1, "Phụ việc"),
+    CASHIER(2, "Thu ngân"),
+    MANAGER(3, "Quản lý");
 
     private final int level;
+    private final String label;
 
-    Role(int level) { this.level = level; }
+    Role(int level, String label) {
+        this.level = level;
+        this.label = label;
+    }
+
+    public String label() { return label; }
 
     public boolean atLeast(Role required) {
         return this.level >= required.level;

@@ -30,9 +30,12 @@ public class TokenFilter extends OncePerRequestFilter {
         chain.doFilter(request, response);
     }
 
-    /** Cấp luôn các vai trò thấp hơn: quản lý làm được mọi việc của thu ngân và phụ việc. */
+    /**
+     * Cấp luôn các vai trò thấp hơn: quản lý làm được mọi việc của thu ngân và phụ việc.
+     * Chưa đổi mật khẩu bắt buộc thì chưa cấp vai trò nào.
+     */
     private static void authenticate(Session s) {
-        var authorities = Arrays.stream(Role.values()).filter(s.role()::atLeast)
+        var authorities = Arrays.stream(Role.values()).filter(r -> !s.mustChangePassword() && s.role().atLeast(r))
                 .map(r -> new SimpleGrantedAuthority("ROLE_" + r.name())).toList();
         var context = SecurityContextHolder.createEmptyContext();
         context.setAuthentication(UsernamePasswordAuthenticationToken.authenticated(s, null, authorities));

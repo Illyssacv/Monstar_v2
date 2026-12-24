@@ -2,6 +2,7 @@ import {
   ChartColumn,
   Clock,
   Globe,
+  History,
   IdCard,
   Package,
   ReceiptText,
@@ -11,6 +12,7 @@ import {
   Warehouse,
 } from 'lucide-react'
 import AttendancePage from './pages/AttendancePage'
+import AuditPage from './pages/AuditPage'
 import CategoriesPage from './pages/CategoriesPage'
 import CustomersPage from './pages/CustomersPage'
 import EmployeesPage from './pages/EmployeesPage'
@@ -21,7 +23,7 @@ import PosPage from './pages/PosPage'
 import ProductsPage from './pages/ProductsPage'
 import ReportsPage from './pages/ReportsPage'
 
-/** Nguồn duy nhất cho menu sidebar, route và quyền tối thiểu (khớp MainShell.java, thêm Đơn online). */
+/** Nguồn duy nhất cho menu sidebar, route và quyền tối thiểu (khớp MainShell.java, thêm Đơn online và Nhật ký). */
 export const SCREENS = [
   { path: '/products', label: 'Sản phẩm', role: 'ASSISTANT', icon: Package, page: ProductsPage },
   { path: '/categories', label: 'Danh mục', role: 'MANAGER', icon: Tags, page: CategoriesPage },
@@ -33,4 +35,5 @@ export const SCREENS = [
   { path: '/attendance', label: 'Chấm công & Lịch', role: 'ASSISTANT', icon: Clock, page: AttendancePage },
   { path: '/employees', label: 'Nhân viên', role: 'MANAGER', icon: IdCard, page: EmployeesPage },
   { path: '/reports', label: 'Báo cáo', role: 'MANAGER', icon: ChartColumn, page: ReportsPage },
+  { path: '/audit', label: 'Nhật ký', role: 'MANAGER', icon: History, page: AuditPage },
 ]

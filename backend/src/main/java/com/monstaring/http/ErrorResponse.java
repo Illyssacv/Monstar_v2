@@ -1,6 +1,8 @@
 package com.monstaring.http;
 
+import com.monstaring.security.Session;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -11,7 +13,13 @@ import java.util.Map;
 @Component
 public class ErrorResponse {
 
-    public static final String FORBIDDEN = "Bạn không có quyền thực hiện chức năng này";
+    /** Lý do bị từ chối, tùy người đang đăng nhập. */
+    public static String forbidden() {
+        var auth = SecurityContextHolder.getContext().getAuthentication();
+        return auth != null && auth.getPrincipal() instanceof Session s && s.mustChangePassword()
+                ? "Bạn cần đổi mật khẩu trước khi dùng tiếp"
+                : "Bạn không có quyền thực hiện chức năng này";
+    }
 
     private final JsonMapper json;
 

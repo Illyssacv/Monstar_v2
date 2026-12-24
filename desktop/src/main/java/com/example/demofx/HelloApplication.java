@@ -3,6 +3,7 @@ package com.example.demofx;
 import com.example.demofx.api.ApiClient;
 import com.example.demofx.api.FxAsync;
 import com.example.demofx.api.SessionContext;
+import com.example.demofx.ui.ChangePasswordView;
 import com.example.demofx.ui.LoginView;
 import com.example.demofx.ui.MainShell;
 import javafx.application.Application;
@@ -68,9 +69,14 @@ public class HelloApplication extends Application {
     }
 
     private LoginView showLogin() {
-        LoginView login = new LoginView(session, this::showMain);
+        LoginView login = new LoginView(session, this::afterLogin);
         setRoot(login);
         return login;
+    }
+
+    private void afterLogin() {
+        if (session.user().mustChangePassword()) setRoot(new ChangePasswordView(session, this::showMain));
+        else showMain();
     }
 
     private void showMain() {

@@ -2,6 +2,7 @@ import { Navigate, Route, Routes } from 'react-router'
 import { useAuth } from './auth/AuthContext'
 import { homePath } from './auth/roles'
 import { AppShell } from './components/AppShell'
+import ChangePasswordPage from './pages/ChangePasswordPage'
 import LoginPage from './pages/LoginPage'
 import { SCREENS } from './screens'
 
@@ -16,6 +17,8 @@ export default function App() {
       </Routes>
     )
   }
+
+  if (user.mustChangePassword) return <ChangePasswordPage />
 
   // Màn hình không đủ quyền không có route nên tự về màn hình mặc định của vai trò
   return (

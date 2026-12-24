@@ -1,0 +1,94 @@
+# Chạy cả hệ thống: docker compose up -d --build
+#   Web nhân viên http://localhost:8081   Web khách http://localhost:8082
+# Cấu hình đặt trong file .env (chép từ .env.example). Có tên miền: xem compose.prod.yaml.
+name: monstaring
+
+x-timezone: &timezone
+  TZ: Asia/Ho_Chi_Minh     # "hôm nay" trong báo cáo, chấm công và giờ sao lưu tính theo múi giờ này
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      <<: *timezone
+      POSTGRES_DB: pet_shop_db
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Chép .env.example thành .env rồi đặt DB_PASSWORD}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: pg_isready -U postgres -d pet_shop_db
+      interval: 5s
+      retries: 20
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      <<: *timezone
+      DB_URL: jdbc:postgresql://db:5432/pet_shop_db
+      DB_PASSWORD: ${DB_PASSWORD}
+      DEMO_DATA: ${DEMO_DATA:-false}
+      SHOP_SHIPPING_FEE: ${SHOP_SHIPPING_FEE:-25000}
+      SHOP_FREE_SHIPPING_FROM: ${SHOP_FREE_SHIPPING_FROM:-500000}
+      ORDERS_PENDING_EXPIRE_HOURS: ${ORDERS_PENDING_EXPIRE_HOURS:-72}
+      GHTK_TOKEN: ${GHTK_TOKEN:-}
+      GHTK_WEBHOOK_SECRET: ${GHTK_WEBHOOK_SECRET:-}
+      TRACKINGMORE_API_KEY: ${TRACKINGMORE_API_KEY:-}
+      RATE_LIMIT_TRUSTED_PROXIES: 172.30.77.10     # địa chỉ của "web" bên dưới
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /api/health HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q '\"ok\"' <&3"]
+      interval: 10s
+      retries: 10
+      start_period: 40s
+
+  web:
+    build:
+      context: .
+      dockerfile: deploy/web.Dockerfile
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "${STAFF_PORT:-8081}:8081"
+      - "${SHOP_PORT:-8082}:8082"
+    volumes:
+      - caddy-data:/data
+    networks:
+      default:
+        ipv4_address: 172.30.77.10
+
+  backup:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      <<: *timezone
+      PGHOST: db
+      PGUSER: postgres
+      PGPASSWORD: ${DB_PASSWORD}
+      BACKUP_HOUR: ${BACKUP_HOUR:-2}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+    volumes:
+      - ./backups:/backups
+      - ./deploy/backup.sh:/backup.sh:ro
+    entrypoint: ["sh", "/backup.sh"]
+    command: ["schedule"]
+
+volumes:
+  db-data:
+  caddy-data:
+
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 172.30.77.0/24

@@ -3,26 +3,22 @@ package com.monstaring.service;
 import com.monstaring.db.Database;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
-import java.util.List;
 
 /**
  * Nền cho các test chạy trên PostgreSQL thật. Chỉ chạy khi có biến môi trường TEST_DB_URL
  * (vd. jdbc:postgresql://localhost:5432/pet_shop_db, cùng DB_USERNAME và DB_PASSWORD).
- * Mỗi lớp test tạo một schema riêng rồi xóa đi, không đụng tới các bảng đang có trong database đó.
+ * Mỗi lớp test tạo một schema riêng, để Flyway tạo bảng rồi nạp dữ liệu mẫu, xong thì xóa đi, không đụng tới các bảng đang có trong database đó.
  */
-@EnabledIfEnvironmentVariable(named = "TEST_DB_URL", matches = "jdbc:postgresql:.+")
+@NeedsDatabase
 @SpringBootTest
 @DirtiesContext
 abstract class DatabaseTest {
@@ -36,13 +32,10 @@ abstract class DatabaseTest {
     static void useOwnSchema(DynamicPropertyRegistry registry) throws Exception {
         try (Connection c = connect()) {
             c.createStatement().execute("CREATE SCHEMA " + SCHEMA);
-            c.createStatement().execute("SET search_path TO " + SCHEMA);
-            for (String file : List.of("01_schema.sql", "02_seed.sql", "03_online_shop.sql", "04_delivery.sql")) {
-                c.createStatement().execute(Files.readString(Path.of("../database", file)));
-            }
         }
         String url = System.getenv("TEST_DB_URL");
         registry.add("spring.datasource.url", () -> url + (url.contains("?") ? "&" : "?") + "currentSchema=" + SCHEMA);
+        registry.add("demo-data", () -> "true");
         registry.add("shop.shipping-fee", () -> "25000");
         registry.add("shop.free-shipping-from", () -> "500000");
     }

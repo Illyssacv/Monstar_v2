@@ -72,11 +72,6 @@ public final class SessionContext {
      * @return nhãn tiếng Việt ({@code Quản lý}, {@code Thu ngân}, {@code Phụ việc})
      */
     public static String roleLabel(Role role) {
-        if (role == null) return "";
-        return switch (role) {
-            case MANAGER -> "Quản lý";
-            case CASHIER -> "Thu ngân";
-            case ASSISTANT -> "Phụ việc";
-        };
+        return role == null ? "" : role.label();
     }
 }

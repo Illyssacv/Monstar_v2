@@ -29,11 +29,12 @@ public class SessionStore {
         this.timeout = Duration.ofMinutes(timeoutMinutes);
     }
 
-    public Session create(int employeeId, String username, String fullName, com.monstaring.model.Role role) {
+    public Session create(int employeeId, String username, String fullName, com.monstaring.model.Role role,
+                          boolean mustChangePassword) {
         byte[] bytes = new byte[32];
         random.nextBytes(bytes);
         String token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
-        Session s = new Session(token, employeeId, username, fullName, role);
+        Session s = new Session(token, employeeId, username, fullName, role, mustChangePassword);
         store.put(token, new Entry(s, Instant.now()));
         return s;
     }
@@ -51,6 +52,11 @@ public class SessionStore {
     public boolean isActive(String token) {
         Entry e = store.get(token);
         return e != null && !e.lastAccess().plus(timeout).isBefore(Instant.now());
+    }
+
+    /** Mở lại đủ quyền cho phiên sau khi đã đổi mật khẩu. */
+    public void passwordChanged(String token) {
+        store.computeIfPresent(token, (t, e) -> new Entry(e.session().withPasswordChanged(), e.lastAccess()));
     }
 
     public void remove(String token) {
