@@ -189,7 +189,7 @@ public class OnlineOrderDao {
         }
     }
 
-    /** Tài khoản hệ thống đứng tên đơn online (tạo ở database/03_online_shop.sql). */
+    /** Tài khoản hệ thống đứng tên đơn online (tạo ở db/migration/V2__online_shop.sql). */
     public Optional<Integer> findSystemEmployeeId(Connection c) throws SQLException {
         try (PreparedStatement ps = c.prepareStatement("SELECT id FROM employees WHERE username = 'online-shop'");
              ResultSet rs = ps.executeQuery()) {

@@ -111,13 +111,13 @@ export default function EmployeesPage() {
           </Field>
           <Field
             label={editing.id ? 'Mật khẩu mới' : 'Mật khẩu *'}
-            hint={editing.id ? 'Để trống = giữ mật khẩu cũ' : 'Tối thiểu 6 ký tự'}
+            hint={editing.id ? 'Để trống = giữ mật khẩu cũ' : 'Mật khẩu tạm, tối thiểu 8 ký tự'}
           >
             <input
               name="password"
               type="password"
               autoComplete="new-password"
-              minLength={6}
+              minLength={8}
               required={!editing.id}
             />
           </Field>

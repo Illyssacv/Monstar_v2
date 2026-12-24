@@ -1,0 +1,48 @@
+# STAFF_ADDRESS, SHOP_ADDRESS là tên miền thì Caddy tự xin và tự gia hạn chứng chỉ HTTPS.
+# Caddy tự gửi X-Forwarded-For với IP thật của khách, và bỏ giá trị do khách tự điền.
+
+(site) {
+	header {
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+}
+
+(static) {
+	encode zstd gzip
+	root * {args[0]}
+	# Tên file trong /assets đổi theo nội dung nên lưu lâu được; index.html thì luôn phải hỏi lại
+	@assets path /assets/*
+	header @assets Cache-Control "public, max-age=31536000, immutable"
+	@pages not path /assets/*
+	header @pages Cache-Control no-cache
+	try_files {path} /index.html
+	file_server
+}
+
+{$STAFF_ADDRESS::8081} {
+	import site
+	handle /api/* {
+		reverse_proxy backend:8080
+	}
+	handle {
+		import static /srv/staff
+	}
+}
+
+# Web khách chỉ mở đúng các API công khai: từ đây không gọi được đăng nhập hay chức năng nhân viên
+{$SHOP_ADDRESS::8082} {
+	import site
+	@public path /api/shop/* /api/carriers/ghtk/webhook
+	handle @public {
+		reverse_proxy backend:8080
+	}
+	handle /api/* {
+		respond 404
+	}
+	handle {
+		import static /srv/shop
+	}
+}

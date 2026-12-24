@@ -23,12 +23,14 @@ public class InventoryService {
     private final LiveUpdates live;
     private final ProductDao productDao;
     private final InventoryDao inventoryDao;
+    private final Audit audit;
 
-    public InventoryService(Database db, LiveUpdates live, ProductDao productDao, InventoryDao inventoryDao) {
+    public InventoryService(Database db, LiveUpdates live, ProductDao productDao, InventoryDao inventoryDao, Audit audit) {
         this.db = db;
         this.live = live;
         this.productDao = productDao;
         this.inventoryDao = inventoryDao;
+        this.audit = audit;
     }
 
     public Product adjust(InventoryRequest r, int employeeId) throws SQLException {
@@ -49,6 +51,14 @@ public class InventoryService {
                 throw ApiException.conflict("Không đủ tồn kho hoặc sản phẩm không tồn tại");
             }
             inventoryDao.insert(c, productId, employeeId, type, delta, r.note());
+            String action = switch (type) {
+                case "IMPORT" -> "Nhập kho";
+                case "EXPORT" -> "Xuất kho";
+                default -> "Điều chỉnh kho";
+            };
+            Product p = productDao.findById(c, productId).orElseThrow();
+            audit.record(c, action, p.name(), "%+d, còn %d%s".formatted(delta, p.stockQuantity(),
+                    r.note() == null || r.note().isBlank() ? "" : " – " + r.note().trim()));
             return null;
         });
         live.publish(Topic.PRODUCTS);

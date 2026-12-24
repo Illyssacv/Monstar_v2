@@ -43,6 +43,7 @@ public class SecurityConfig {
                 .authorizeHttpRequests(a -> a
                         .dispatcherTypeMatchers(DispatcherType.ASYNC, DispatcherType.ERROR, DispatcherType.FORWARD).permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/login").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/health").permitAll()
                         // GHTK gọi vào, tự kiểm tra bằng mã bảo mật trong CarrierController
                         .requestMatchers(HttpMethod.POST, "/api/carriers/ghtk/webhook").permitAll()
                         .requestMatchers("/api/shop/**", "/swagger", "/swagger/**").permitAll()
@@ -50,7 +51,7 @@ public class SecurityConfig {
                 .exceptionHandling(e -> e
                         .authenticationEntryPoint((req, res, ex) -> errors.write(res, 401,
                                 req.getHeader("Authorization") == null ? "Chưa đăng nhập" : "Phiên đăng nhập hết hạn"))
-                        .accessDeniedHandler((req, res, ex) -> errors.write(res, 403, ErrorResponse.FORBIDDEN)))
+                        .accessDeniedHandler((req, res, ex) -> errors.write(res, 403, ErrorResponse.forbidden())))
                 .addFilterBefore(new TokenFilter(sessions), UsernamePasswordAuthenticationFilter.class)
                 .build();
     }

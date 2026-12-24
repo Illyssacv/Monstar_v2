@@ -1,7 +1,6 @@
 -- =====================================================================
---  Web bán hàng cho khách (storefront/). Chạy sau 01 và 02.
---  Chỉ thêm mới, không sửa bảng cũ và chạy lại nhiều lần được,
---  nên dùng được cho cả database đang có dữ liệu.
+--  Web bán hàng cho khách (storefront/).
+--  Viết để chạy được cả trên database đã nâng cấp bằng tay trước khi có Flyway.
 -- =====================================================================
 
 -- Đơn online là một dòng trong orders; bảng này giữ thêm thông tin giao hàng.

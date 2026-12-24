@@ -1,10 +1,7 @@
 -- =====================================================================
 --  Quy trình giao hàng: Chờ xác nhận → Đã xác nhận → Đang giao → Hoàn tất.
---  Chạy sau 03. Giữ nguyên dữ liệu và chạy lại nhiều lần được,
---  nên dùng được cho cả database đang có đơn hàng.
+--  Viết để chạy được cả trên database đã nâng cấp bằng tay trước khi có Flyway.
 -- =====================================================================
-BEGIN;
-
 ALTER TABLE orders DROP CONSTRAINT IF EXISTS orders_status_check;
 ALTER TABLE orders ADD CONSTRAINT orders_status_check
     CHECK (status IN ('PENDING', 'CONFIRMED', 'SHIPPING', 'PAID', 'CANCELLED'));
@@ -49,5 +46,3 @@ INSERT INTO online_order_history (order_id, status, employee_id, created_at)
 SELECT o.id, o.status, o.employee_id, o.updated_at FROM orders o JOIN online_orders oo ON oo.order_id = o.id
 WHERE o.status <> 'PENDING'
 ON CONFLICT DO NOTHING;
-
-COMMIT;

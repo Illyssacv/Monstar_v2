@@ -1,5 +1,6 @@
 -- =====================================================================
---  Dữ liệu mẫu. Mật khẩu của cả 3 tài khoản: 123456 (Argon2id)
+--  Dữ liệu mẫu để dùng thử, chỉ nạp vào database trống khi bật demo-data.
+--  Mật khẩu của 3 tài khoản mẫu: xem tài liệu nội bộ (link ở README)
 -- =====================================================================
 
 INSERT INTO employees (full_name, username, password_hash, role, phone, email) VALUES
@@ -28,21 +29,20 @@ INSERT INTO customers (full_name, phone, email, address, loyalty_points) VALUES
 ('Lê Văn Hùng',    '0987654321', NULL,                 'Cầu Giấy, Hà Nội', 40),
 ('Phạm Ngọc Anh',  '0934567890', 'ngocanh@gmail.com',  'Thanh Xuân, Hà Nội', 0);
 
-INSERT INTO shift_types (name, start_time, end_time) VALUES
-('Ca sáng', '07:30', '12:00'),
-('Ca chiều', '13:00', '17:30'),
-('Ca tối',  '17:30', '22:00');
-
-INSERT INTO schedules (employee_id, shift_type_id, work_date) VALUES
-(2, 1, CURRENT_DATE), (3, 2, CURRENT_DATE), (2, 2, CURRENT_DATE + 1);
+INSERT INTO schedules (employee_id, shift_type_id, work_date)
+SELECT e.id, s.id, CURRENT_DATE + d.day
+FROM (VALUES ('cashier01', 'Ca sáng', 0), ('assistant01', 'Ca chiều', 0), ('cashier01', 'Ca chiều', 1)) AS d(username, shift, day)
+JOIN employees e ON e.username = d.username JOIN shift_types s ON s.name = d.shift;
 
 -- Một hóa đơn mẫu
 INSERT INTO orders (code, customer_id, employee_id, total_amount, discount, final_amount, payment_method)
-VALUES ('HD-SAMPLE-0001', 1, 2, 487000, 0, 487000, 'CASH');
-INSERT INTO order_details (order_id, product_id, quantity, unit_price, subtotal) VALUES
-(1, 1, 1, 420000, 420000),
-(1, 2, 1,  22000,  22000),
-(1, 4, 1,  45000,  45000);
+SELECT 'HD-SAMPLE-0001', cu.id, e.id, 487000, 0, 487000, 'CASH'
+FROM customers cu, employees e WHERE cu.phone = '0912345678' AND e.username = 'cashier01';
+INSERT INTO order_details (order_id, product_id, quantity, unit_price, subtotal)
+SELECT o.id, p.id, 1, p.price, p.price FROM orders o, products p
+WHERE o.code = 'HD-SAMPLE-0001' AND p.barcode IN ('8935000000011', '8935000000028', '8935000000042');
 
 -- Mã thẻ chấm công mẫu: NV001 / NV002 / NV003 (lưu SHA-256, khớp HashUtil.sha256 bên Java)
-UPDATE employees SET barcode_hash = encode(sha256(convert_to('NV00' || id, 'UTF8')), 'hex');
+UPDATE employees e SET barcode_hash = encode(sha256(convert_to(d.card, 'UTF8')), 'hex')
+FROM (VALUES ('manager01', 'NV001'), ('cashier01', 'NV002'), ('assistant01', 'NV003')) AS d(username, card)
+WHERE e.username = d.username;

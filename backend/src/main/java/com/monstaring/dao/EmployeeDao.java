@@ -15,7 +15,7 @@ import java.util.Optional;
 public class EmployeeDao {
 
     private static final String COLS =
-            "id, full_name, username, password_hash, role, phone, email, status, created_at";
+            "id, full_name, username, password_hash, role, phone, email, status, must_change_password, created_at";
 
     public Optional<Employee> findByUsername(Connection c, String username) throws SQLException {
         String sql = "SELECT " + COLS + " FROM employees WHERE username = ?";
@@ -66,11 +66,12 @@ public class EmployeeDao {
         }
     }
 
+    /** Mật khẩu do quản lý đặt nên nhân viên phải tự đổi ở lần đăng nhập đầu. */
     public int insert(Connection c, String fullName, String username, String passwordHash, Role role,
                       String phone, String email, String barcodeHash) throws SQLException {
         String sql = """
-                INSERT INTO employees (full_name, username, password_hash, role, phone, email, barcode_hash)
-                VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id
+                INSERT INTO employees (full_name, username, password_hash, role, phone, email, barcode_hash, must_change_password)
+                VALUES (?, ?, ?, ?, ?, ?, ?, TRUE) RETURNING id
                 """;
         try (PreparedStatement ps = c.prepareStatement(sql)) {
             ps.setString(1, fullName);
@@ -87,12 +88,13 @@ public class EmployeeDao {
         }
     }
 
-    /** passwordHash / barcodeHash = null nghĩa là giữ nguyên. */
+    /** passwordHash / barcodeHash = null nghĩa là giữ nguyên. {@code temporary}: mật khẩu tạm, phải đổi khi đăng nhập. */
     public boolean update(Connection c, int id, String fullName, Role role, String phone, String email,
-                          String status, String passwordHash, String barcodeHash) throws SQLException {
+                          String status, String passwordHash, boolean temporary, String barcodeHash) throws SQLException {
         String sql = """
                 UPDATE employees SET full_name = ?, role = ?, phone = ?, email = ?, status = ?,
                        password_hash = COALESCE(?, password_hash),
+                       must_change_password = CASE WHEN ? THEN ? ELSE must_change_password END,
                        barcode_hash  = COALESCE(?, barcode_hash)
                 WHERE id = ?
                 """;
@@ -103,9 +105,21 @@ public class EmployeeDao {
             ps.setString(4, email);
             ps.setString(5, status);
             ps.setString(6, passwordHash);
-            ps.setString(7, barcodeHash);
-            ps.setInt(8, id);
+            ps.setBoolean(7, passwordHash != null);
+            ps.setBoolean(8, temporary);
+            ps.setString(9, barcodeHash);
+            ps.setInt(10, id);
             return ps.executeUpdate() == 1;
+        }
+    }
+
+    /** Người dùng tự đổi mật khẩu, nên không còn là mật khẩu tạm. */
+    public void updatePassword(Connection c, int id, String passwordHash) throws SQLException {
+        String sql = "UPDATE employees SET password_hash = ?, must_change_password = FALSE WHERE id = ?";
+        try (PreparedStatement ps = c.prepareStatement(sql)) {
+            ps.setString(1, passwordHash);
+            ps.setInt(2, id);
+            ps.executeUpdate();
         }
     }
 
@@ -127,6 +141,7 @@ public class EmployeeDao {
                 rs.getString("phone"),
                 rs.getString("email"),
                 rs.getString("status"),
+                rs.getBoolean("must_change_password"),
                 rs.getObject("created_at", java.time.OffsetDateTime.class));
     }
 }

@@ -2,6 +2,7 @@ package com.monstaring.controller;
 
 import com.monstaring.dto.LoginRequest;
 import com.monstaring.dto.LoginResponse;
+import com.monstaring.dto.PasswordRequest;
 import com.monstaring.http.RateLimits;
 import com.monstaring.security.Session;
 import com.monstaring.service.AuthService;
@@ -35,6 +36,17 @@ public class AuthController {
         return limits.countFailedLogin(request, () -> service.login(body));
     }
 
+    /** Sai mật khẩu hiện tại cũng bị tính như đăng nhập sai, để không dò được bằng một phiên bị lộ. */
+    @PostMapping("/password")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void changePassword(@RequestBody PasswordRequest body, @AuthenticationPrincipal Session session,
+                               HttpServletRequest request) throws Exception {
+        limits.countFailedLogin(request, () -> {
+            service.changePassword(body, session);
+            return null;
+        });
+    }
+
     @PostMapping("/logout")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void logout(@AuthenticationPrincipal Session session) {
@@ -43,6 +55,7 @@ public class AuthController {
 
     @GetMapping("/me")
     public Map<String, Object> me(@AuthenticationPrincipal Session s) {
-        return Map.of("employeeId", s.employeeId(), "username", s.username(), "fullName", s.fullName(), "role", s.role());
+        return Map.of("employeeId", s.employeeId(), "username", s.username(), "fullName", s.fullName(), "role", s.role(),
+                "mustChangePassword", s.mustChangePassword());
     }
 }

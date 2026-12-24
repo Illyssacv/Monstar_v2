@@ -12,7 +12,6 @@ import java.sql.SQLException;
 public class PendingOrderCleaner {
 
     private static final Logger log = LoggerFactory.getLogger(PendingOrderCleaner.class);
-    private static final String UNDEFINED_TABLE = "42P01";
 
     private final ShopService shop;
 
@@ -24,8 +23,7 @@ public class PendingOrderCleaner {
             int cancelled = shop.cancelExpired();
             if (cancelled > 0) log.info("Đã tự hủy {} đơn online chờ quá hạn và hoàn kho", cancelled);
         } catch (SQLException e) {
-            // Chưa chạy database/03_online_shop.sql nghĩa là cửa hàng không dùng đơn online
-            if (!UNDEFINED_TABLE.equals(e.getSQLState())) log.warn("Chưa hủy được đơn quá hạn, sẽ thử lại sau", e);
+            log.warn("Chưa hủy được đơn quá hạn, sẽ thử lại sau", e);
         }
     }
 }

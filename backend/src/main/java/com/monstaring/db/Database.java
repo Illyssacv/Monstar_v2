@@ -18,16 +18,7 @@ public class Database {
 
     private final DataSource dataSource;
 
-    /** Thử kết nối ngay khi khởi động để báo lỗi cấu hình rõ ràng, thay vì đợi tới request đầu tiên. */
-    public Database(DataSource dataSource) {
-        this.dataSource = dataSource;
-        try (Connection ignored = dataSource.getConnection()) {
-            // kết nối được là đủ
-        } catch (SQLException e) {
-            throw new IllegalStateException("Không kết nối được PostgreSQL. Kiểm tra PostgreSQL đã chạy chưa và các "
-                    + "giá trị db.url, db.username, db.password trong application.properties: " + e.getMessage(), e);
-        }
-    }
+    public Database(DataSource dataSource) { this.dataSource = dataSource; }
 
     @FunctionalInterface
     public interface SqlWork<T> {

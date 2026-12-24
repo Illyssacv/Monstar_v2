@@ -14,5 +14,6 @@ public record Employee(
         String phone,
         String email,
         String status,
+        boolean mustChangePassword,
         OffsetDateTime createdAt
 ) {}

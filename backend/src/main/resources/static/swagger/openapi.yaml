@@ -5,7 +5,7 @@ info:
   description: |
     REST API của Mon Staring (Spring Boot + PostgreSQL).
 
-    **Cách thử:** gọi `POST /auth/login` (vd. `manager01` / `123456`), copy `token`,
+    **Cách thử:** gọi `POST /auth/login` bằng tài khoản của bạn, copy `token`,
     bấm **Authorize** và dán token vào.
 
     Phân quyền: **MANAGER ⊇ CASHIER ⊇ ASSISTANT** – mỗi endpoint ghi quyền tối thiểu.
@@ -28,9 +28,58 @@ tags:
   - name: Reports
   - name: Shop
   - name: Events
+  - name: Audit
 
 paths:
   # ---------------- Auth ----------------
+  /auth/password:
+    post:
+      tags: [Auth]
+      summary: Tự đổi mật khẩu (đã đăng nhập)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [currentPassword, newPassword]
+              properties:
+                currentPassword: { type: string, format: password }
+                newPassword: { type: string, format: password, minLength: 8 }
+      responses:
+        '204': { description: Đã đổi }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /audit:
+    get:
+      tags: [Audit]
+      summary: Nhật ký thao tác – MANAGER
+      parameters:
+        - { name: from, in: query, schema: { type: string, format: date }, description: 'Mặc định: to − 6 ngày' }
+        - { name: to, in: query, schema: { type: string, format: date }, description: 'Mặc định: hôm nay' }
+        - { name: q, in: query, schema: { type: string } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    at: { type: string, format: date-time }
+                    username: { type: string }
+                    action: { type: string, example: Sửa sản phẩm }
+                    target: { type: string }
+                    detail: { type: string, nullable: true, example: giá 420.000 ₫ → 450.000 ₫ }
+  /health:
+    get:
+      tags: [Audit]
+      summary: Backend và database còn hoạt động (công khai)
+      security: []
+      responses:
+        '200': { description: OK }
   /auth/login:
     post:
       tags: [Auth]
@@ -41,7 +90,7 @@ paths:
         content:
           application/json:
             schema: { $ref: '#/components/schemas/LoginRequest' }
-            example: { username: manager01, password: '123456' }
+            example: { username: admin, password: '...' }
       responses:
         '200':
           description: OK
@@ -686,7 +735,7 @@ components:
       content:
         application/json:
           schema: { $ref: '#/components/schemas/EmployeeRequest' }
-          example: { fullName: Trần Thị B, username: cashier02, password: '123456', role: CASHIER, phone: '0907654321', email: null, cardCode: NV004, status: ACTIVE }
+          example: { fullName: Trần Thị B, username: cashier02, password: 'mat-khau-tam', role: CASHIER, phone: '0907654321', email: null, cardCode: NV004, status: ACTIVE }
 
   responses:
     BadRequest:
@@ -835,6 +884,7 @@ components:
         username: { type: string }
         fullName: { type: string }
         role: { $ref: '#/components/schemas/Role' }
+        mustChangePassword: { type: boolean, description: Phải đổi mật khẩu trước khi dùng tiếp }
 
     Category:
       type: object

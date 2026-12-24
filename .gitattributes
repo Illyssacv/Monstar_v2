@@ -1,0 +1,5 @@
+# Các file này chạy trong container Linux, xuống dòng kiểu Windows sẽ làm chúng hỏng
+*.sh       text eol=lf
+mvnw       text eol=lf
+Caddyfile  text eol=lf
+*.sql      text eol=lf

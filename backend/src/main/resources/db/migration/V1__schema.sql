@@ -1,16 +1,9 @@
 -- =====================================================================
 --  Mon Staring – Pet Shop Management
 --  PostgreSQL 14+ schema
---  Chạy:  psql -U postgres -d pet_shop_db -f 01_schema.sql
---  (Tạo DB trước:  CREATE DATABASE pet_shop_db ENCODING 'UTF8';)
+--  Flyway tự chạy khi backend khởi động. ĐỪNG sửa file đã phát hành: thay đổi
+--  mới thì thêm file V<số tiếp theo>__ten.sql.
 -- =====================================================================
-
--- Xóa sạch để chạy lại nhiều lần
-DROP TABLE IF EXISTS online_order_updates, online_order_history, online_orders CASCADE;  -- tạo ở 03_online_shop.sql, 04_delivery.sql
-DROP TABLE IF EXISTS inventory_transactions, order_details, orders,
-                     attendance, schedules, shift_types, employee_leaves,
-                     customers, products, categories, employees CASCADE;
-DROP FUNCTION IF EXISTS set_updated_at() CASCADE;
 
 -- Tự cập nhật cột updated_at mỗi khi UPDATE
 CREATE FUNCTION set_updated_at() RETURNS trigger AS $$

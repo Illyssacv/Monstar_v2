@@ -10,63 +10,42 @@ Web khách (storefront/)    ──HTTP, công khai────┘      (backend/
 
 Web nhân viên có đủ mọi màn hình của app JavaFX và thêm **Đơn online**, nên chỉ dùng web cũng được.
 
-## 1. Cài đặt & chạy (từng bước)
+> 🔑 **Database, tài khoản quản trị, sao lưu và khóa bí mật:** xem [tài liệu nội bộ](https://claude.ai/artifact/UWxxDygh1gGVMZEzZo3y8T). Không ghi mật khẩu vào repo này.
 
-**Yêu cầu:** JDK 21+, PostgreSQL 14+, Node.js 22+ (cho hai web). Maven không cần cài (dùng `mvnw`).
+## 1. Cài đặt & chạy
 
-**Bước 1 – Tạo database**
+### Cách 1 – Docker (cả hệ thống bằng một lệnh)
 
-```sql
-CREATE DATABASE pet_shop_db ENCODING 'UTF8';
+Chỉ cần [Docker](https://docs.docker.com/get-docker/). Chép `.env.example` thành `.env`, đặt `DB_PASSWORD`, rồi:
+
+```bash
+docker compose up -d --build
 ```
 
-**Bước 2 – Tạo bảng và dữ liệu mẫu** (chạy đúng thứ tự)
+- Web nhân viên: <http://localhost:8081> · Web khách: <http://localhost:8082>
+- App JavaFX trỏ tới `http://<máy chủ>:8081/api`
 
-```powershell
-psql -U postgres -d pet_shop_db -f database/01_schema.sql
+**Chạy thật với tên miền:** trỏ hai tên miền về máy chủ, mở cổng 80 và 443, đặt `STAFF_DOMAIN`, `SHOP_DOMAIN` trong `.env`. Caddy tự xin và gia hạn chứng chỉ HTTPS.
+
+```bash
+docker compose -f compose.yaml -f compose.prod.yaml up -d --build
 ```
 
-```powershell
-psql -U postgres -d pet_shop_db -f database/02_seed.sql
-```
+Tên miền của web khách chỉ mở API công khai; đăng nhập và chức năng nhân viên chỉ có ở tên miền nhân viên. Database không mở cổng ra ngoài và được sao lưu mỗi ngày vào thư mục `backups/`.
 
-```powershell
-psql -U postgres -d pet_shop_db -f database/03_online_shop.sql
-```
+### Cách 2 – Chạy từng phần để lập trình
 
-```powershell
-psql -U postgres -d pet_shop_db -f database/04_delivery.sql
-```
+**Yêu cầu:** JDK 21+, PostgreSQL 14+, Node.js 22+. Maven không cần cài (dùng `mvnw`).
 
-File 03 và 04 cần cho đơn online (web khách, giao hàng). Chúng giữ nguyên dữ liệu nên chạy được trên database đang dùng, không phải chạy lại 01, 02. Chưa chạy hai file này thì phần bán hàng tại quầy vẫn dùng bình thường.
-
-**Bước 3 – Cấu hình kết nối** trong `backend/src/main/resources/application.properties`
-
-```properties
-db.url=jdbc:postgresql://localhost:5432/pet_shop_db
-db.username=postgres
-db.password=<mật khẩu postgres>
-```
-
-Mọi key đều ghi đè được bằng biến môi trường: `db.password` → `DB_PASSWORD`, `server.port` → `SERVER_PORT`, …
-
-**Bước 4 – Chạy backend** (để cửa sổ này mở)
+Tạo một database trống và cấu hình kết nối theo [tài liệu nội bộ](https://claude.ai/artifact/UWxxDygh1gGVMZEzZo3y8T), rồi chạy backend (để cửa sổ này mở):
 
 ```powershell
 .\mvnw.cmd -pl backend -am spring-boot:run
 ```
 
-Hoặc trong IntelliJ: Run `BackendApplication`. Thấy dòng `Started BackendApplication` là xong. Sau đó mở giao diện muốn dùng ở cửa sổ khác: [web nhân viên](#chạy-web-nhân-viên-react), [app JavaFX](#chạy-app-javafx) hoặc [web khách](#chạy-web-bán-hàng-cho-khách).
+Hoặc trong IntelliJ: Run `BackendApplication`. Backend tự tạo và nâng cấp bảng (Flyway), thấy dòng `Started BackendApplication` là xong. Muốn có dữ liệu mẫu để thử thì đặt `$env:DEMO_DATA = "true"` trước lần chạy đầu. Sau đó mở giao diện muốn dùng ở cửa sổ khác.
 
-**Bước 5 – Đăng nhập** (mật khẩu chung `123456`)
-
-| Tài khoản | Vai trò | Màn hình mở đầu |
-|---|---|---|
-| `manager01` | MANAGER | Báo cáo |
-| `cashier01` | CASHIER | Bán hàng (POS) |
-| `assistant01` | ASSISTANT | Sản phẩm |
-
-Mã thẻ chấm công mẫu: `NV001`, `NV002`, `NV003`.
+Mọi key trong `application.properties` đều ghi đè được bằng biến môi trường: `db.password` → `DB_PASSWORD`, `server.port` → `SERVER_PORT`, …
 
 ### Chạy web nhân viên (React)
 
@@ -84,7 +63,7 @@ npm install
 npm run dev
 ```
 
-Mở <http://localhost:5173>, đăng nhập bằng các tài khoản ở trên. Vite tự chuyển tiếp `/api` sang `http://localhost:8080`; backend ở địa chỉ khác thì đặt `API_PROXY_TARGET` (xem `frontend/.env.example`).
+Mở <http://localhost:5173>, đăng nhập. Vite tự chuyển tiếp `/api` sang `http://localhost:8080`; backend ở địa chỉ khác thì đặt `API_PROXY_TARGET` (xem `frontend/.env.example`).
 
 `npm run build` tạo bản tĩnh trong `frontend/dist`. Khi triển khai, cho web server trả `index.html` với mọi đường dẫn không phải file, và chọn một trong hai:
 
@@ -125,7 +104,7 @@ Backend giới hạn số lượt theo IP bằng cửa sổ trượt (sliding wi
 | `rate-limit.shop-orders` | `5/600` | 5 đơn hàng trong 10 phút |
 | `rate-limit.shop` | `120/60` | 120 request bất kỳ của web khách trong 1 phút |
 
-Trước khi mở cho khách thật: dùng HTTPS, và để reverse proxy gửi `X-Forwarded-For` (nginx: `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`), nếu không mọi khách bị tính chung một IP. Proxy ở máy khác thì thêm IP của nó vào `rate-limit.trusted-proxies`.
+Triển khai bằng Docker thì Caddy đã lo sẵn phần này. Tự dựng reverse proxy khác thì phải dùng HTTPS và gửi `X-Forwarded-For` (nginx: `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`), nếu không mọi khách bị tính chung một IP. Proxy ở máy khác thì thêm IP của nó vào `rate-limit.trusted-proxies`.
 
 ## 4. Tài liệu API
 
@@ -137,7 +116,9 @@ Trước khi mở cho khách thật: dùng HTTPS, và để reverse proxy gửi 
 
 ```
 pom.xml              project Maven gồm 3 module: shared, backend, desktop
-database/            01_schema.sql, 02_seed.sql, 03_online_shop.sql, 04_delivery.sql
+compose.yaml         chạy cả hệ thống bằng Docker; compose.prod.yaml thêm tên miền và HTTPS
+deploy/              Caddyfile, Dockerfile của web, sao lưu / khôi phục, kiểm tra cả hệ thống
+.github/workflows/   CI: test, lint, build và chạy thử Docker cho mỗi pull request
 docs/                ERD (png/svg/drawio), API.md
 shared/              ── model/ (dữ liệu trả về) và dto/ (body request), backend và app JavaFX cùng dùng
 backend/             ── REST API (Spring Boot), package com.monstaring
@@ -150,6 +131,7 @@ backend/             ── REST API (Spring Boot), package com.monstaring
   http/                lỗi → JSON, giới hạn số lượt theo IP
   live/                báo "dữ liệu vừa đổi" cho các máy đang mở (SSE)
   security/ db/ util/  token, băm mật khẩu, chạy transaction
+  resources/db/migration/     V1, V2... nâng cấp database, Flyway tự chạy khi khởi động
   resources/static/swagger/   openapi.yaml + Swagger UI tại /swagger/
 desktop/             ── APP JAVAFX, package com.example.demofx
   Launcher, HelloApplication   khởi động app, đổi màn Login ↔ MainShell
@@ -176,6 +158,11 @@ Phân lớp backend: **Controller → Service → DAO → PostgreSQL**. Controll
 4. Client lưu token, mọi request sau gắn `Authorization: Bearer <token>`.
 5. `TokenFilter` đổi token thành người đang đăng nhập, `@PreAuthorize` trên controller kiểm tra quyền tối thiểu. Thứ bậc: **MANAGER ⊇ CASHIER ⊇ ASSISTANT**.
 6. Nhận `401` ⇒ client tự quay về màn đăng nhập.
+7. Mật khẩu do quản lý đặt chỉ là tạm: lần đăng nhập đầu phải đổi, trước đó mọi chức năng khác trả `403`.
+
+### Nhật ký thao tác
+
+Hủy / xóa hóa đơn, thêm / sửa / xóa sản phẩm (kèm giá cũ → mới), chỉnh kho và thay đổi tài khoản được ghi vào `audit_log` trong cùng transaction với thao tác đó. Quản lý xem ở **Nhật ký** trên web nhân viên; API không có cách sửa hay xóa.
 
 ### Bán hàng (POS checkout) – một transaction
 
@@ -263,7 +250,7 @@ Các kết nối nằm trong RAM nên chỉ chạy **một** tiến trình backe
 
 **Swagger UI:** khi backend chạy, mở <http://localhost:8080/swagger/> (cần internet để tải giao diện Swagger từ CDN).
 
-1. Mở `POST /auth/login` → **Try it out** → Execute với `manager01` / `123456`.
+1. Mở `POST /auth/login` → **Try it out** → Execute với tài khoản của bạn.
 2. Copy `token` trong response → bấm **Authorize** (góc phải) → dán token.
 3. Gọi thử bất kỳ endpoint nào. Token được nhớ khi tải lại trang.
 
@@ -274,7 +261,9 @@ Tiền tố `/api`. Cột quyền là vai trò tối thiểu.
 | Nhóm | Endpoint | Quyền |
 |---|---|---|
 | Auth | `POST /auth/login` | công khai |
-| | `POST /auth/logout`, `GET /auth/me` | ASSISTANT |
+| | `POST /auth/logout`, `POST /auth/password`, `GET /auth/me` | đã đăng nhập |
+| Nhật ký | `GET /audit` | MANAGER |
+| Hệ thống | `GET /health` | công khai |
 | Danh mục | `GET /categories` | ASSISTANT |
 | | `POST /categories`, `PUT/DELETE /categories/{id}` | MANAGER |
 | Sản phẩm | `GET /products`, `/products/{id}`, `/products/low-stock`, `/products/barcode/{code}` | ASSISTANT |
@@ -319,15 +308,21 @@ Bản web nhân viên có đủ các màn hình này với tên `*Page` thay cho
 .\mvnw.cmd test
 ```
 
-Các test bán hàng đồng thời (`SalesConcurrencyTest`) cần PostgreSQL thật nên mặc định bị bỏ qua. Để chạy, đặt `TEST_DB_URL` trước; test tạo một schema riêng rồi xóa đi, không đụng tới bảng đang có:
+Các test có dùng database (`SalesConcurrencyTest`, `CarrierSyncTest`, `AccountAndAuditTest`) cần PostgreSQL thật nên mặc định bị bỏ qua. Để chạy, đặt `TEST_DB_URL` trước; test tạo một schema riêng rồi xóa đi, không đụng tới bảng đang có:
 
 ```powershell
 $env:TEST_DB_URL = "jdbc:postgresql://localhost:5432/pet_shop_db"
 ```
 
+GitHub Actions chạy toàn bộ test này cho mỗi pull request, kèm một lượt dựng cả hệ thống bằng Docker, sao lưu rồi khôi phục. Chạy lượt đó trên máy mình (cần Docker, Linux hoặc WSL):
+
+```bash
+./deploy/smoke-test.sh
+```
+
 ## 7. Thêm một chức năng mới (quy trình)
 
-1. **DB:** thêm bảng/cột vào `database/01_schema.sql` (và dữ liệu vào `02_seed.sql`).
+1. **DB:** thêm file `backend/src/main/resources/db/migration/V<số tiếp theo>__ten.sql`. Không sửa file đã phát hành: máy đã chạy rồi sẽ báo lỗi.
 2. **Model/DTO:** `com.monstaring.model` (dữ liệu trả về), `com.monstaring.dto` (body request).
 3. **DAO:** viết SQL trong `dao/XxxDao`.
 4. **Service:** nghiệp vụ + `Validate` + transaction trong `service/XxxService`.

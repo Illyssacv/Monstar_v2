@@ -87,10 +87,6 @@ public class LoginView extends StackPane {
         usernameField.setOnAction(e -> passwordField.requestFocus());
         passwordField.setOnAction(e -> doLogin.run());
 
-        Label hint = new Label("Tài khoản mẫu: manager01 / cashier01 / assistant01 – mật khẩu: 123456");
-        hint.getStyleClass().addAll("muted", "small");
-        hint.setWrapText(true);
-
         card.getChildren().addAll(
                 title,
                 subtitle,
@@ -99,8 +95,7 @@ public class LoginView extends StackPane {
                 UiHelper.field("Mật khẩu", passwordField),
                 UiHelper.field("API Server URL", apiUrlField),
                 errorBanner,
-                loginBtn,
-                hint
+                loginBtn
         );
 
         getChildren().add(card);

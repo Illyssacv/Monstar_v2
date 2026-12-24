@@ -19,13 +19,7 @@
   - Endpoint yêu cầu `CASHIER` cho phép cả `MANAGER`.
   - Endpoint yêu cầu `MANAGER` chỉ cho phép `MANAGER`.
 
-### Tài khoản mẫu (từ `database/02_seed.sql`)
-
-| Username | Password | Role | Mã thẻ chấm công |
-|---|---|---|---|
-| `manager01` | `123456` | `MANAGER` | `NV001` |
-| `cashier01` | `123456` | `CASHIER` | `NV002` |
-| `assistant01` | `123456` | `ASSISTANT` | `NV003` |
+Tài khoản quản trị và tài khoản mẫu: xem [tài liệu nội bộ](https://claude.ai/artifact/UWxxDygh1gGVMZEzZo3y8T).
 
 ---
 
@@ -58,18 +52,25 @@ Mọi lỗi đều trả về JSON theo cấu trúc:
 Đăng nhập bằng username và password (Argon2id).
 - **Request:**
   ```json
-  { "username": "manager01", "password": "123456" }
+  { "username": "<tên đăng nhập>", "password": "<mật khẩu>" }
   ```
 - **Response `200 OK`:**
   ```json
   {
     "token": "a1b2c3...",
     "employeeId": 1,
-    "username": "manager01",
-    "fullName": "Hoàng Trọng Nghĩa",
-    "role": "MANAGER"
+    "username": "admin",
+    "fullName": "Quản lý",
+    "role": "MANAGER",
+    "mustChangePassword": false
   }
   ```
+- `mustChangePassword` là `true`: phải gọi `POST /api/auth/password` trước, mọi endpoint khác trả `403`.
+
+#### `POST /api/auth/password` *(Đã đăng nhập)*
+Tự đổi mật khẩu. Các phiên khác của tài khoản này bị đăng xuất.
+- **Request:** `{ "currentPassword": "...", "newPassword": "..." }`, mật khẩu mới tối thiểu 8 ký tự.
+- **Response:** `204 No Content`. Sai mật khẩu hiện tại trả `400` và bị tính vào giới hạn đăng nhập sai.
 
 #### `POST /api/auth/logout` *(ASSISTANT+)*
 Thu hồi token phiên hiện tại.
@@ -313,8 +314,6 @@ Thống kê doanh thu từ các hóa đơn `PAID` chưa bị xóa, theo ngày th
 
 ### 3.10. Web bán hàng cho khách (`/shop`, `/online-orders`)
 
-Cần chạy `database/03_online_shop.sql` và `database/04_delivery.sql`.
-
 | Method | Path | Quyền | Mô tả |
 |---|---|---|---|
 | `GET` | `/api/shop/products` | Công khai | Sản phẩm đang bán. `available` tối đa 20, không lộ tồn kho thật |
@@ -371,13 +370,20 @@ data:orders,products
 
 ---
 
+### 3.12. Nhật ký và tình trạng hệ thống
+
+- `GET /api/audit?from=&to=&q=` *(MANAGER)*: nhật ký thao tác, mặc định 7 ngày gần nhất, tối đa 500 dòng: `[{ "at", "username", "action", "target", "detail" }]`.
+- `GET /api/health` *(Công khai)*: `{ "status": "ok" }` khi backend và database hoạt động.
+
+---
+
 ## 4. Ví dụ test nhanh bằng PowerShell
 
 ```powershell
 # 1. Đăng nhập lấy token
 $login = Invoke-RestMethod -Method Post -Uri http://localhost:8080/api/auth/login `
   -ContentType "application/json" `
-  -Body '{"username":"manager01","password":"123456"}'
+  -Body '{"username":"<tên đăng nhập>","password":"<mật khẩu>"}'
 $headers = @{ Authorization = "Bearer $($login.token)" }
 
 # 2. Lấy danh sách sản phẩm
