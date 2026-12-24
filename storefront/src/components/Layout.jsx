@@ -1,11 +1,13 @@
 import { useEffect } from 'react'
 import { Link, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { ReceiptText, Search, ShoppingBasket } from 'lucide-react'
+import { useOrders } from '../lib/orders'
 import { useShop } from '../lib/shop'
 import { Paw } from './Paw'
 
 export function Layout() {
   const { count, error, reload } = useShop()
+  const { unseen } = useOrders()
   const { pathname } = useLocation()
 
   useEffect(() => {
@@ -21,11 +23,16 @@ export function Layout() {
             Mon Staring
           </Link>
           <SearchBox />
-          <Link to="/orders" className="header-link">
+          <Link
+            to="/orders"
+            className="header-link header-count"
+            aria-label={unseen ? `Đơn của tôi, ${unseen} đơn vừa thay đổi` : 'Đơn của tôi'}
+          >
             <ReceiptText size={20} aria-hidden="true" />
             <span>Đơn của tôi</span>
+            {unseen > 0 && <b>{unseen}</b>}
           </Link>
-          <Link to="/cart" className="header-link header-cart" aria-label={`Giỏ hàng, ${count} sản phẩm`}>
+          <Link to="/cart" className="header-link header-count" aria-label={`Giỏ hàng, ${count} sản phẩm`}>
             <ShoppingBasket size={20} aria-hidden="true" />
             <span>Giỏ hàng</span>
             {count > 0 && <b>{count}</b>}

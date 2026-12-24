@@ -140,6 +140,48 @@ public final class UiHelper {
         return res.isPresent() && res.get() == ButtonType.OK;
     }
 
+    /** Hỏi một dòng chữ: chọn sẵn hoặc tự gõ. Rỗng nếu người dùng đóng hộp thoại hoặc không nhập gì. */
+    public static Optional<String> askText(String title, String message, String okText, String cancelText, String... suggestions) {
+        ComboBox<String> input = new ComboBox<>();
+        input.getItems().addAll(suggestions);
+        input.setEditable(true);
+        input.setMaxWidth(Double.MAX_VALUE);
+        input.setPromptText("Chọn hoặc tự gõ...");
+
+        ButtonType ok = new ButtonType(okText, ButtonBar.ButtonData.OK_DONE);
+        Dialog<String> dialog = new Dialog<>();
+        dialog.setTitle(title);
+        dialog.getDialogPane().getButtonTypes().addAll(ok, new ButtonType(cancelText, ButtonBar.ButtonData.CANCEL_CLOSE));
+        dialog.getDialogPane().setContent(new VBox(10, new Label(message), input));
+        dialog.getDialogPane().setPrefWidth(420);
+        dialog.getDialogPane().lookupButton(ok).disableProperty().bind(input.getEditor().textProperty().map(String::isBlank));
+        dialog.setResultConverter(b -> b == ok ? input.getEditor().getText().trim() : null);
+        return dialog.showAndWait();
+    }
+
+    /** Hỏi người giao và mã vận đơn (không bắt buộc). Trả về {hãng, mã}, mã có thể null. */
+    public static Optional<String[]> askShipment(String title, String... carriers) {
+        ComboBox<String> carrier = new ComboBox<>();
+        carrier.getItems().addAll(carriers);
+        carrier.setEditable(true);
+        carrier.setMaxWidth(Double.MAX_VALUE);
+        carrier.getEditor().setText(carriers[0]);
+        TextField code = new TextField();
+
+        ButtonType ok = new ButtonType("Bắt đầu giao", ButtonBar.ButtonData.OK_DONE);
+        Dialog<String[]> dialog = new Dialog<>();
+        dialog.setTitle(title);
+        dialog.getDialogPane().getButtonTypes().addAll(ok, new ButtonType("Đóng", ButtonBar.ButtonData.CANCEL_CLOSE));
+        dialog.getDialogPane().setContent(new VBox(10,
+                field("Người giao / hãng vận chuyển (khách xem được)", carrier),
+                field("Mã vận đơn (GHTK, Shopee Express: tự cập nhật trạng thái)", code)));
+        dialog.getDialogPane().setPrefWidth(420);
+        dialog.getDialogPane().lookupButton(ok).disableProperty().bind(carrier.getEditor().textProperty().map(String::isBlank));
+        dialog.setResultConverter(b -> b == ok
+                ? new String[]{carrier.getEditor().getText().trim(), code.getText().isBlank() ? null : code.getText().trim()} : null);
+        return dialog.showAndWait();
+    }
+
     public static Label badge(String text, String styleClass) {
         Label l = new Label(text);
         l.getStyleClass().add(styleClass);

@@ -45,7 +45,7 @@ export function AppShell() {
               <Icon size={18} aria-hidden="true" />
               {label}
               {badges[path] > 0 && (
-                <b className="nav-badge" title={`${badges[path]} đơn chờ xử lý`}>
+                <b className="nav-badge" title={`${badges[path]} đơn chờ xác nhận`}>
                   {badges[path]}
                 </b>
               )}

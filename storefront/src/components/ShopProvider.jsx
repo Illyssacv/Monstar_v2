@@ -8,15 +8,17 @@ const CART_KEY = 'monstaring.shop.cart'
 
 export function ShopProvider({ children }) {
   const [products, setProducts] = useState(null)
+  const [policy, setPolicy] = useState(null) // { fee, freeFrom }
   const [error, setError] = useState(null)
   const [quantities, setQuantities] = useState(() => load(CART_KEY, {})) // { [productId]: số lượng }
 
   // `quiet`: tải ngầm định kỳ, lỗi thì giữ nguyên dữ liệu đang xem thay vì báo lỗi
   const reload = useCallback(
     (quiet = false) =>
-      api.get('/shop/products').then(
-        (list) => {
+      Promise.all([api.get('/shop/products'), api.get('/shop/shipping')]).then(
+        ([list, shipping]) => {
           setProducts(list)
+          setPolicy(shipping)
           setError(null)
         },
         (err) => quiet !== true && setError(err.message),
@@ -45,6 +47,10 @@ export function ShopProvider({ children }) {
     const onSale = new Set(products?.map((p) => p.id))
     const gone = products ? Object.keys(quantities).filter((id) => quantities[id] > 0 && !onSale.has(Number(id))) : []
 
+    const total = cart.reduce((sum, l) => sum + l.product.price * l.quantity, 0)
+    const freeFrom = policy?.freeFrom ?? null
+    const shipping = !policy || (freeFrom !== null && total >= freeFrom) ? 0 : policy.fee
+
     return {
       products,
       error,
@@ -52,13 +58,16 @@ export function ShopProvider({ children }) {
       categories: [...categories].map(([id, name]) => ({ id, name })).sort((a, b) => a.id - b.id),
       cart,
       count: cart.reduce((sum, l) => sum + l.quantity, 0),
-      total: cart.reduce((sum, l) => sum + l.product.price * l.quantity, 0),
+      total,
+      shipping,
+      freeFrom,
+      payable: total + shipping,
       setQuantity: (id, quantity) => setQuantities((q) => ({ ...q, [id]: quantity })),
       clearCart: () => setQuantities({}),
       gone: gone.length,
       dropGone: () => setQuantities((q) => Object.fromEntries(Object.entries(q).filter(([id]) => !gone.includes(id)))),
     }
-  }, [products, error, reload, quantities])
+  }, [products, policy, error, reload, quantities])
 
   return <ShopContext value={value}>{children}</ShopContext>
 }

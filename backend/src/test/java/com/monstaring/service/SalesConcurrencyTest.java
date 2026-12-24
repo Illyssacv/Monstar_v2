@@ -1,24 +1,15 @@
 package com.monstaring.service;
 
-import com.monstaring.db.Database;
 import com.monstaring.dto.CheckoutRequest;
 import com.monstaring.dto.ShopOrderRequest;
 import com.monstaring.http.ApiException;
-import org.junit.jupiter.api.AfterAll;
-import org.junit.jupiter.api.BeforeEach;
+import com.monstaring.model.OrderUpdate;
+import com.monstaring.model.Shipment;
+import com.monstaring.model.StatusStep;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.test.annotation.DirtiesContext;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
 
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.sql.Connection;
-import java.sql.DriverManager;
-import java.sql.SQLException;
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Callable;
@@ -29,53 +20,17 @@ import java.util.function.IntFunction;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/**
- * Nhiều người mua / bán cùng lúc trên PostgreSQL thật. Chỉ chạy khi có biến môi trường TEST_DB_URL
- * (vd. jdbc:postgresql://localhost:5432/pet_shop_db, cùng DB_USERNAME và DB_PASSWORD).
- * Test tạo một schema riêng rồi xóa đi, không đụng tới các bảng đang có trong database đó.
- */
-@EnabledIfEnvironmentVariable(named = "TEST_DB_URL", matches = "jdbc:postgresql:.+")
-@SpringBootTest
-@DirtiesContext
-class SalesConcurrencyTest {
-
-    private static final String SCHEMA = "monstaring_test_" + ProcessHandle.current().pid();
-    private static final int PRODUCT = 1, OTHER_PRODUCT = 2, EMPLOYEE = 2;
+/** Nhiều người mua / bán cùng lúc trên PostgreSQL thật. */
+class SalesConcurrencyTest extends DatabaseTest {
 
     @Autowired OrderService orders;
     @Autowired ShopService shop;
-    @Autowired Database db;
 
-    @DynamicPropertySource
-    static void useOwnSchema(DynamicPropertyRegistry registry) throws Exception {
-        try (Connection c = connect()) {
-            c.createStatement().execute("CREATE SCHEMA " + SCHEMA);
-            c.createStatement().execute("SET search_path TO " + SCHEMA);
-            for (String file : List.of("01_schema.sql", "02_seed.sql", "03_online_shop.sql")) {
-                c.createStatement().execute(Files.readString(Path.of("../database", file)));
-            }
-        }
-        String url = System.getenv("TEST_DB_URL");
-        registry.add("spring.datasource.url", () -> url + (url.contains("?") ? "&" : "?") + "currentSchema=" + SCHEMA);
-    }
-
-    @AfterAll
-    static void dropSchema() throws Exception {
-        try (Connection c = connect()) {
-            c.createStatement().execute("DROP SCHEMA " + SCHEMA + " CASCADE");
-        }
-    }
-
-    private static Connection connect() throws SQLException {
-        return DriverManager.getConnection(System.getenv("TEST_DB_URL"),
-                System.getenv().getOrDefault("DB_USERNAME", "postgres"), System.getenv().getOrDefault("DB_PASSWORD", "postgres"));
-    }
-
-    @BeforeEach
-    void reset() throws SQLException {
-        execute("DELETE FROM orders");
-        execute("DELETE FROM inventory_transactions");
-        execute("UPDATE products SET stock_quantity = 20");
+    @Test
+    void orderCodesNeverRepeatWithinASecond() {
+        var codes = new java.util.HashSet<String>();
+        for (int i = 0; i < 900; i++) codes.add(OrderService.newCode());
+        assertEquals(900, codes.size());
     }
 
     @Test
@@ -144,12 +99,95 @@ class SalesConcurrencyTest {
         assertEquals(8, stock(PRODUCT));
 
         // Tự hủy chạy ở nhiều nơi, đúng lúc nhân viên hoàn tất một đơn
-        together(5, i -> i == 0 ? () -> orders.changeStatus(ids.getFirst(), "PAID", EMPLOYEE) : () -> shop.cancelExpired());
+        together(5, i -> i == 0 ? () -> orders.changeStatus(ids.getFirst(), "PAID", null, EMPLOYEE) : () -> shop.cancelExpired());
 
         String first = shop.get(ids.getFirst()).status();
         assertEquals("PAID".equals(first) ? 16 : 18, stock(PRODUCT));
         assertEquals("CANCELLED", shop.get(ids.get(1)).status());
         assertEquals("PENDING", shop.get(ids.getLast()).status(), "đơn chưa quá hạn thì giữ nguyên");
+    }
+
+    @Test
+    void confirmedOrderIsNeverAutoCancelled() throws Exception {
+        var line = List.of(new CheckoutRequest.Line(PRODUCT, 1));
+        List<Integer> ids = new ArrayList<>();
+        for (int i = 0; i < 10; i++) ids.add(shop.placeOrder(online("091500000" + i, null, line)).orderId());
+        execute("UPDATE orders SET created_at = now() - interval '100 hours'");
+
+        // Nhân viên xác nhận từng đơn đúng lúc tác vụ tự hủy đang chạy
+        var results = together(13, i -> i < 10
+                ? () -> orders.changeStatus(ids.get(i), "CONFIRMED", null, EMPLOYEE) : () -> shop.cancelExpired());
+        int confirmed = 0;
+        for (int i = 0; i < 10; i++) {
+            boolean ok = results.get(i) == null;
+            assertEquals(ok ? "CONFIRMED" : "CANCELLED", shop.get(ids.get(i)).status());
+            if (ok) confirmed++;
+        }
+        assertEquals(20 - confirmed, stock(PRODUCT));
+
+        assertEquals(0, shop.cancelExpired(), "đơn đã xác nhận không còn hạn tự hủy");
+    }
+
+    @Test
+    void orderGoesThroughDeliverySteps() throws Exception {
+        var placed = shop.placeOrder(online("0916000000", null, List.of(new CheckoutRequest.Line(OTHER_PRODUCT, 2))));
+        int id = placed.orderId();
+        assertEquals(new BigDecimal(25_000), placed.shippingFee());
+        assertEquals(new BigDecimal(44_000 + 25_000), placed.finalAmount());
+
+        orders.changeStatus(id, "CONFIRMED", null, EMPLOYEE);
+        assertThrows(ApiException.class, () -> shop.cancel(placed.trackingToken()), "đã xác nhận thì khách phải gọi cửa hàng");
+        assertThrows(ApiException.class, () -> orders.delete(id), "đơn chưa xong thì không ẩn được");
+        orders.changeStatus(id, "SHIPPING", null, EMPLOYEE);
+        assertThrows(ApiException.class, () -> orders.changeStatus(id, "CONFIRMED", null, EMPLOYEE), "không đi lùi");
+        orders.changeStatus(id, "PAID", null, EMPLOYEE);
+        assertEquals(4, number("SELECT loyalty_points FROM customers WHERE phone = '0916000000'"), "phí giao không tính điểm");
+        assertEquals(List.of("PENDING", "CONFIRMED", "SHIPPING", "PAID"),
+                shop.track(placed.trackingToken()).history().stream().map(StatusStep::status).toList());
+
+        orders.changeStatus(id, "CANCELLED", "Khách trả hàng", EMPLOYEE);
+        assertEquals("Khách trả hàng", shop.track(placed.trackingToken()).cancelReason());
+        assertEquals(0, number("SELECT loyalty_points FROM customers WHERE phone = '0916000000'"));
+        assertEquals(20, stock(OTHER_PRODUCT));
+        assertThrows(ApiException.class, () -> orders.changeStatus(id, "PAID", null, EMPLOYEE), "đã hủy thì thôi");
+    }
+
+    @Test
+    void cancellingAtAnyStepReturnsStockOnce() throws Exception {
+        var line = List.of(new CheckoutRequest.Line(PRODUCT, 3));
+        for (String step : List.of("PENDING", "CONFIRMED", "SHIPPING", "PAID")) {
+            int id = shop.placeOrder(online("0917000000", null, line)).orderId();
+            orders.changeStatus(id, step, null, EMPLOYEE);
+            assertEquals(17, stock(PRODUCT));
+            together(6, i -> () -> orders.changeStatus(id, "CANCELLED", "thử", EMPLOYEE));
+            assertEquals(20, stock(PRODUCT), "hủy ở bước " + step);
+        }
+    }
+
+    @Test
+    void customerSeesShipmentAndProgress() throws Exception {
+        var placed = shop.placeOrder(online("0919000000", null, List.of(new CheckoutRequest.Line(PRODUCT, 1))));
+        int id = placed.orderId();
+        assertNull(placed.shipment());
+        assertThrows(ApiException.class, () -> shop.updateShipment(id, new Shipment("GHN", null, null, "javascript:alert(1)")));
+
+        shop.updateShipment(id, new Shipment(" GHN ", "", "GHN123", "https://example.com/GHN123"));
+        shop.addUpdate(id, "Đã lấy hàng", EMPLOYEE);
+        shop.addUpdate(id, "Đang trên đường giao", EMPLOYEE);
+        var seen = shop.track(placed.trackingToken());
+        assertEquals(new Shipment("GHN", null, "GHN123", "https://example.com/GHN123"), seen.shipment());
+        assertEquals(List.of("Đang trên đường giao", "Đã lấy hàng"), seen.updates().stream().map(OrderUpdate::message).toList());
+
+        orders.changeStatus(id, "PAID", null, EMPLOYEE);
+        assertThrows(ApiException.class, () -> shop.addUpdate(id, "muộn", EMPLOYEE), "đơn xong thì thôi cập nhật");
+        assertThrows(ApiException.class, () -> shop.updateShipment(id, new Shipment("GHTK", null, null, null)));
+    }
+
+    @Test
+    void largeOrderShipsFree() throws Exception {
+        var o = shop.placeOrder(online("0918000000", null, List.of(new CheckoutRequest.Line(PRODUCT, 2))));
+        assertEquals(0, o.shippingFee().signum());
+        assertEquals(new BigDecimal(840_000), o.finalAmount());
     }
 
     // ---------- Helper ----------
@@ -184,25 +222,5 @@ class SalesConcurrencyTest {
             for (var f : futures) results.add(f.get());
         }
         return results;
-    }
-
-    private void execute(String sql) throws SQLException {
-        db.run(c -> c.createStatement().executeUpdate(sql));
-    }
-
-    private int stock(int productId) throws SQLException {
-        return number("SELECT stock_quantity FROM products WHERE id = " + productId);
-    }
-
-    private int count(String table) throws SQLException {
-        return number("SELECT count(*) FROM " + table);
-    }
-
-    private int number(String sql) throws SQLException {
-        return db.run(c -> {
-            var rs = c.createStatement().executeQuery(sql);
-            rs.next();
-            return rs.getInt(1);
-        });
     }
 }

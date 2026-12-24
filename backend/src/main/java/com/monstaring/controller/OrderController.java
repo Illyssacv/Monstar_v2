@@ -40,7 +40,7 @@ public class OrderController {
         return service.checkout(body, session.employeeId());
     }
 
-    /** GET /api/orders?from=2026-12-01&to=2026-12-07&status=PAID&q=HD, mặc định 30 ngày gần nhất */
+    /** GET /api/orders?from=2026-12-01&to=2026-12-07&status=PAID&q=HD, mặc định 30 ngày gần nhất. status=OPEN: đơn online chưa xong */
     @GetMapping
     public List<Order> search(@RequestParam(required = false) LocalDate from,
                               @RequestParam(required = false) LocalDate to,
@@ -59,7 +59,7 @@ public class OrderController {
     @PutMapping("/{id}/status")
     public Order changeStatus(@PathVariable int id, @RequestBody StatusRequest body,
                               @AuthenticationPrincipal Session session) throws SQLException {
-        return service.changeStatus(id, body.status(), session.employeeId());
+        return service.changeStatus(id, body.status(), body.reason(), session.employeeId());
     }
 
     @DeleteMapping("/{id}")

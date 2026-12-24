@@ -2,6 +2,7 @@ package com.monstaring.dao;
 
 import com.monstaring.model.Order;
 import com.monstaring.model.OrderItem;
+import com.monstaring.model.OrderStatus;
 
 import org.springframework.stereotype.Repository;
 
@@ -18,12 +19,16 @@ public class OrderDao {
     private static final String SELECT = """
             SELECT o.id, o.code, o.customer_id, cu.full_name AS customer_name, o.employee_id,
                    e.full_name AS employee_name, o.total_amount, o.discount, o.final_amount,
-                   o.payment_method, o.status, o.note, o.created_at
+                   o.final_amount - o.total_amount + o.discount AS shipping_fee,
+                   o.payment_method, o.status, o.note, o.created_at, e.username = 'online-shop' AS online
             FROM orders o
             JOIN employees e ON e.id = o.employee_id
             LEFT JOIN customers cu ON cu.id = o.customer_id
             WHERE o.deleted = FALSE
             """;
+
+    /** Đơn online chưa xong, khớp với {@link OrderStatus#isOpen()}. */
+    static final String OPEN_ONLY = " AND o.status IN ('PENDING', 'CONFIRMED', 'SHIPPING')";
 
     public int insertOrder(Connection c, String code, Integer customerId, int employeeId, BigDecimal total,
                            BigDecimal discount, BigDecimal finalAmount, String paymentMethod, String status, String note)
@@ -73,7 +78,8 @@ public class OrderDao {
         sql.append(" AND o.created_at::date BETWEEN ? AND ?");
         params.add(from);
         params.add(to);
-        if (status != null) { sql.append(" AND o.status = ?"); params.add(status); }
+        if (OrderStatus.OPEN.equals(status)) sql.append(OPEN_ONLY);
+        else if (status != null) { sql.append(" AND o.status = ?"); params.add(status); }
         if (keyword != null) {
             sql.append(" AND (o.code ILIKE ? OR cu.full_name ILIKE ? OR cu.phone LIKE ?)");
             String k = "%" + keyword + "%";
@@ -149,11 +155,13 @@ public class OrderDao {
                 rs.getString("employee_name"),
                 rs.getBigDecimal("total_amount"),
                 rs.getBigDecimal("discount"),
+                rs.getBigDecimal("shipping_fee"),
                 rs.getBigDecimal("final_amount"),
                 rs.getString("payment_method"),
                 rs.getString("status"),
                 rs.getString("note"),
                 rs.getObject("created_at", java.time.OffsetDateTime.class),
+                rs.getBoolean("online"),
                 null);
     }
 }

@@ -1,11 +1,12 @@
 import { Link } from 'react-router'
 import { ProductImage } from '../components/ProductImage'
 import { QuantityPicker } from '../components/QuantityPicker'
+import { Totals } from '../components/Totals'
 import { money } from '../lib/format'
 import { useShop } from '../lib/shop'
 
 export default function CartPage() {
-  const { products, cart, count, total, error, setQuantity, gone, dropGone } = useShop()
+  const { products, cart, count, total, shipping, freeFrom, payable, error, setQuantity, gone, dropGone } = useShop()
   const short = cart.filter((l) => l.quantity > l.product.available)
 
   if (!products) return error ? null : <p className="empty">Đang tải giỏ hàng...</p>
@@ -62,11 +63,11 @@ export default function CartPage() {
           ))}
         </ul>
         <aside className="panel summary">
-          <dl>
-            <dt>{count} sản phẩm</dt>
-            <dd className="price price-large">{money(total)}</dd>
-          </dl>
-          <p className="muted">Chưa gồm phí giao hàng, cửa hàng sẽ báo khi gọi xác nhận.</p>
+          <h2>{count} sản phẩm</h2>
+          <Totals goods={total} shipping={shipping} total={payable} />
+          {shipping > 0 && freeFrom !== null && (
+            <p className="muted">Mua thêm {money(freeFrom - total)} để được miễn phí giao hàng.</p>
+          )}
           {short.length > 0 ? (
             <button type="button" className="btn btn-main btn-large" disabled>
               Có món không đủ hàng

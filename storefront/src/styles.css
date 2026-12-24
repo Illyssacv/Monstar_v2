@@ -57,7 +57,7 @@ h2 { font: 700 22px/1.3 var(--display); }
 
 .header-link { position: relative; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 10px; border-radius: 12px; font-size: 15px; font-weight: 600; text-decoration: none; white-space: nowrap; }
 .header-link:hover { background: var(--blue-pale); }
-.header-cart b { min-width: 24px; padding: 1px 6px; border-radius: 12px; background: var(--ball); font-size: 14px; text-align: center; }
+.header-count b { min-width: 24px; padding: 1px 6px; border-radius: 12px; background: var(--ball); font-size: 14px; text-align: center; }
 
 .footer { padding: 26px 0; background: var(--ink); color: #cfd6e4; font-size: 14px; }
 .footer .wrap { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 24px; }
@@ -169,11 +169,36 @@ dl { display: flex; align-items: baseline; justify-content: space-between; gap: 
 .status h1 { font-size: 30px; }
 .status-paid { background: #d6f2e6; color: var(--green); }
 .status-cancelled { background: #eceff4; }
+.status-confirmed, .status-shipping { background: var(--blue-pale); }
+.totals { display: flex; flex-direction: column; gap: 8px; }
+
+.progress { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
+.progress li { display: flex; flex-direction: column; gap: 2px; padding-top: 12px; border-top: 5px solid var(--line); color: var(--muted); font-size: 15px; }
+.progress .is-done { border-color: var(--blue); color: var(--ink); font-weight: 600; }
+.progress time { color: var(--muted); font-size: 13px; font-weight: 400; }
+
+.delivery { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px 28px; }
+.delivery h2 { grid-column: 1 / -1; }
+.delivery ul { display: flex; flex-direction: column; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.delivery li { display: flex; flex-direction: column; padding-left: 14px; border-left: 4px solid var(--line); }
+.delivery li:first-child { border-color: var(--blue); font-weight: 600; }
+.delivery time { color: var(--muted); font-size: 14px; font-weight: 400; }
+.carrier { display: flex; flex-direction: column; gap: 4px; min-width: 220px; }
+
+.tag { padding: 3px 12px; border-radius: 10px; background: #eceff4; font-size: 14px; font-weight: 600; white-space: nowrap; }
+.tag-open { background: var(--blue-pale); color: var(--blue-dark); }
+.tag-paid { background: #d6f2e6; color: var(--green); }
+.tag-new { background: var(--ball); color: var(--ink); }
+
+.news { position: fixed; right: 20px; bottom: 20px; left: 20px; z-index: 10; display: flex; justify-content: center; pointer-events: none; }
+.news-box { display: flex; align-items: center; gap: 18px; padding: 14px 20px; border-radius: 14px; background: var(--ink); color: #fff; pointer-events: auto; }
+.news-box a { font-weight: 600; }
+.news-box .text-btn { color: #fff; font-weight: 400; }
 .keep-link { max-width: 70ch; }
 
 .orders { padding: 0 8px; }
 .orders li + li { border-top: 1px solid var(--line); }
-.orders a { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 14px; padding: 16px 12px; text-decoration: none; }
+.orders a { display: grid; grid-template-columns: 1fr auto auto auto; align-items: center; gap: 14px; padding: 16px 12px; text-decoration: none; }
 .orders a:hover strong:first-child { text-decoration: underline; }
 .orders a > span { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
 
@@ -213,4 +238,10 @@ dialog p { margin: 10px 0 22px; }
   .lines .picker { justify-self: start; }
   .status { gap: 14px; padding: 20px; }
   .status h1 { font-size: 25px; }
+  .progress { grid-template-columns: 1fr; gap: 0; }
+  .progress li { flex-direction: row; justify-content: space-between; gap: 12px; padding: 10px 0 10px 14px; border-top: 0; border-left: 5px solid var(--line); }
+  .delivery { grid-template-columns: minmax(0, 1fr); }
+  .orders a { grid-template-columns: 1fr auto; gap: 6px 14px; }
+  .orders a > svg { display: none; }
+  .orders a > .tag { justify-self: start; grid-row: 2; }
 }

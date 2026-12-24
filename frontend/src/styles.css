@@ -284,6 +284,7 @@ section.card {
 
 /* ---------- Ô nhập ---------- */
 input:not([type='checkbox'], [type='radio']),
+textarea,
 select {
   min-width: 0;
   height: 38px;
@@ -295,8 +296,10 @@ select {
   font: inherit;
 }
 
+textarea { height: auto; padding: 8px 10px; resize: vertical; }
 input::placeholder { color: #7b8391; }
 input:not([type='checkbox'], [type='radio']):focus,
+textarea:focus,
 select:focus {
   border-color: var(--primary);
   outline: 3px solid rgb(47 111 237 / 18%);
@@ -314,7 +317,7 @@ input[readonly] { background: var(--head); color: var(--muted); }
   border: 0;
 }
 
-.field > input, .field > select { width: 100%; }
+.field > input, .field > textarea, .field > select { width: 100%; }
 .field-label { padding: 0; font-size: 13px; font-weight: 500; }
 legend.field-label { margin-bottom: 5px; }
 .field-hint { color: var(--muted); font-size: 12px; }
@@ -423,6 +426,16 @@ legend.field-label { margin-bottom: 5px; }
 .table td { padding: 9px 14px; border-top: 1px solid var(--line); overflow-wrap: break-word; }
 .table .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .table .nowrap { white-space: nowrap; }
+.contact { display: flex; gap: 14px; }
+.delivery { display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: var(--radius); background: var(--primary-soft); }
+.delivery-carrier { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.delivery-carrier a { display: block; }
+.delivery-actions { display: flex; flex-direction: column; gap: 6px; }
+.delivery-add { display: flex; gap: 8px; }
+.delivery-add input { flex: 1; min-width: 0; }
+.delivery-updates { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.delivery-updates li { display: flex; flex-direction: column; padding-left: 10px; border-left: 3px solid var(--primary); }
+
 .table .is-low { background: var(--warn-soft); }
 .table .is-clickable { cursor: pointer; }
 .table .is-clickable:hover { background: #f8faff; }

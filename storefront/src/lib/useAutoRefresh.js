@@ -2,14 +2,14 @@ import { useEffect, useEffectEvent } from 'react'
 
 /**
  * Tự gọi `refresh` mỗi `seconds` giây, và ngay khi khách quay lại tab. Tab đang ẩn thì không gọi.
- * seconds = 0 là tắt.
+ * seconds = 0 là tắt. `whenHidden`: vẫn gọi khi tab đang ẩn, dùng để báo tin cho khách.
  */
-export function useAutoRefresh(refresh, seconds) {
+export function useAutoRefresh(refresh, seconds, whenHidden = false) {
   const run = useEffectEvent(refresh)
   useEffect(() => {
     if (!seconds) return
     const tick = () => {
-      if (document.visibilityState === 'visible') run()
+      if (whenHidden || document.visibilityState === 'visible') run()
     }
     const timer = setInterval(tick, seconds * 1000)
     document.addEventListener('visibilitychange', tick)
@@ -17,5 +17,5 @@ export function useAutoRefresh(refresh, seconds) {
       clearInterval(timer)
       document.removeEventListener('visibilitychange', tick)
     }
-  }, [seconds])
+  }, [seconds, whenHidden])
 }

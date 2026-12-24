@@ -33,7 +33,15 @@ export function Dialog({ title, onClose, children, size }) {
  * Form thêm/sửa trong hộp thoại. `onSubmit` nhận object { name: value } của các ô nhập;
  * nếu nó ném lỗi thì thông báo hiện ngay trong form và dữ liệu đang nhập được giữ nguyên.
  */
-export function FormDialog({ title, onSubmit, onClose, children }) {
+export function FormDialog({
+  title,
+  onSubmit,
+  onClose,
+  submitLabel = 'Lưu',
+  closeLabel = 'Hủy',
+  tone = 'primary',
+  children,
+}) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
 
@@ -59,10 +67,10 @@ export function FormDialog({ title, onSubmit, onClose, children }) {
         </div>
         <div className="dialog-foot">
           <button type="button" className="btn btn-ghost" onClick={onClose}>
-            Hủy
+            {closeLabel}
           </button>
-          <button type="submit" className="btn btn-primary" disabled={busy}>
-            {busy ? 'Đang lưu...' : 'Lưu'}
+          <button type="submit" className={`btn btn-${tone}`} disabled={busy}>
+            {busy ? 'Đang gửi...' : submitLabel}
           </button>
         </div>
       </form>

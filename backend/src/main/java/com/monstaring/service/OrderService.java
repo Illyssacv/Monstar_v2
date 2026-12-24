@@ -2,6 +2,7 @@ package com.monstaring.service;
 
 import com.monstaring.dao.CustomerDao;
 import com.monstaring.dao.InventoryDao;
+import com.monstaring.dao.OnlineOrderDao;
 import com.monstaring.dao.OrderDao;
 import com.monstaring.dao.ProductDao;
 import com.monstaring.db.Database;
@@ -11,6 +12,7 @@ import com.monstaring.live.LiveUpdates;
 import com.monstaring.live.LiveUpdates.Topic;
 import com.monstaring.model.Order;
 import com.monstaring.model.OrderItem;
+import com.monstaring.model.OrderStatus;
 
 import org.springframework.stereotype.Service;
 
@@ -22,6 +24,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -29,6 +32,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeSet;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /** UC-05 Point of Sale + UC-07 Invoice Management. */
 @Service
@@ -37,6 +41,7 @@ public class OrderService {
     /** 10.000đ = 1 điểm tích lũy. */
     private static final BigDecimal VND_PER_POINT = BigDecimal.valueOf(10_000);
     private static final DateTimeFormatter CODE_FMT = DateTimeFormatter.ofPattern("yyMMddHHmmss");
+    private static final AtomicInteger CODE_SEQUENCE = new AtomicInteger(ThreadLocalRandom.current().nextInt(1000));
 
     private final Database db;
     private final LiveUpdates live;
@@ -45,14 +50,17 @@ public class OrderService {
     private final ProductDao productDao;
     private final CustomerDao customerDao;
     private final InventoryDao inventoryDao;
+    private final OnlineOrderDao onlineOrderDao;
 
-    public OrderService(Database db, LiveUpdates live, OrderDao orderDao, ProductDao productDao, CustomerDao customerDao, InventoryDao inventoryDao) {
+    public OrderService(Database db, LiveUpdates live, OrderDao orderDao, ProductDao productDao, CustomerDao customerDao, InventoryDao inventoryDao,
+                        OnlineOrderDao onlineOrderDao) {
         this.db = db;
         this.live = live;
         this.orderDao = orderDao;
         this.productDao = productDao;
         this.customerDao = customerDao;
         this.inventoryDao = inventoryDao;
+        this.onlineOrderDao = onlineOrderDao;
     }
 
     /**
@@ -114,44 +122,56 @@ public class OrderService {
     }
 
     /**
-     * Đổi trạng thái. PENDING là đơn online đang giữ hàng, chờ xử lý:
-     *  - PENDING → PAID: đã giao và thu tiền, cộng điểm
-     *  - PENDING / PAID → CANCELLED: hoàn kho (đơn PAID thì trừ lại điểm)
+     * Đổi trạng thái theo thứ tự trong {@link OrderStatus}. Đơn online giữ hàng từ lúc đặt tới khi hoàn tất:
+     *  - → PAID: đã giao và thu tiền, cộng điểm
+     *  - → CANCELLED: hoàn kho (đơn đã PAID thì trừ lại điểm)
      */
-    public Order changeStatus(int id, String newStatus, int employeeId) throws SQLException {
-        Validate.oneOf(newStatus, "Trạng thái", "PENDING", "PAID", "CANCELLED");
+    public Order changeStatus(int id, String newStatus, String reason, int employeeId) throws SQLException {
+        parseStatus(newStatus);
+        String note = Validate.maxLength(Validate.trimToNull(reason), "Lý do", 200);
         db.tx(c -> {
             Order o = orderDao.findById(c, id).orElseThrow(() -> ApiException.notFound("Không tìm thấy hóa đơn #" + id));
-            changeStatus(c, o, newStatus, employeeId);
+            changeStatus(c, o, newStatus, note, employeeId);
             return null;
         });
         live.publish(Topic.ORDERS, Topic.PRODUCTS);
         return get(id);
     }
 
-    void changeStatus(Connection c, Order o, String newStatus, int employeeId) throws SQLException {
+    void changeStatus(Connection c, Order o, String newStatus, String reason, int employeeId) throws SQLException {
         if (o.status().equals(newStatus)) return;
-        if ("CANCELLED".equals(o.status())) throw ApiException.conflict("Hóa đơn đã hủy, không thể đổi trạng thái");
-        if ("PENDING".equals(newStatus)) throw ApiException.conflict("Hóa đơn đã thanh toán, chỉ có thể hủy");
+        OrderStatus from = parseStatus(o.status()), to = parseStatus(newStatus);
+        if (from == OrderStatus.CANCELLED) throw ApiException.conflict("Hóa đơn đã hủy, không thể đổi trạng thái");
+        if (!from.canBecome(to)) {
+            throw ApiException.conflict("Đơn đang ở bước \"" + from.label() + "\", không quay lại \"" + to.label() + "\" được");
+        }
         if (!orderDao.updateStatus(c, o.id(), o.status(), newStatus)) {
             throw ApiException.conflict("Hóa đơn vừa được người khác cập nhật, hãy tải lại");
         }
+        if (o.online()) onlineOrderDao.addHistory(c, o.id(), newStatus, reason, employeeId);
 
-        if ("CANCELLED".equals(newStatus)) {
+        if (to == OrderStatus.CANCELLED) {
+            String note = "Hủy hóa đơn " + o.code() + (reason == null ? "" : ": " + reason);
             for (OrderItem it : sortedByProduct(o.items())) {
                 productDao.restock(c, it.productId(), it.quantity());
-                inventoryDao.insert(c, it.productId(), employeeId, "ADJUST", it.quantity(), "Hủy hóa đơn " + o.code());
+                inventoryDao.insert(c, it.productId(), employeeId, "ADJUST", it.quantity(), note);
             }
         }
         if (o.customerId() != null) {
-            if ("PAID".equals(newStatus)) customerDao.addPoints(c, o.customerId(), pointsOf(o.finalAmount()));
-            else if ("PAID".equals(o.status())) customerDao.addPoints(c, o.customerId(), -pointsOf(o.finalAmount()));
+            int points = pointsOf(o.totalAmount().subtract(o.discount()));    // phí giao hàng không tính điểm
+            if (to == OrderStatus.PAID) customerDao.addPoints(c, o.customerId(), points);
+            else if (from == OrderStatus.PAID) customerDao.addPoints(c, o.customerId(), -points);
         }
     }
 
+    private static OrderStatus parseStatus(String status) {
+        return OrderStatus.valueOf(Validate.oneOf(status, "Trạng thái",
+                Arrays.stream(OrderStatus.values()).map(Enum::name).toArray(String[]::new)));
+    }
+
     public void delete(int id) throws SQLException {
-        if ("PENDING".equals(get(id).status())) {   // ẩn đơn đang giữ hàng thì số hàng đó sẽ kẹt lại
-            throw ApiException.conflict("Đơn đang chờ xử lý, hãy hoàn tất hoặc hủy trước khi xóa");
+        if (OrderStatus.isOpen(get(id).status())) {   // ẩn đơn đang giữ hàng thì số hàng đó sẽ kẹt lại
+            throw ApiException.conflict("Đơn online chưa xong, hãy hoàn tất hoặc hủy trước khi xóa");
         }
         if (!db.run(c -> orderDao.softDelete(c, id))) throw ApiException.notFound("Không tìm thấy hóa đơn #" + id);
         live.publish(Topic.ORDERS);
@@ -198,7 +218,8 @@ public class OrderService {
         return amount.divideToIntegralValue(VND_PER_POINT).intValue();
     }
 
+    /** Giờ phút giây + 3 số tăng dần, nên các đơn trong cùng một giây không bao giờ trùng mã. */
     static String newCode() {
-        return "HD" + LocalDateTime.now().format(CODE_FMT) + ThreadLocalRandom.current().nextInt(100, 1000);
+        return "HD" + LocalDateTime.now().format(CODE_FMT) + "%03d".formatted(Math.floorMod(CODE_SEQUENCE.getAndIncrement(), 1000));
     }
 }

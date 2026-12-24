@@ -14,13 +14,3 @@ export function save(key, value) {
     // Không lưu được thì chỉ mất khi tải lại trang
   }
 }
-
-const ORDERS_KEY = 'monstaring.shop.orders'
-
-/** Các đơn đã đặt trên trình duyệt này: [{ token, code, createdAt, total }] */
-export const savedOrders = () => load(ORDERS_KEY, [])
-
-export function rememberOrder(o) {
-  const entry = { token: o.trackingToken, code: o.code, createdAt: o.createdAt, total: o.finalAmount }
-  save(ORDERS_KEY, [entry, ...savedOrders()].slice(0, 30))
-}

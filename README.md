@@ -34,7 +34,11 @@ psql -U postgres -d pet_shop_db -f database/02_seed.sql
 psql -U postgres -d pet_shop_db -f database/03_online_shop.sql
 ```
 
-File 03 cần cho web khách. Nó chỉ thêm mới nên chạy được trên database đang có dữ liệu (không phải chạy lại 01, 02). Chưa chạy file này thì phần bán hàng tại quầy vẫn dùng bình thường.
+```powershell
+psql -U postgres -d pet_shop_db -f database/04_delivery.sql
+```
+
+File 03 và 04 cần cho đơn online (web khách, giao hàng). Chúng giữ nguyên dữ liệu nên chạy được trên database đang dùng, không phải chạy lại 01, 02. Chưa chạy hai file này thì phần bán hàng tại quầy vẫn dùng bình thường.
 
 **Bước 3 – Cấu hình kết nối** trong `backend/src/main/resources/application.properties`
 
@@ -133,12 +137,13 @@ Trước khi mở cho khách thật: dùng HTTPS, và để reverse proxy gửi 
 
 ```
 pom.xml              project Maven gồm 3 module: shared, backend, desktop
-database/            01_schema.sql, 02_seed.sql, 03_online_shop.sql
+database/            01_schema.sql, 02_seed.sql, 03_online_shop.sql, 04_delivery.sql
 docs/                ERD (png/svg/drawio), API.md
 shared/              ── model/ (dữ liệu trả về) và dto/ (body request), backend và app JavaFX cùng dùng
 backend/             ── REST API (Spring Boot), package com.monstaring
   BackendApplication   điểm khởi động
   config/              SecurityConfig (endpoint nào công khai, CORS), WebConfig
+  carrier/             kết nối GHTK, TrackingMore (Shopee Express)
   controller/          @RestController: nhận request, kiểm tra quyền, gọi service
   service/             nghiệp vụ + validate + transaction
   dao/                 SQL thuần qua JDBC
@@ -187,12 +192,55 @@ Phân lớp backend: **Controller → Service → DAO → PostgreSQL**. Controll
 
 1. Khách gửi `POST /api/shop/orders` từ `storefront/` (không đăng nhập). Trong **một transaction**: trừ kho để giữ hàng, tạo đơn `PENDING`, lưu thông tin giao hàng vào `online_orders`.
 2. Khách nhận link chứa mã theo dõi ngẫu nhiên để xem đơn, và tự hủy được khi đơn còn `PENDING`.
-3. Nhân viên mở **Hóa đơn** trong app JavaFX (đơn có trạng thái "Chờ", thu ngân "Đơn online") hoặc **Đơn online** trên web nhân viên: gọi xác nhận, giao hàng, rồi bấm hoàn tất (`PAID`, cộng điểm) hoặc hủy (`CANCELLED`, hoàn kho).
+3. Nhân viên xử lý ở **Đơn online** (web nhân viên) hoặc **Hóa đơn** (app JavaFX) theo từng bước:
 
-4. Đơn chờ quá `orders.pending-expire-hours` giờ (mặc định 72) thì `PendingOrderCleaner` tự hủy và trả hàng về kho. Giờ tự hủy hiện trên đơn cho cả khách và nhân viên. Đặt `0` để tắt.
+   | Trạng thái | Ý nghĩa | Bước tiếp theo |
+   |---|---|---|
+   | `PENDING` | Chờ xác nhận | Gọi khách rồi bấm **Xác nhận đơn** |
+   | `CONFIRMED` | Đã xác nhận, đang chuẩn bị hàng | **Bắt đầu giao** |
+   | `SHIPPING` | Đang giao, cập nhật được tiến độ | **Đã giao, đã thu tiền** |
+   | `PAID` | Hoàn tất, cộng điểm | |
+   | `CANCELLED` | Đã hủy, hoàn kho | |
+
+   Đơn chỉ đi tới, không quay lại. Nhân viên hủy được ở mọi bước và phải chọn lý do; khách xem được lý do này. Giờ của từng bước lưu trong `online_order_history`.
+
+   Khi bắt đầu giao, nhân viên ghi người giao hoặc hãng vận chuyển, kèm mã và link vận đơn nếu có. Trong lúc giao, nhân viên thêm các mốc ("Đã lấy hàng", "Chưa gặp được bạn, cửa hàng sẽ giao lại"...). Khách thấy tất cả trên trang đơn hàng. Nút **Nhắn Zalo** trên web nhân viên soạn sẵn tin nhắn, sao chép và mở khung chat Zalo với số của khách để dán vào.
+4. Đơn chưa xác nhận quá `orders.pending-expire-hours` giờ (mặc định 72) thì `PendingOrderCleaner` tự hủy và trả hàng về kho. Đã xác nhận thì không bao giờ tự hủy. Đặt `0` để tắt.
 5. Web khách sinh sẵn mã theo dõi, nên gửi lại do mạng rớt vẫn chỉ ra một đơn.
+6. Phí giao đồng giá `shop.shipping-fee` (mặc định 25.000 ₫), miễn phí khi tiền hàng từ `shop.free-shipping-from` (mặc định 500.000 ₫, `0` là không miễn). Phí nằm trong thành tiền và doanh thu, nhưng không được tính điểm.
+7. Khi đơn đổi trạng thái, web khách báo ngay trong trang và trên "Đơn của tôi". Khách bật thông báo thì trình duyệt máy tính báo cả khi đang ở tab khác (cần HTTPS, và còn mở một tab của cửa hàng).
 
 "Đơn online" là tài khoản hệ thống `online-shop` đã khóa, không đăng nhập được.
+
+### Tự cập nhật từ hãng vận chuyển
+
+Khi giao đơn, nhân viên chọn hãng và nhập mã vận đơn. Sau đó `CarrierSync` tự ghi mốc tiến độ cho khách và chuyển trạng thái đơn:
+
+| Hãng báo | Đơn online |
+|---|---|
+| Đã lấy hàng, đang vận chuyển, đang giao, hẹn giao lại | Chuyển sang Đang giao, thêm mốc tiến độ |
+| Đã giao, tiền thu hộ khớp với đơn | Tự hoàn tất: tính doanh thu, cộng điểm. Tắt bằng `delivery.auto-complete=false` |
+| Đã giao một phần, hoặc tiền thu hộ khác với đơn | Hiện **Cần xử lý**, nhân viên kiểm tra rồi tự hoàn tất |
+| Shipper báo tạm (đã lấy, đã giao...) | Chỉ thêm mốc tiến độ, không đổi trạng thái vì có thể được sửa lại |
+| Không giao được, đang trả hàng, đã trả hàng, hủy vận đơn | Hiện **Cần xử lý** cho nhân viên. Không tự hủy, vì phải nhận lại hàng rồi mới cộng kho |
+
+| Hãng | Cách kết nối | Cần có |
+|---|---|---|
+| GHTK | API và webhook chính thức của GHTK | `GHTK_TOKEN` (trang quản lý shop GHTK) |
+| Shopee Express | Qua [TrackingMore](https://www.trackingmore.com), dịch vụ tra vận đơn có tính phí. SPX chỉ cấp API riêng cho từng shop | `TRACKINGMORE_API_KEY` |
+
+Khóa là bí mật nên đặt bằng biến môi trường, không ghi vào file được commit:
+
+```powershell
+$env:GHTK_TOKEN = "<token GHTK>"
+```
+
+Có khóa là backend tự hỏi hãng mỗi `delivery.poll-minutes` phút (mặc định 10), chạy được cả trên máy cá nhân. Muốn cập nhật tức thì từ GHTK thì cần thêm tên miền có HTTPS:
+
+1. Đặt `GHTK_WEBHOOK_SECRET` là một chuỗi ngẫu nhiên từ 16 ký tự.
+2. Đăng ký với GHTK đường dẫn `https://<tên miền>/api/carriers/ghtk/webhook?hash=<chuỗi đó>`.
+
+Hãng khác có trên TrackingMore thì thêm vào `trackingmore.couriers` theo dạng `Tên hãng=mã`, cách nhau dấu phẩy.
 
 ### Tự cập nhật giữa các máy
 
@@ -241,8 +289,10 @@ Tiền tố `/api`. Cột quyền là vai trò tối thiểu.
 | Lịch làm | `GET /shift-types`, `GET /schedules` | ASSISTANT |
 | | `POST /schedules`, `DELETE /schedules/{id}` | MANAGER |
 | Báo cáo | `GET /reports/sales` | MANAGER |
-| Web khách | `GET /shop/products`, `POST /shop/orders`, `GET /shop/orders/{token}`, `POST /shop/orders/{token}/cancel` | công khai |
-| Đơn online | `GET /online-orders`, `/online-orders/{id}` | CASHIER |
+| Web khách | `GET /shop/products`, `GET /shop/shipping`, `POST /shop/orders`, `GET /shop/orders/{token}`, `POST /shop/orders/{token}/cancel` | công khai |
+| Đơn online | `GET /online-orders`, `/online-orders/{id}`, `PUT /online-orders/{id}/shipment`, `POST /online-orders/{id}/shipment/refresh`, `POST /online-orders/{id}/updates` | CASHIER |
+| Hãng vận chuyển | `GET /carriers` | CASHIER |
+| | `POST /carriers/ghtk/webhook?hash=` | GHTK gọi, cần mã bảo mật |
 | Tự cập nhật | `GET /events` (SSE) | ASSISTANT |
 
 Lỗi luôn trả `{"error": "..."}`. Lỗi ràng buộc DB: trùng → `409`, sai khóa ngoại / CHECK → `400`.

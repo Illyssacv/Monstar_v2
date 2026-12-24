@@ -109,12 +109,12 @@ public class MainShell extends BorderPane {
         return sidebar;
     }
 
-    /** Số đơn online đang chờ hiện ngay trên menu Hóa đơn, ở màn hình nào cũng thấy đơn mới. */
+    /** Số đơn online chờ xác nhận hiện ngay trên menu Hóa đơn, ở màn hình nào cũng thấy đơn mới. */
     private void loadPendingCount() {
         String query = ApiClient.qs(Map.of("from", LocalDate.EPOCH, "status", "PENDING"));
         FxAsync.run(
                 () -> session.api().get("/orders" + query, new TypeReference<List<Order>>() {}),
-                list -> navButtons.get("orders").setText(ORDERS_LABEL + (list.isEmpty() ? "" : "  (" + list.size() + " chờ)")),
+                list -> navButtons.get("orders").setText(ORDERS_LABEL + (list.isEmpty() ? "" : "  (" + list.size() + " mới)")),
                 null
         );
     }
