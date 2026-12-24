@@ -1,0 +1,52 @@
+/** Dữ liệu API trả về cho web khách, khớp các record trong shared/src/main/java/com/monstaring/model. Ngày giờ là chuỗi ISO. */
+
+export type OrderStatus = 'PENDING' | 'CONFIRMED' | 'SHIPPING' | 'PAID' | 'CANCELLED'
+export type PaymentMethod = 'CASH' | 'QR'
+
+export interface Product {
+  id: number
+  categoryId: number
+  categoryName: string
+  name: string
+  price: number
+  available: number
+  unit: string
+  description: string | null
+  imageUrl: string | null
+}
+
+export interface ShippingPolicy {
+  fee: number
+  /** Tiền hàng từ mức này thì miễn phí giao, null nếu không có. */
+  freeFrom: number | null
+}
+
+export interface Shipment {
+  carrier: string
+  phone: string | null
+  trackingCode: string | null
+  trackingUrl: string | null
+}
+
+export interface Order {
+  orderId: number
+  trackingToken: string
+  code: string
+  status: OrderStatus
+  recipientName: string
+  phone: string
+  address: string
+  note: string | null
+  paymentMethod: PaymentMethod
+  shippingFee: number
+  finalAmount: number
+  createdAt: string
+  expiresAt: string | null
+  cancelReason: string | null
+  shipment: Shipment | null
+  items: { productId: number; productName: string; quantity: number; unitPrice: number; subtotal: number }[]
+  /** Giờ đơn vào từng trạng thái. */
+  history: { status: OrderStatus; at: string }[]
+  /** Các mốc dọc đường, mới nhất trước. */
+  updates: { message: string; at: string }[]
+}

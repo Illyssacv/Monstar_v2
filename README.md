@@ -65,7 +65,7 @@ npm run dev
 
 Mở <http://localhost:5173>, đăng nhập. Vite tự chuyển tiếp `/api` sang `http://localhost:8080`; backend ở địa chỉ khác thì đặt `API_PROXY_TARGET` (xem `frontend/.env.example`).
 
-`npm run build` tạo bản tĩnh trong `frontend/dist`. Khi triển khai, cho web server trả `index.html` với mọi đường dẫn không phải file, và chọn một trong hai:
+`npm run typecheck` kiểm tra kiểu dữ liệu. `npm run build` cũng kiểm tra kiểu trước, rồi tạo bản tĩnh trong `frontend/dist`. Khi triển khai, cho web server trả `index.html` với mọi đường dẫn không phải file, và chọn một trong hai:
 
 - Cùng origin: reverse proxy `/api` tới backend.
 - Khác origin: build với `VITE_API_BASE_URL=https://<backend>/api` và thêm origin của web vào `cors.allowed-origins`.
@@ -137,13 +137,13 @@ desktop/             ── APP JAVAFX, package com.example.demofx
   Launcher, HelloApplication   khởi động app, đổi màn Login ↔ MainShell
   api/                 ApiClient (HttpClient + Bearer), FxAsync (chạy nền), LiveUpdates (nhận SSE), SessionContext
   ui/                  LoginView, MainShell (sidebar theo quyền) + 9 màn hình *View
-frontend/src/        ── WEB NHÂN VIÊN (React + Vite)
-  screens.js           khai báo màn hình: đường dẫn, nhãn menu, quyền tối thiểu
-  api/                 client.js (fetch + Bearer, xử lý 401), useApi.js (GET + tải lại), live.js (nhận SSE)
+frontend/src/        ── WEB NHÂN VIÊN (React + TypeScript + Vite)
+  screens.ts           khai báo màn hình: đường dẫn, nhãn menu, quyền tối thiểu
+  api/                 types.ts (kiểu dữ liệu API), client.ts (fetch + Bearer, xử lý 401), useApi.ts (GET + tải lại), live.ts (nhận SSE)
   auth/                phiên đăng nhập, thứ bậc vai trò
   components/          AppShell (sidebar theo quyền), DataTable, Dialog, thông báo, biểu đồ
   pages/               LoginPage + 9 màn hình *Page (tương ứng *View bên JavaFX) + OnlineOrdersPage
-storefront/src/      ── WEB KHÁCH HÀNG (React + Vite): sản phẩm, giỏ hàng, đặt hàng, theo dõi đơn
+storefront/src/      ── WEB KHÁCH HÀNG (React + TypeScript + Vite): sản phẩm, giỏ hàng, đặt hàng, theo dõi đơn
 ```
 
 Phân lớp backend: **Controller → Service → DAO → PostgreSQL**. Controller không chứa SQL, DAO không chứa nghiệp vụ.
@@ -328,5 +328,5 @@ GitHub Actions chạy toàn bộ test này cho mỗi pull request, kèm một l�
 4. **Service:** nghiệp vụ + `Validate` + transaction trong `service/XxxService`.
 5. **Controller:** thêm method trong `controller/XxxController` với `@PreAuthorize("hasRole('...')")` là quyền tối thiểu. Spring tự ráp DAO → Service → Controller.
 6. **Swagger:** thêm path + schema vào `backend/src/main/resources/static/swagger/openapi.yaml`.
-7. **Web:** tạo `frontend/src/pages/XxxPage.jsx` (đọc bằng `useApi`, ghi bằng `api.post/put/delete`) và thêm một dòng vào `frontend/src/screens.js`.
+7. **Web:** khai báo kiểu dữ liệu trong `frontend/src/api/types.ts`, tạo `frontend/src/pages/XxxPage.tsx` (đọc bằng `useApi<Kiểu>`, ghi bằng `api.post/put/delete`) và thêm một dòng vào `frontend/src/screens.ts`.
 8. **App JavaFX** (nếu cần): gọi qua `ApiClient` bên trong `FxAsync.run(...)`, tạo `ui/XxxView` và thêm mục vào `MainShell`.
