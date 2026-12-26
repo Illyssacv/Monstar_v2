@@ -10,6 +10,8 @@ Web khách (storefront/)    ──HTTP, công khai────┘      (backend/
 
 Web nhân viên có đủ mọi màn hình của app JavaFX và thêm **Đơn online**, nên chỉ dùng web cũng được.
 
+Cả ba giao diện có chế độ sáng và tối, đổi bằng nút mặt trời / mặt trăng. Web theo cài đặt của máy cho tới khi bạn chọn; app JavaFX mặc định sáng.
+
 > 🔑 **Database, tài khoản quản trị, sao lưu và khóa bí mật:** xem [tài liệu nội bộ](https://claude.ai/artifact/UWxxDygh1gGVMZEzZo3y8T). Không ghi mật khẩu vào repo này.
 
 ## 1. Cài đặt & chạy
@@ -165,6 +167,12 @@ Phân lớp backend: **Controller → Service → DAO → PostgreSQL**. Controll
 
 ## 3. Các luồng chính
 
+### Giao diện sáng / tối
+
+Màu nằm hết trong các biến ở đầu `styles.css` của mỗi giao diện (`frontend`, `storefront`, `desktop`), cùng tên và cùng giá trị. Thành phần mới chỉ dùng biến, không viết mã màu trực tiếp, thì tự đúng ở cả hai chế độ. Chữ nhỏ màu nhấn dùng `--accent-text-small` để đủ tương phản trên nền sáng.
+
+Sản phẩm chưa có ảnh thì web khách hiện hình minh họa chọn theo tên và danh mục, xem `storefront/src/components/ProductArt.tsx`. Nhãn **Bán chạy** tính từ số bán thật: tối đa 4 món bán nhiều nhất trong 30 ngày, từ 5 sản phẩm trở lên.
+
 ### Đăng nhập & phân quyền
 
 1. Client gửi `POST /api/auth/login {username, password}`.
@@ -218,7 +226,7 @@ Mỗi người có một ca riêng, mở ở màn hình **Ca thu ngân**. Tiền
    Khi bắt đầu giao, nhân viên ghi người giao hoặc hãng vận chuyển, kèm mã và link vận đơn nếu có. Trong lúc giao, nhân viên thêm các mốc ("Đã lấy hàng", "Chưa gặp được bạn, cửa hàng sẽ giao lại"...). Khách thấy tất cả trên trang đơn hàng. Nút **Nhắn Zalo** trên web nhân viên soạn sẵn tin nhắn, sao chép và mở khung chat Zalo với số của khách để dán vào.
 4. Đơn chưa xác nhận quá `orders.pending-expire-hours` giờ (mặc định 72) thì `PendingOrderCleaner` tự hủy và trả hàng về kho. Đã xác nhận thì không bao giờ tự hủy. Đặt `0` để tắt.
 5. Web khách sinh sẵn mã theo dõi, nên gửi lại do mạng rớt vẫn chỉ ra một đơn.
-6. Phí giao đồng giá `shop.shipping-fee` (mặc định 25.000 ₫), miễn phí khi tiền hàng từ `shop.free-shipping-from` (mặc định 500.000 ₫, `0` là không miễn). Phí nằm trong thành tiền và doanh thu, nhưng không được tính điểm.
+6. Phí giao đồng giá `shop.shipping-fee` (mặc định 25.000 đ), miễn phí khi tiền hàng từ `shop.free-shipping-from` (mặc định 500.000 đ, `0` là không miễn). Phí nằm trong thành tiền và doanh thu, nhưng không được tính điểm.
 7. Khi đơn đổi trạng thái, web khách báo ngay trong trang và trên "Đơn của tôi". Khách bật thông báo thì trình duyệt máy tính báo cả khi đang ở tab khác (cần HTTPS, và còn mở một tab của cửa hàng).
 
 "Đơn online" là tài khoản hệ thống `online-shop` đã khóa, không đăng nhập được.

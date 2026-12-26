@@ -296,7 +296,7 @@ public class OrdersView extends VBox {
                     }
                     if (o.attention() != null) {
                         Label warn = new Label("Cần xử lý: " + o.attention());
-                        warn.setStyle("-fx-text-fill: #c62a2f; -fx-font-weight: bold;");
+                        warn.getStyleClass().add("text-danger");
                         box.getChildren().add(warn);
                     }
                     for (OrderUpdate u : o.updates().stream().limit(3).toList()) {    // mới nhất trước, đủ chỗ cho 3 mốc

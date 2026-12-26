@@ -13,6 +13,8 @@ export interface Product {
   unit: string
   description: string | null
   imageUrl: string | null
+  /** Bán nhiều nhất trong 30 ngày qua. */
+  bestSeller: boolean
 }
 
 export interface ShippingPolicy {

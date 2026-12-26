@@ -3,7 +3,8 @@ import { Link, Outlet, useLocation, useNavigate, useSearchParams } from 'react-r
 import { ReceiptText, Search, ShoppingBasket } from 'lucide-react'
 import { useOrders } from '../lib/orders'
 import { useShop } from '../lib/shop'
-import { Paw } from './Paw'
+import { Logo } from './Logo'
+import { ThemeToggle } from './ThemeToggle'
 
 export function Layout() {
   const { count, error, reload } = useShop()
@@ -19,7 +20,7 @@ export function Layout() {
       <header className="header">
         <div className="wrap header-row">
           <Link to="/" className="brand">
-            <Paw size={28} />
+            <Logo />
             Mon Staring
           </Link>
           <SearchBox />
@@ -32,11 +33,12 @@ export function Layout() {
             <span>Đơn của tôi</span>
             {unseen > 0 && <b>{unseen}</b>}
           </Link>
-          <Link to="/cart" className="header-link header-count" aria-label={`Giỏ hàng, ${count} sản phẩm`}>
+          <Link to="/cart" className="header-link header-count header-cart" aria-label={`Giỏ hàng, ${count} sản phẩm`}>
             <ShoppingBasket size={20} aria-hidden="true" />
             <span>Giỏ hàng</span>
             {count > 0 && <b>{count}</b>}
           </Link>
+          <ThemeToggle />
         </div>
       </header>
 
@@ -54,10 +56,7 @@ export function Layout() {
 
       <footer className="footer">
         <div className="wrap">
-          <span className="brand">
-            <Paw size={20} />
-            Mon Staring
-          </span>
+          <strong>Mon Staring</strong>
           <span>Đặt trên web, cửa hàng gọi xác nhận trước khi giao.</span>
         </div>
       </footer>

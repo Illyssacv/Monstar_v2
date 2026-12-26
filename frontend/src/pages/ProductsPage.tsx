@@ -169,7 +169,7 @@ export default function ProductsPage() {
           <Field label="Barcode">
             <input name="barcode" defaultValue={editing.barcode ?? ''} />
           </Field>
-          <Field label="Giá bán (₫) *">
+          <Field label="Giá bán (đ) *">
             <MoneyInput name="price" defaultValue={editing.price} required />
           </Field>
           <Field label="Đơn vị">

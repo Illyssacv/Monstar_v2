@@ -49,8 +49,8 @@ public class PosView extends HBox {
     private final TextField discountField = new TextField("0");
     private final ComboBox<String> paymentCombo = new ComboBox<>();
     private final TextField noteField = new TextField();
-    private final Label totalLbl = new Label("0 ₫");
-    private final Label finalLbl = new Label("0 ₫");
+    private final Label totalLbl = new Label("0 đ");
+    private final Label finalLbl = new Label("0 đ");
     private final Label banner = UiHelper.banner();
     private final Button checkoutBtn = UiHelper.primaryBtn("Thanh toán");
 
@@ -83,14 +83,17 @@ public class PosView extends HBox {
 
         ScrollPane gridScroll = new ScrollPane(productGrid);
         gridScroll.setFitToWidth(true);
-        // -fx-background phải là màu thật: JavaFX dựa vào nó để chọn màu chữ, để transparent thì ra chữ trắng
-        gridScroll.setStyle("-fx-background-color: transparent; -fx-background: #f6f7fb;");
+        gridScroll.getStyleClass().add("page-scroll");
         VBox.setVgrow(gridScroll, Priority.ALWAYS);
 
         Button openShiftBtn = UiHelper.smallGhostBtn("Mở ca");
         openShiftBtn.setOnAction(e -> openShift.run());
-        HBox shiftNotice = new HBox(10, new Label("Bạn chưa mở ca thu ngân, tiền mặt bán lúc này sẽ không được đối chiếu."),
-                UiHelper.spacer(), openShiftBtn);
+        openShiftBtn.setMinWidth(Region.USE_PREF_SIZE);
+        Label shiftText = new Label("Bạn chưa mở ca thu ngân, tiền mặt bán lúc này sẽ không được đối chiếu.");
+        shiftText.setWrapText(true);
+        HBox.setHgrow(shiftText, Priority.ALWAYS);
+        HBox shiftNotice = new HBox(10, shiftText, openShiftBtn);
+        shiftNotice.setMinHeight(Region.USE_PREF_SIZE);
         shiftNotice.setAlignment(Pos.CENTER_LEFT);
         shiftNotice.getStyleClass().add("banner-info");
         show(shiftNotice, false);
@@ -144,14 +147,14 @@ public class PosView extends HBox {
         ScrollPane cartScroll = new ScrollPane(cartItemsBox);
         cartScroll.setFitToWidth(true);
         cartScroll.setPrefHeight(200);
-        cartScroll.setStyle("-fx-background-color: transparent; -fx-background: #ffffff;");
+        cartScroll.getStyleClass().add("surface-scroll");
 
         cartCard.getChildren().addAll(
                 UiHelper.sectionTitle("Giỏ hàng"),
                 cartScroll,
                 new Separator(),
                 UiHelper.field("Khách hàng", customerCombo),
-                UiHelper.field("Giảm giá (₫)", discountField),
+                UiHelper.field("Giảm giá (đ)", discountField),
                 UiHelper.field("Thanh toán", paymentCombo),
                 UiHelper.field("Ghi chú", noteField),
                 totalRow,
@@ -252,8 +255,8 @@ public class PosView extends HBox {
             name.setMaxHeight(38);
             name.setAlignment(Pos.TOP_LEFT);
             Label price = new Label(FormatUtil.money(p.price()));
-            price.setStyle("-fx-text-fill: #2f6fed; -fx-font-weight: bold;");
-            Label stock = new Label("Còn " + p.stockQuantity() + " " + p.unit());
+            price.getStyleClass().add("tile-price");
+            Label stock = new Label(p.stockQuantity() > 0 ? "Còn " + p.stockQuantity() + " " + p.unit() : "Hết hàng");
             stock.getStyleClass().addAll("muted", "small");
             tileContent.getChildren().addAll(name, price, stock);
 

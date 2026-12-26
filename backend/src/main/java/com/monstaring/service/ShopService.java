@@ -31,6 +31,7 @@ import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Web bán hàng cho khách (storefront/). Khách không cần tài khoản: ai có mã theo dõi
@@ -77,10 +78,13 @@ public class ShopService {
     }
 
     public List<ShopProduct> products() throws SQLException {
-        return db.run(c -> productDao.search(c, null, null)).stream()
-                .map(p -> new ShopProduct(p.id(), p.categoryId(), p.categoryName(), p.name(), p.price(),
-                        Math.min(p.stockQuantity(), MAX_QUANTITY), p.unit(), p.description(), p.imageUrl()))
-                .toList();
+        return db.run(c -> {
+            Set<Integer> best = orderDao.findBestSellers(c);
+            return productDao.search(c, null, null).stream()
+                    .map(p -> new ShopProduct(p.id(), p.categoryId(), p.categoryName(), p.name(), p.price(),
+                            Math.min(p.stockQuantity(), MAX_QUANTITY), p.unit(), p.description(), p.imageUrl(), best.contains(p.id())))
+                    .toList();
+        });
     }
 
     public ShippingPolicy shipping() { return shipping; }

@@ -25,10 +25,10 @@ public final class FormatUtil {
     private FormatUtil() {}
 
     public static String money(BigDecimal amount) {
-        if (amount == null) return "0 ₫";
+        if (amount == null) return "0 đ";
         NumberFormat nf = NumberFormat.getNumberInstance(VI_VN);
         nf.setMaximumFractionDigits(0);
-        return nf.format(amount) + " ₫";
+        return nf.format(amount) + " đ";
     }
 
     public static String money(long amount) {
@@ -57,7 +57,7 @@ public final class FormatUtil {
 
     public static String refundLabel(String method) { return "CASH".equals(method) ? "Tiền mặt" : "Chuyển khoản"; }
 
-    /** Chênh lệch tiền mặt khi chốt ca: "khớp", "thừa 5.000 ₫" hoặc "thiếu 5.000 ₫". */
+    /** Chênh lệch tiền mặt khi chốt ca: "khớp", "thừa 5.000 đ" hoặc "thiếu 5.000 đ". */
     public static String difference(BigDecimal amount) {
         return amount.signum() == 0 ? "khớp" : (amount.signum() > 0 ? "thừa " : "thiếu ") + money(amount.abs());
     }

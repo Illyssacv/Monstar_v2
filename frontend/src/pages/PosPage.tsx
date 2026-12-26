@@ -280,7 +280,7 @@ export default function PosPage() {
             </div>
           </fieldset>
           <div className="form-grid">
-            <Field label="Giảm giá (₫)">
+            <Field label="Giảm giá (đ)">
               <MoneyInput {...bind('discount')} />
             </Field>
             <Field label="Ghi chú">

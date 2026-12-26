@@ -27,7 +27,7 @@ import java.util.concurrent.Future;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** Mã QR, trả hàng một phần và ca thu ngân. Giá mẫu: sản phẩm 1 = 420.000 ₫, sản phẩm 2 = 135.000 ₫. */
+/** Mã QR, trả hàng một phần và ca thu ngân. Giá mẫu: sản phẩm 1 = 420.000 đ, sản phẩm 2 = 135.000 đ. */
 @TestPropertySource(properties = {"vietqr.bank=Vietcombank", "vietqr.account-number=0123456789"})
 class PaymentTest extends DatabaseTest {
 
@@ -61,7 +61,7 @@ class PaymentTest extends DatabaseTest {
         assertEquals(18, stock(PRODUCT));
         assertEquals(18, stock(OTHER_PRODUCT));
         assertEquals(124, points);
-        assertEquals(111, points(), "1.245.000 − 135.000 = 1.110.000 ₫");
+        assertEquals(111, points(), "1.245.000 − 135.000 = 1.110.000 đ");
         assertEquals(1, after.returns().size());
         assertEquals("lỗi", after.returns().getFirst().reason());
     }
@@ -139,6 +139,19 @@ class PaymentTest extends DatabaseTest {
         List<?> top = (List<?>) r.get("topProducts");
         assertEquals(1, top.size(), "món đã trả hết không còn trong bảng bán chạy");
         assertEquals(1, ((Map<?, ?>) top.getFirst()).get("quantity"));
+    }
+
+    @Test
+    void bestSellersComeFromRealSales() throws Exception {
+        sell("CASH", 0, line(PRODUCT, 4));
+        Order o = sell("CASH", 0, line(OTHER_PRODUCT, 6));
+        assertEquals(List.of(OTHER_PRODUCT), bestSellers());
+        giveBack(o, "CASH", line(OTHER_PRODUCT, 2));
+        assertEquals(List.of(), bestSellers(), "trả lại còn 4 thì thôi bán chạy");
+    }
+
+    private List<Integer> bestSellers() throws Exception {
+        return shop.products().stream().filter(p -> p.bestSeller()).map(p -> p.id()).toList();
     }
 
     // ---------- Ca thu ngân ----------

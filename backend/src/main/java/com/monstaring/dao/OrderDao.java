@@ -10,8 +10,10 @@ import java.math.BigDecimal;
 import java.sql.*;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 @Repository
 public class OrderDao {
@@ -136,6 +138,26 @@ public class OrderDao {
                 }
                 return list;
             }
+        }
+    }
+
+    /** Tối đa 4 món bán nhiều nhất trong 30 ngày qua, đã trừ hàng trả lại. Bán dưới 5 thì chưa coi là bán chạy. */
+    public Set<Integer> findBestSellers(Connection c) throws SQLException {
+        String sql = """
+                SELECT d.product_id FROM order_details d
+                JOIN orders o ON o.id = d.order_id
+                CROSS JOIN LATERAL (
+                    SELECT COALESCE(sum(i.quantity), 0) AS returned
+                    FROM order_return_items i JOIN order_returns r ON r.id = i.return_id
+                    WHERE r.order_id = d.order_id AND i.product_id = d.product_id) t
+                WHERE o.status = 'PAID' AND o.deleted = FALSE AND o.created_at > now() - interval '30 days'
+                GROUP BY d.product_id HAVING sum(d.quantity - t.returned) >= 5
+                ORDER BY sum(d.quantity - t.returned) DESC, d.product_id LIMIT 4
+                """;
+        try (PreparedStatement ps = c.prepareStatement(sql); ResultSet rs = ps.executeQuery()) {
+            Set<Integer> ids = new HashSet<>();
+            while (rs.next()) ids.add(rs.getInt(1));
+            return ids;
         }
     }
 

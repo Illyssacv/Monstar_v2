@@ -3,7 +3,7 @@ const compactFmt = new Intl.NumberFormat('vi-VN', { notation: 'compact', maximum
 const pad = (n: number) => String(n).padStart(2, '0')
 
 export const number = (n: number | null | undefined) => numberFmt.format(n ?? 0)
-export const money = (n: number | null | undefined) => `${number(n)} ₫`
+export const money = (n: number | null | undefined) => `${number(n)} đ`
 export const compact = (n: number) => compactFmt.format(n)
 
 /** Dạng số tiền VND nhập được, dùng cho cả thuộc tính `pattern`: 50000, 50.000, 50,000 hoặc 50 000 */

@@ -12,5 +12,6 @@ public record ShopProduct(
         Integer available,
         String unit,
         String description,
-        String imageUrl
+        String imageUrl,
+        boolean bestSeller
 ) {}

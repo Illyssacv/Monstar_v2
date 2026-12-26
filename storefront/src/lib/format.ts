@@ -7,7 +7,7 @@ const dateTimeFmt = new Intl.DateTimeFormat('vi-VN', {
   minute: '2-digit',
 })
 
-export const money = (n: number) => `${numberFmt.format(n)} ₫`
+export const money = (n: number) => `${numberFmt.format(n)} đ`
 export const dateTime = (iso: string) => dateTimeFmt.format(new Date(iso))
 
 /** Bỏ dấu để gõ "meo" vẫn tìm ra "mèo" */

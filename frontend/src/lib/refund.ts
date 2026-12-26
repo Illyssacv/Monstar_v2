@@ -2,7 +2,7 @@ import type { Order } from '../api/types'
 
 /**
  * Số tiền hoàn khi trả thêm `quantities` (mã sản phẩm → số lượng), để thu ngân xem trước. Backend tính lại theo cùng
- * công thức (Order.refundFor trong module shared): giảm giá chia theo giá trị hàng, làm tròn tới 1.000 ₫, tính trên
+ * công thức (Order.refundFor trong module shared): giảm giá chia theo giá trị hàng, làm tròn tới 1.000 đ, tính trên
  * tổng số đã trả.
  */
 export function refundFor(order: Order, quantities: Record<number, number>) {

@@ -1,6 +1,6 @@
 import { Link, useSearchParams } from 'react-router'
-import { CategoryIcon, ProductImage } from '../components/ProductImage'
-import { Paw } from '../components/Paw'
+import { HeroCat } from '../components/HeroCat'
+import { ProductImage } from '../components/ProductImage'
 import { QuantityPicker } from '../components/QuantityPicker'
 import { fold, money } from '../lib/format'
 import { useShop } from '../lib/shop'
@@ -36,23 +36,20 @@ export default function HomePage() {
     <>
       <title>Mon Staring – Đồ dùng cho thú cưng</title>
       <section className="hero">
-        <Paw size={220} />
-        <h1>Bé nhà bạn đang cần gì?</h1>
-        <div className="cats" role="group" aria-label="Danh mục">
-          {categories.map((c) => (
-            <button
-              key={c.id}
-              type="button"
-              className="cat"
-              aria-pressed={c.id === categoryId}
-              onClick={() => pick(c.id === categoryId ? null : c.id)}
-            >
-              <span className={`cat-icon tint-${c.id % 5}`}>
-                <CategoryIcon name={c.name} size={30} />
-              </span>
-              {c.name}
+        <HeroCat />
+        <div className="hero-text">
+          <p>Cửa hàng thú cưng • Giao nhanh</p>
+          <h1>Bé nhà bạn đang cần gì?</h1>
+          <div className="chips" role="group" aria-label="Danh mục">
+            <button type="button" aria-pressed={categoryId === null} onClick={() => pick(null)}>
+              Tất cả
             </button>
-          ))}
+            {categories.map((c) => (
+              <button key={c.id} type="button" aria-pressed={c.id === categoryId} onClick={() => pick(c.id)}>
+                {c.name}
+              </button>
+            ))}
+          </div>
         </div>
       </section>
 
@@ -73,16 +70,20 @@ export default function HomePage() {
       )}
       <ul className="grid">
         {found?.map((p) => (
-          <li key={p.id} className="product">
-            <Link to={`/products/${p.id}`}>
-              <ProductImage product={p} />
-              <span className="product-name">{p.name}</span>
-            </Link>
-            <span className="price">
-              {money(p.price)}
-              {p.unit && <small> / {p.unit}</small>}
-            </span>
-            <QuantityPicker product={p} />
+          <li key={p.id} className={`product ${p.available === 0 ? 'is-out' : ''}`}>
+            <ProductImage product={p} badge />
+            <div className="product-info">
+              <small>
+                {p.categoryName} • {p.unit}
+              </small>
+              <h3>
+                <Link to={`/products/${p.id}`}>{p.name}</Link>
+              </h3>
+              <div className="product-row">
+                <span className="price">{money(p.price)}</span>
+                <QuantityPicker product={p} />
+              </div>
+            </div>
           </li>
         ))}
       </ul>

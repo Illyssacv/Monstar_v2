@@ -80,7 +80,7 @@ class AccountAndAuditTest extends DatabaseTest {
         Product p = products.get(PRODUCT);
         products.update(PRODUCT, request(p, new BigDecimal(450_000)));
         AuditEntry e = last();
-        assertEquals(List.of("manager01", "Sửa sản phẩm", p.name(), "giá 420.000 ₫ → 450.000 ₫"),
+        assertEquals(List.of("manager01", "Sửa sản phẩm", p.name(), "giá 420.000 đ → 450.000 đ"),
                 List.of(e.username(), e.action(), e.target(), e.detail()));
 
         assertThrows(ApiException.class, () -> products.update(PRODUCT, request(p, BigDecimal.ONE)), "version cũ");
@@ -97,7 +97,7 @@ class AccountAndAuditTest extends DatabaseTest {
         orders.changeStatus(o.id(), "CANCELLED", "khách trả", EMPLOYEE);
         orders.changeStatus(o.id(), "CANCELLED", "bấm lần nữa", EMPLOYEE);
         assertEquals(1, count("audit_log"));
-        assertEquals("420.000 ₫, trước đó: đã thanh toán – khách trả", last().detail());
+        assertEquals("420.000 đ, trước đó: đã thanh toán – khách trả", last().detail());
     }
 
     // ---------- Helper ----------

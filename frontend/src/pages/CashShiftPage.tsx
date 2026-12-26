@@ -102,7 +102,7 @@ export default function CashShiftPage() {
           <p className="muted">Đếm tiền lẻ đang có trong ngăn rồi mở ca. Từ lúc đó, tiền mặt bạn thu sẽ được cộng vào ca này.</p>
           <form className="toolbar" onSubmit={open}>
             <label className="inline-field">
-              Tiền đầu ca (₫) <MoneyInput name="openingCash" defaultValue="0" required />
+              Tiền đầu ca (đ) <MoneyInput name="openingCash" defaultValue="0" required />
             </label>
             <button type="submit" className="btn btn-primary" disabled={busy}>
               Mở ca
@@ -152,7 +152,7 @@ function CloseShiftDialog({ shift, onDone, onClose }: CloseShiftProps) {
 
   return (
     <FormDialog title={`Chốt ca của ${shift.employeeName}`} submitLabel="Chốt ca" onSubmit={submit} onClose={onClose}>
-      <Field label="Tiền mặt đếm được trong ngăn (₫) *" wide>
+      <Field label="Tiền mặt đếm được trong ngăn (đ) *" wide>
         <MoneyInput value={counted} onChange={(e) => setCounted(e.target.value)} required />
       </Field>
       <Field label="Ghi chú" hint="Lý do chênh lệch, tiền đã lấy ra khỏi ngăn..." wide>

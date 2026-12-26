@@ -35,9 +35,9 @@ public class ReportsView extends VBox {
     private final DatePicker fromPicker = new DatePicker(LocalDate.now().withDayOfMonth(1));
     private final DatePicker toPicker = new DatePicker(LocalDate.now());
 
-    private final Label revenueVal = new Label("0 ₫");
+    private final Label revenueVal = new Label("0 đ");
     private final Label orderCountVal = new Label("0");
-    private final Label avgOrderVal = new Label("0 ₫");
+    private final Label avgOrderVal = new Label("0 đ");
 
     private final BarChart<String, Number> barChart;
     private final TableView<TopProductRow> topTable = new TableView<>();

@@ -127,7 +127,7 @@ class CarrierSyncTest extends DatabaseTest {
         sync.poll();
         assertEquals("PAID", status(right));
         assertEquals("SHIPPING", status(wrong));
-        assertEquals("GHTK đã giao, thu hộ 100.000 ₫ nhưng đơn là 445.000 ₫. Kiểm tra rồi bấm hoàn tất.",
+        assertEquals("GHTK đã giao, thu hộ 100.000 đ nhưng đơn là 445.000 đ. Kiểm tra rồi bấm hoàn tất.",
                 shop.get(wrong.orderId()).attention());
     }
 
