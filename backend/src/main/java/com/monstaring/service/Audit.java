@@ -29,8 +29,8 @@ public class Audit {
                 action, cut(target, 200), cut(detail, 500));
     }
 
-    /** 420000 → "420.000 ₫" */
-    static String vnd(BigDecimal amount) { return String.format(Locale.of("vi", "VN"), "%,.0f ₫", amount); }
+    /** 420000 → "420.000 đ" */
+    static String vnd(BigDecimal amount) { return String.format(Locale.of("vi", "VN"), "%,.0f đ", amount); }
 
     private static String cut(String s, int max) {
         return s == null || s.length() <= max ? s : s.substring(0, max - 3) + "...";

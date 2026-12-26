@@ -31,7 +31,7 @@ public record Order(
         List<OrderItem> items,
         List<OrderReturn> returns
 ) {
-    /** Phần giảm giá trừ vào mỗi lần trả hàng làm tròn tới 1.000 ₫, để số tiền hoàn trả được bằng tiền mặt. */
+    /** Phần giảm giá trừ vào mỗi lần trả hàng làm tròn tới 1.000 đ, để số tiền hoàn trả được bằng tiền mặt. */
     private static final BigDecimal STEP = BigDecimal.valueOf(1000);
 
     /**

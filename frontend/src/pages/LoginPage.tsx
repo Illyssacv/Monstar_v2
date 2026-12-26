@@ -1,7 +1,7 @@
 import { useState, type SubmitEvent } from 'react'
 import { errorMessage } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
-import { Paw } from '../components/Paw'
+import { Logo } from '../components/Logo'
 import { Banner, Field } from '../components/ui'
 import { formValues } from '../lib/form'
 
@@ -29,7 +29,7 @@ export default function LoginPage() {
       <form className="login-card" onSubmit={submit}>
         <div>
           <h1 className="login-title">
-            <Paw size={26} />
+            <Logo width={44} />
             Mon Staring
           </h1>
           <p className="muted">Hệ thống quản lý Pet Shop</p>

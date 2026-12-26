@@ -10,7 +10,8 @@ import { PasswordForm } from '../pages/ChangePasswordPage'
 import { SCREENS } from '../screens'
 import { Dialog } from './Dialog'
 import { useFeedback } from './FeedbackContext'
-import { Paw } from './Paw'
+import { Logo } from './Logo'
+import { ThemeToggle } from './ThemeToggle'
 
 /** Khung chính: sidebar trái phân quyền theo vai trò + nội dung trung tâm. */
 export function AppShell() {
@@ -61,8 +62,13 @@ export function AppShell() {
           ))}
         </nav>
         <div className="user-box">
-          <div className="user-name">{user.fullName}</div>
-          <div className="user-role">{ROLE_LABELS[user.role]}</div>
+          <div className="user-row">
+            <div>
+              <div className="user-name">{user.fullName}</div>
+              <div className="user-role">{ROLE_LABELS[user.role]}</div>
+            </div>
+            <ThemeToggle />
+          </div>
           <button type="button" className="btn btn-sidebar" onClick={() => setChangingPassword(true)}>
             <KeyRound size={16} aria-hidden="true" />
             Đổi mật khẩu
@@ -105,7 +111,7 @@ export function AppShell() {
 function Brand() {
   return (
     <div className="brand">
-      <Paw size={22} />
+      <Logo />
       Mon Staring
     </div>
   )

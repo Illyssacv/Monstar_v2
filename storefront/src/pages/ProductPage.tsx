@@ -33,7 +33,7 @@ export default function ProductPage() {
         {product.categoryName}
       </Link>
       <article className="detail">
-        <ProductImage product={product} iconSize={150} />
+        <ProductImage product={product} badge />
         <div className="detail-info">
           <h1>{product.name}</h1>
           <p className="price price-large">

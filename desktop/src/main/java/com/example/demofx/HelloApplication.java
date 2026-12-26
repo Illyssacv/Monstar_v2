@@ -6,6 +6,7 @@ import com.example.demofx.api.SessionContext;
 import com.example.demofx.ui.ChangePasswordView;
 import com.example.demofx.ui.LoginView;
 import com.example.demofx.ui.MainShell;
+import com.example.demofx.ui.Theme;
 import javafx.application.Application;
 import javafx.application.Platform;
 import javafx.scene.Parent;
@@ -15,7 +16,6 @@ import javafx.stage.Stage;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
-import java.util.Objects;
 import java.util.Properties;
 
 /**
@@ -26,7 +26,6 @@ public class HelloApplication extends Application {
 
     private Stage stage;
     private SessionContext session;
-    private String stylesheet;
 
     @Override
     public void start(Stage stage) {
@@ -35,8 +34,6 @@ public class HelloApplication extends Application {
 
         ApiClient apiClient = new ApiClient(apiBaseUrl);
         this.session = new SessionContext(apiClient);
-        this.stylesheet = Objects.requireNonNull(
-                HelloApplication.class.getResource("styles.css")).toExternalForm();
 
         apiClient.setOnUnauthorized(() -> Platform.runLater(() -> {
             session.clear();
@@ -85,9 +82,10 @@ public class HelloApplication extends Application {
     }
 
     private void setRoot(Parent root) {
+        Theme.apply(root);
         if (stage.getScene() == null) {
             Scene scene = new Scene(root, 1240, 760);
-            scene.getStylesheets().add(stylesheet);
+            scene.getStylesheets().add(Theme.stylesheet());
             stage.setScene(scene);
         } else {
             stage.getScene().setRoot(root);

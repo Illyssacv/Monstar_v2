@@ -73,7 +73,7 @@ paths:
                     username: { type: string }
                     action: { type: string, example: Sửa sản phẩm }
                     target: { type: string }
-                    detail: { type: string, nullable: true, example: giá 420.000 ₫ → 450.000 ₫ }
+                    detail: { type: string, nullable: true, example: giá 420.000 đ → 450.000 đ }
   /health:
     get:
       tags: [Audit]
@@ -930,6 +930,7 @@ components:
         unit: { type: string }
         description: { type: string, nullable: true }
         imageUrl: { type: string, nullable: true }
+        bestSeller: { type: boolean, description: Bán nhiều nhất trong 30 ngày qua }
     ShopOrderRequest:
       type: object
       required: [recipientName, phone, address, paymentMethod, items]

@@ -35,8 +35,7 @@ public class LoginView extends StackPane {
         card.setMaxWidth(400);
         card.setMaxHeight(USE_PREF_SIZE);
 
-        Label title = new Label("🐾 Mon Staring");
-        title.getStyleClass().add("login-title");
+        Label title = Theme.brand("Mon Staring", "login-title");
         Label subtitle = new Label("Hệ thống quản lý Pet Shop");
         subtitle.getStyleClass().add("muted");
 

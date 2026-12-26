@@ -79,7 +79,7 @@ public class CashShiftView extends VBox {
             Button open = UiHelper.primaryBtn("Mở ca");
             open.setOnAction(e -> open(cash.getText()));
             cash.setOnAction(e -> open(cash.getText()));
-            HBox form = new HBox(8, new Label("Tiền đầu ca (₫)"), cash, open);
+            HBox form = new HBox(8, new Label("Tiền đầu ca (đ)"), cash, open);
             form.setAlignment(Pos.CENTER_LEFT);
             Label hint = new Label("Đếm tiền lẻ đang có trong ngăn rồi mở ca. Từ lúc đó, tiền mặt bạn thu sẽ được cộng vào ca này.");
             hint.getStyleClass().add("muted");

@@ -137,6 +137,7 @@ public final class UiHelper {
         alert.setTitle(title);
         alert.setHeaderText(null);
         alert.setContentText(message);
+        Theme.apply(alert.getDialogPane());
         Optional<ButtonType> res = alert.showAndWait();
         return res.isPresent() && res.get() == ButtonType.OK;
     }
@@ -152,6 +153,7 @@ public final class UiHelper {
         ButtonType ok = new ButtonType(okText, ButtonBar.ButtonData.OK_DONE);
         Dialog<String> dialog = new Dialog<>();
         dialog.setTitle(title);
+        Theme.apply(dialog.getDialogPane());
         dialog.getDialogPane().getButtonTypes().addAll(ok, new ButtonType(cancelText, ButtonBar.ButtonData.CANCEL_CLOSE));
         dialog.getDialogPane().setContent(new VBox(10, new Label(message), input));
         dialog.getDialogPane().setPrefWidth(420);
@@ -172,6 +174,7 @@ public final class UiHelper {
         ButtonType ok = new ButtonType("Bắt đầu giao", ButtonBar.ButtonData.OK_DONE);
         Dialog<String[]> dialog = new Dialog<>();
         dialog.setTitle(title);
+        Theme.apply(dialog.getDialogPane());
         dialog.getDialogPane().getButtonTypes().addAll(ok, new ButtonType("Đóng", ButtonBar.ButtonData.CANCEL_CLOSE));
         dialog.getDialogPane().setContent(new VBox(10,
                 field("Người giao / hãng vận chuyển (khách xem được)", carrier),

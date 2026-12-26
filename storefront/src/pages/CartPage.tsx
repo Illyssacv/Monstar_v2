@@ -41,7 +41,7 @@ export default function CartPage() {
         <ul className="lines panel">
           {cart.map(({ product: p, quantity }) => (
             <li key={p.id}>
-              <ProductImage product={p} iconSize={32} />
+              <ProductImage product={p} />
               <div className="line-info">
                 <Link to={`/products/${p.id}`}>{p.name}</Link>
                 <span className="muted">

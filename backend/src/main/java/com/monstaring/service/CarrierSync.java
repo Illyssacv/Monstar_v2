@@ -156,7 +156,7 @@ public class CarrierSync {
         String partial = new CarrierEvent(Step.PARTIALLY_DELIVERED, null, null, true, null).key(carrier);
         if (dao.hasCarrierUpdate(c, order.id(), partial)) return false;
         if (event.collected() == null || order.finalAmount().compareTo(BigDecimal.valueOf(event.collected())) == 0) return true;
-        dao.setAttention(c, order.id(), "%s đã giao, thu hộ %s ₫ nhưng đơn là %s ₫. Kiểm tra rồi bấm hoàn tất."
+        dao.setAttention(c, order.id(), "%s đã giao, thu hộ %s đ nhưng đơn là %s đ. Kiểm tra rồi bấm hoàn tất."
                 .formatted(carrier, vnd(event.collected()), vnd(order.finalAmount().longValue())));
         return false;
     }

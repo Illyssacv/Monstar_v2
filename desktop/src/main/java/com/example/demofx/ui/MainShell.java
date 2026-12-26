@@ -7,11 +7,13 @@ import com.example.demofx.api.SessionContext;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.monstaring.model.Order;
 import com.monstaring.model.Role;
+import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
@@ -44,7 +46,7 @@ public class MainShell extends BorderPane {
 
         contentScroll.setFitToWidth(true);
         contentScroll.setFitToHeight(true);
-        contentScroll.setStyle("-fx-background-color: #f6f7fb; -fx-background: #f6f7fb;");
+        contentScroll.getStyleClass().add("page-scroll");
         setCenter(contentScroll);
 
         if (session.can(Role.CASHIER)) {
@@ -63,8 +65,7 @@ public class MainShell extends BorderPane {
         VBox sidebar = new VBox(6);
         sidebar.getStyleClass().add("sidebar");
 
-        Label brand = new Label("🐾 Mon Staring");
-        brand.getStyleClass().add("brand-label");
+        Label brand = Theme.brand("Mon Staring", "brand-label");
 
         addMenu("products", "📦  Sản phẩm", Role.ASSISTANT, () -> new ProductsView(session));
         addMenu("categories", "🏷  Danh mục", Role.MANAGER, () -> new CategoriesView(session));
@@ -105,7 +106,11 @@ public class MainShell extends BorderPane {
             );
         });
 
-        userBox.getChildren().addAll(nameLbl, roleLbl, logoutBtn);
+        VBox who = new VBox(nameLbl, roleLbl);
+        HBox.setHgrow(who, Priority.ALWAYS);
+        HBox userRow = new HBox(6, who, Theme.toggleButton());
+        userRow.setAlignment(Pos.CENTER_LEFT);
+        userBox.getChildren().addAll(userRow, logoutBtn);
         sidebar.getChildren().addAll(brand, navBox, push, userBox);
         return sidebar;
     }

@@ -206,7 +206,7 @@ Xem chi tiết hóa đơn kèm danh sách `items`.
 Khách trả một phần hoặc toàn bộ hàng của hóa đơn `PAID`: hoàn kho, trừ lại điểm, ghi tiền hoàn. Hóa đơn giữ nguyên `finalAmount`, phần đã hoàn nằm ở `refundedAmount`, `returns` và `items[].returnedQuantity`.
 - **Request:** `{ "items": [{ "productId": 1, "quantity": 1 }], "refundMethod": "CASH", "reason": "Sai loại", "requestId": "..." }`, `refundMethod` là `CASH` hoặc `TRANSFER`.
 - **Response:** `201 Created` với hóa đơn sau khi trả. Trả quá số đã mua, hoặc hóa đơn chưa thanh toán / đã hủy thì `409`.
-- Giảm giá của hóa đơn được chia theo giá trị hàng, làm tròn tới 1.000 ₫; trả hết thì tổng hoàn đúng bằng số đã thu. Phí giao hàng không hoàn.
+- Giảm giá của hóa đơn được chia theo giá trị hàng, làm tròn tới 1.000 đ; trả hết thì tổng hoàn đúng bằng số đã thu. Phí giao hàng không hoàn.
 
 #### `POST /api/orders/qr` *(CASHIER+)*
 Cấp trước mã hóa đơn và mã VietQR cho lần bán sắp thanh toán. **Request:** `{ "amount": 45000 }`. **Response:** `{ "code", "amount", "bankName", "accountNumber", "accountName", "image" }`, `image` là PNG dạng base64. Chưa cài tài khoản nhận tiền thì `409`.

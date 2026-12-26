@@ -118,7 +118,7 @@ public class ProductsView extends VBox {
         grid.add(UiHelper.field("Tên sản phẩm *", nameField), 0, 0);
         grid.add(UiHelper.field("Danh mục *", categoryCombo), 1, 0);
         grid.add(UiHelper.field("Barcode", barcodeField), 2, 0);
-        grid.add(UiHelper.field("Giá bán (₫) *", priceField), 0, 1);
+        grid.add(UiHelper.field("Giá bán (đ) *", priceField), 0, 1);
         grid.add(stockBox, 1, 1);
         grid.add(UiHelper.field("Đơn vị", unitField), 2, 1);
         grid.add(UiHelper.field("Mô tả", descField), 0, 2, 3, 1);

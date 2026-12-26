@@ -11,8 +11,7 @@
     "typecheck": "tsc"
   },
   "dependencies": {
-    "@fontsource/baloo-2": "^5.3.1",
-    "@fontsource/be-vietnam-pro": "^5.3.1",
+    "@fontsource-variable/plus-jakarta-sans": "^6.0.0",
     "lucide-react": "^1.94.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

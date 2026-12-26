@@ -116,7 +116,7 @@ final class PaymentDialogs {
 
         ButtonType ok = new ButtonType("Chốt ca", ButtonBar.ButtonData.OK_DONE);
         Dialog<CloseShiftRequest> dialog = dialog("Chốt ca của " + shift.employeeName(), new VBox(10,
-                UiHelper.field("Tiền mặt đếm được trong ngăn (₫)", counted),
+                UiHelper.field("Tiền mặt đếm được trong ngăn (đ)", counted),
                 UiHelper.field("Ghi chú (lý do chênh lệch, tiền đã lấy ra khỏi ngăn...)", note), expected, result));
         dialog.getDialogPane().getButtonTypes().addAll(ok, new ButtonType("Đóng", ButtonBar.ButtonData.CANCEL_CLOSE));
         dialog.getDialogPane().lookupButton(ok).setDisable(true);
@@ -135,8 +135,7 @@ final class PaymentDialogs {
         dialog.setTitle(title);
         dialog.getDialogPane().setContent(content);
         dialog.getDialogPane().setPrefWidth(460);
-        var css = PaymentDialogs.class.getResource("/com/example/demofx/styles.css");
-        if (css != null) dialog.getDialogPane().getStylesheets().add(css.toExternalForm());
+        Theme.apply(dialog.getDialogPane());
         return dialog;
     }
 }
