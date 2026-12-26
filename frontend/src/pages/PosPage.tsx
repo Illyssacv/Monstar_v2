@@ -1,13 +1,17 @@
 import { useMemo, useRef, useState, type SubmitEvent } from 'react'
-import { Minus, Plus, X } from 'lucide-react'
+import { Link } from 'react-router'
+import { Minus, Plus, Printer, X } from 'lucide-react'
 import { api, errorMessage, newRequestId, qs } from '../api/client'
-import type { Customer, Order, Product } from '../api/types'
+import type { CashShift, Customer, Order, PaymentQr, Product, ShopInfo } from '../api/types'
 import { useApi } from '../api/useApi'
 import { useFeedback } from '../components/FeedbackContext'
-import { Banner, Card, Field, LoadError, MoneyInput, PageHeader, type Tone } from '../components/ui'
+import { PrintReceipt } from '../components/PrintReceipt'
+import { QrDialog } from '../components/QrDialog'
+import { Banner, Card, Field, LoadError, MoneyInput, PageHeader } from '../components/ui'
 import type { InputChange } from '../lib/form'
 import { money, number, parseMoney, trimToNull } from '../lib/format'
 import { PAYMENT_LABELS } from '../lib/labels'
+import { orderReceipt } from '../lib/receipt'
 
 interface Line {
   product: Product
@@ -20,6 +24,8 @@ const EMPTY_PAYMENT = { customerId: '', discount: '0', paymentMethod: 'CASH', no
 export default function PosPage() {
   const feedback = useFeedback()
   const customers = useApi<Customer[]>('/customers')
+  const shop = useApi<ShopInfo>('/shop-info').data
+  const shift = useApi<CashShift | null>('/cash-shifts/current')
 
   const [keyword, setKeyword] = useState('')
   const [query, setQuery] = useState('')
@@ -28,7 +34,11 @@ export default function PosPage() {
 
   const [lines, setLines] = useState<Line[]>([])
   const [payment, setPayment] = useState(EMPTY_PAYMENT)
-  const [result, setResult] = useState<{ tone: Tone; text: string } | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [sold, setSold] = useState<Order | null>(null) // hóa đơn vừa thanh toán
+  const [printing, setPrinting] = useState(false)
+  const [qr, setQr] = useState<PaymentQr | null>(null) // đang chờ khách quét
+  const lastQr = useRef<PaymentQr | null>(null) // mã đã cấp nhưng chưa thành hóa đơn
   const [busy, setBusy] = useState(false)
   const attempt = useRef<{ sale: string; requestId: string } | null>(null) // lần thanh toán chưa rõ kết quả
 
@@ -64,7 +74,8 @@ export default function PosPage() {
   }
 
   function addToCart(product: Product) {
-    setResult(null)
+    setError(null)
+    setSold(null)
     if (product.stockQuantity <= 0) {
       feedback.error(`${product.name} đã hết hàng`)
       return
@@ -96,38 +107,61 @@ export default function PosPage() {
   async function checkout(e: SubmitEvent<HTMLFormElement>) {
     e.preventDefault()
     setBusy(true)
-    setResult(null)
+    setError(null)
+    setSold(null)
     try {
-      const body = {
-        customerId: payment.customerId ? Number(payment.customerId) : null,
-        items: cart.map((l) => ({ productId: l.product.id, quantity: l.quantity })),
-        discount,
-        paymentMethod: payment.paymentMethod,
-        note: trimToNull(payment.note),
-      }
-      // Mạng rớt rồi bấm lại đúng giỏ đó: gửi cùng mã để backend không bán hai lần
-      const sale = JSON.stringify(body)
-      if (attempt.current?.sale !== sale) attempt.current = { sale, requestId: newRequestId() }
-      const order = await api.post<Order>('/orders/checkout', { ...body, requestId: attempt.current.requestId })
-      attempt.current = null
-      setResult({
-        tone: 'success',
-        text: `Đã thanh toán hóa đơn ${order.code} – ${money(order.finalAmount)}`,
-      })
-      setLines([])
-      setPayment(EMPTY_PAYMENT)
+      if (payment.paymentMethod === 'QR' && shop?.qrEnabled && total > discount) await showQr(total - discount)
+      else await pay()
     } catch (err) {
-      setResult({ tone: 'error', text: errorMessage(err) })
-    } finally {
-      setBusy(false)
+      setError(errorMessage(err))
       products.reload()
     }
+    setBusy(false)
+  }
+
+  /** Khách có thể đã quét mã cũ rồi: cùng số tiền thì hiện lại đúng mã đó thay vì cấp mã mới. */
+  async function showQr(amount: number) {
+    if (lastQr.current?.amount !== amount) lastQr.current = await api.post<PaymentQr>('/orders/qr', { amount })
+    setQr(lastQr.current)
+  }
+
+  async function pay(paidBy?: PaymentQr) {
+    const body = {
+      customerId: payment.customerId ? Number(payment.customerId) : null,
+      items: cart.map((l) => ({ productId: l.product.id, quantity: l.quantity })),
+      discount,
+      paymentMethod: payment.paymentMethod,
+      note: trimToNull(payment.note),
+      code: paidBy?.code ?? null,
+      expectedTotal: paidBy?.amount ?? null,
+    }
+    // Mạng rớt rồi bấm lại đúng giỏ đó: gửi cùng mã để backend không bán hai lần
+    const sale = JSON.stringify(body)
+    if (attempt.current?.sale !== sale) attempt.current = { sale, requestId: newRequestId() }
+    try {
+      setSold(await api.post<Order>('/orders/checkout', { ...body, requestId: attempt.current.requestId }))
+    } finally {
+      products.reload()
+    }
+    attempt.current = null
+    lastQr.current = null
+    setQr(null)
+    setLines([])
+    setPayment(EMPTY_PAYMENT)
   }
 
   return (
     <div className="pos">
       <div className="pos-products">
         <PageHeader title="Bán hàng (POS)" />
+        {!shift.data && !shift.loading && !shift.error && (
+          <Banner>
+            <span>Bạn chưa mở ca thu ngân, tiền mặt bán lúc này sẽ không được đối chiếu.</span>
+            <Link to="/cash-shift" className="btn btn-ghost btn-small">
+              Mở ca
+            </Link>
+          </Banner>
+        )}
         <form className="toolbar" onSubmit={search}>
           <input
             className="grow"
@@ -261,7 +295,18 @@ export default function PosPage() {
             <dd className="total-big">{Number.isNaN(discount) ? '—' : money(Math.max(0, total - discount))}</dd>
           </dl>
           {discountTooBig && <Banner tone="error">Giảm giá lớn hơn tổng tiền</Banner>}
-          {result && <Banner tone={result.tone}>{result.text}</Banner>}
+          {error && <Banner tone="error">{error}</Banner>}
+          {sold && (
+            <Banner tone="success">
+              <span>
+                Đã thanh toán hóa đơn {sold.code} – {money(sold.finalAmount)}
+              </span>
+              <button type="button" className="btn btn-ghost btn-small" disabled={!shop} onClick={() => setPrinting(true)}>
+                <Printer size={15} aria-hidden="true" />
+                In hóa đơn
+              </button>
+            </Banner>
+          )}
           <button
             type="submit"
             className="btn btn-primary btn-block"
@@ -271,6 +316,10 @@ export default function PosPage() {
           </button>
         </form>
       </Card>
+      {qr && <QrDialog qr={qr} onPaid={() => pay(qr)} onClose={() => setQr(null)} />}
+      {printing && sold && shop && (
+        <PrintReceipt receipt={orderReceipt(sold)} shop={shop} onDone={() => setPrinting(false)} />
+      )}
     </div>
   )
 }

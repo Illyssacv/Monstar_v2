@@ -1,15 +1,18 @@
 import { useState } from 'react'
 import { api, errorMessage, qs } from '../api/client'
-import type { CarrierInfo, OnlineOrder, OnlineOrderDetail, OrderStatus, Shipment } from '../api/types'
+import type { CarrierInfo, OnlineOrder, OnlineOrderDetail, OrderStatus, PaymentQr, Shipment, ShopInfo } from '../api/types'
 import { useApi } from '../api/useApi'
 import { CancelOrderDialog } from '../components/CancelOrderDialog'
 import { KeyedTable } from '../components/DataTable'
 import { ShipmentDialog, ZaloDialog } from '../components/DeliveryDialogs'
 import { DeliveryProgress } from '../components/DeliveryProgress'
 import { useFeedback } from '../components/FeedbackContext'
+import { PrintReceipt } from '../components/PrintReceipt'
+import { QrDialog } from '../components/QrDialog'
 import { Badge, Card, LoadError, PageHeader } from '../components/ui'
 import { dateTime, money } from '../lib/format'
 import { isOpen, ORDER_STATUS, PAYMENT_LABELS } from '../lib/labels'
+import { deliveryReceipt, type Receipt } from '../lib/receipt'
 
 interface Step {
   status: OrderStatus
@@ -38,6 +41,10 @@ export default function OnlineOrdersPage() {
   const order = detail.data?.orderId === selectedId ? detail.data : null // có thêm items, updates
 
   const { reload } = orders
+  const shop = useApi<ShopInfo>('/shop-info').data
+  const [qr, setQr] = useState<PaymentQr | null>(null)
+  const [receipt, setReceipt] = useState<Receipt | null>(null)
+  const needsTransfer = Boolean(order && shop?.qrEnabled && order.paymentMethod === 'QR' && isOpen(order.status))
 
   async function moveTo(order: OnlineOrder, step: Step) {
     // Chỉ hỏi lại ở bước thu tiền; các bước trước làm liền tay
@@ -87,6 +94,26 @@ export default function OnlineOrdersPage() {
       feedback.success(`Đã lấy trạng thái mới nhất từ ${order.shipment.carrier}`)
       reload()
       detail.reload()
+    } catch (err) {
+      feedback.error(errorMessage(err))
+    }
+  }
+
+  async function loadQr() {
+    if (!order) return
+    try {
+      setQr(await api.get<PaymentQr>(`/orders/${order.orderId}/qr`))
+    } catch (err) {
+      feedback.error(errorMessage(err))
+    }
+  }
+
+  /** Đơn còn chờ chuyển khoản thì in kèm mã QR để khách quét khi nhận hàng. */
+  async function print() {
+    if (!order) return
+    try {
+      const code = needsTransfer ? await api.get<PaymentQr>(`/orders/${order.orderId}/qr`) : undefined
+      setReceipt(deliveryReceipt(order, code))
     } catch (err) {
       feedback.error(errorMessage(err))
     }
@@ -226,6 +253,16 @@ export default function OnlineOrdersPage() {
                 <dt className="total-big">Thành tiền</dt>
                 <dd className="total-big">{money(selected.finalAmount)}</dd>
               </dl>
+              <div className="actions">
+                <button type="button" className="btn btn-ghost" disabled={!order || !shop} onClick={print}>
+                  In phiếu giao hàng
+                </button>
+                {needsTransfer && (
+                  <button type="button" className="btn btn-ghost" onClick={loadQr}>
+                    Mã chuyển khoản
+                  </button>
+                )}
+              </div>
               {nextStep && (
                 <div className="actions">
                   <button
@@ -264,6 +301,8 @@ export default function OnlineOrdersPage() {
           onClose={() => setDialog(null)}
         />
       )}
+      {qr && <QrDialog qr={qr} onClose={() => setQr(null)} />}
+      {receipt && shop && <PrintReceipt receipt={receipt} shop={shop} onDone={() => setReceipt(null)} />}
       {order && dialog === 'zalo' && <ZaloDialog order={order} onClose={() => setDialog(null)} />}
     </>
   )

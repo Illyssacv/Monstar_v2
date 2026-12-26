@@ -1,16 +1,20 @@
 import { useState, type SubmitEvent } from 'react'
 import { Link } from 'react-router'
 import { api, errorMessage, qs } from '../api/client'
-import type { Order } from '../api/types'
+import type { Order, ShopInfo } from '../api/types'
 import { useApi } from '../api/useApi'
 import { useAuth } from '../auth/AuthContext'
 import { CancelOrderDialog } from '../components/CancelOrderDialog'
 import { DataTable } from '../components/DataTable'
 import { useFeedback } from '../components/FeedbackContext'
+import { PrintReceipt } from '../components/PrintReceipt'
+import { ReturnDialog } from '../components/ReturnDialog'
 import { Badge, Card, LoadError, PageHeader } from '../components/ui'
 import type { InputChange } from '../lib/form'
 import { dateTime, firstDayOfMonth, money, today } from '../lib/format'
 import { isOpen, ORDER_STATUS, PAYMENT_LABELS } from '../lib/labels'
+import { orderReceipt } from '../lib/receipt'
+import { canReturn } from '../lib/refund'
 
 /** UC-07 Quản lý hóa đơn (Cashier+ xem & hủy; Manager xóa mềm). */
 export default function OrdersPage() {
@@ -20,6 +24,9 @@ export default function OrdersPage() {
   const [filter, setFilter] = useState(draft)
   const [selectedId, setSelectedId] = useState<number | null>(null)
   const [cancelling, setCancelling] = useState<Order | null>(null)
+  const [returning, setReturning] = useState<Order | null>(null)
+  const [printing, setPrinting] = useState<Order | null>(null)
+  const shop = useApi<ShopInfo>('/shop-info').data
 
   const orders = useApi<Order[]>('/orders' + qs(filter), { live: ['orders'] })
   const detail = useApi<Order>(selectedId ? `/orders/${selectedId}` : null, { live: ['orders'] })
@@ -39,7 +46,7 @@ export default function OrdersPage() {
   async function cancel(order: Order) {
     const ok = await feedback.confirm({
       title: 'Hủy hóa đơn',
-      message: `Hủy hóa đơn ${order.code}? Hàng sẽ được hoàn lại kho.`,
+      message: `Hủy hóa đơn ${order.code}, hoàn lại khách ${money(order.finalAmount - order.refundedAmount)}? Hàng sẽ được hoàn lại kho.`,
       action: 'Hủy hóa đơn',
     })
     if (!ok) return
@@ -130,7 +137,13 @@ export default function OrdersPage() {
               { header: 'Khách', cell: (o) => o.customerName ?? 'Khách lẻ' },
               { header: 'Thu ngân', cell: (o) => o.employeeName },
               { header: 'Thành tiền', cell: (o) => money(o.finalAmount), numeric: true },
-              { header: 'Trạng thái', cell: (o) => <Badge of={ORDER_STATUS[o.status]} /> },
+              { header: 'Trạng thái', cell: (o) => (
+                  <>
+                    <Badge of={ORDER_STATUS[o.status]} />
+                    {o.refundedAmount > 0 && <div className="muted small">Có trả hàng</div>}
+                  </>
+                ),
+              },
             ]}
           />
         </div>
@@ -154,7 +167,10 @@ export default function OrdersPage() {
               <ul className="order-items">
                 {order.items?.map((i) => (
                   <li key={i.productId}>
-                    <span>{i.productName}</span>
+                    <span>
+                      {i.productName}
+                      {i.returnedQuantity > 0 && <div className="text-danger small">Đã trả {i.returnedQuantity}</div>}
+                    </span>
                     <span className="muted">x{i.quantity}</span>
                     <span>{money(i.subtotal)}</span>
                   </li>
@@ -173,8 +189,30 @@ export default function OrdersPage() {
                 )}
                 <dt className="total-big">Thành tiền</dt>
                 <dd className="total-big">{money(order.finalAmount)}</dd>
+                {order.refundedAmount > 0 && (
+                  <>
+                    <dt>Đã hoàn khách</dt>
+                    <dd>-{money(order.refundedAmount)}</dd>
+                  </>
+                )}
               </dl>
+              {order.returns?.map((r) => (
+                <p key={r.id} className="small muted">
+                  {dateTime(r.createdAt)}, {r.employeeName}: khách trả{' '}
+                  {r.items.map((i) => `${i.quantity} × ${i.productName}`).join(', ')}, hoàn {money(r.refundAmount)}{' '}
+                  {r.refundMethod === 'CASH' ? 'tiền mặt' : 'chuyển khoản'}
+                  {r.reason && ` (${r.reason})`}
+                </p>
+              ))}
               <div className="actions">
+                <button type="button" className="btn btn-ghost" disabled={!shop} onClick={() => setPrinting(order)}>
+                  In hóa đơn
+                </button>
+                {canReturn(order) && (
+                  <button type="button" className="btn btn-ghost" onClick={() => setReturning(order)}>
+                    Trả hàng
+                  </button>
+                )}
                 {order.status === 'PAID' && (
                   <button
                     type="button"
@@ -199,6 +237,21 @@ export default function OrdersPage() {
           )}
         </Card>
       </div>
+      {returning && (
+        <ReturnDialog
+          order={returning}
+          onClose={() => setReturning(null)}
+          onDone={(refund) => {
+            feedback.success(`Đã nhận hàng trả của ${returning.code}, hoàn khách ${money(refund)}`)
+            setReturning(null)
+            orders.reload()
+            detail.reload()
+          }}
+        />
+      )}
+      {printing && shop && (
+        <PrintReceipt receipt={orderReceipt(printing)} shop={shop} onDone={() => setPrinting(null)} />
+      )}
       {cancelling && (
         <CancelOrderDialog order={cancelling} onCancel={cancelOnline} onClose={() => setCancelling(null)} />
       )}

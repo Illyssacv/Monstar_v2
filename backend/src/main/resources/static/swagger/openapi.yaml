@@ -27,6 +27,7 @@ tags:
   - name: Schedules
   - name: Reports
   - name: Shop
+  - name: CashShifts
   - name: Events
   - name: Audit
 
@@ -318,6 +319,132 @@ paths:
             example: { status: CANCELLED, reason: Hết hàng }
       responses:
         '200': { $ref: '#/components/responses/OrderOk' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /orders/{id}/returns:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    post:
+      tags: [Orders]
+      summary: Khách trả một phần hàng của hóa đơn PAID (hoàn kho, hoàn tiền, trừ điểm) – CASHIER
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [items, refundMethod]
+              properties:
+                items:
+                  type: array
+                  minItems: 1
+                  items:
+                    type: object
+                    required: [productId, quantity]
+                    properties:
+                      productId: { type: integer }
+                      quantity: { type: integer, minimum: 1 }
+                refundMethod: { type: string, enum: [CASH, TRANSFER] }
+                reason: { type: string, nullable: true, maxLength: 200 }
+                requestId: { type: string, nullable: true, maxLength: 64, description: Gửi lại cùng mã thì không trả hai lần }
+            example: { items: [ { productId: 1, quantity: 1 } ], refundMethod: CASH, reason: Sai loại }
+      responses:
+        '201': { $ref: '#/components/responses/OrderOk' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /orders/qr:
+    post:
+      tags: [Orders]
+      summary: Cấp mã hóa đơn và mã VietQR cho lần bán sắp thanh toán – CASHIER
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [amount], properties: { amount: { type: number } } }
+            example: { amount: 45000 }
+      responses:
+        '200': { $ref: '#/components/responses/PaymentQrOk' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /orders/{id}/qr:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    get:
+      tags: [Orders]
+      summary: Mã VietQR của đơn online chưa thu tiền – CASHIER
+      responses:
+        '200': { $ref: '#/components/responses/PaymentQrOk' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /shop-info:
+    get:
+      tags: [Orders]
+      summary: Thông tin cửa hàng để in hóa đơn – CASHIER
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  name: { type: string }
+                  address: { type: string }
+                  phone: { type: string }
+                  receiptWidthMm: { type: integer, example: 80 }
+                  qrEnabled: { type: boolean, description: Đã cài tài khoản nhận tiền }
+
+  # ---------------- Cash shifts ----------------
+  /cash-shifts:
+    get:
+      tags: [CashShifts]
+      summary: Các ca thu ngân (MANAGER xem tất cả, CASHIER xem ca của mình)
+      parameters:
+        - { name: from, in: query, schema: { type: string, format: date }, description: 'Mặc định: to − 30 ngày' }
+        - { name: to, in: query, schema: { type: string, format: date }, description: 'Mặc định: hôm nay' }
+      responses:
+        '200':
+          description: Ca chưa chốt luôn có mặt, bất kể ngày
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/CashShift' } }
+    post:
+      tags: [CashShifts]
+      summary: Mở ca – CASHIER
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [openingCash], properties: { openingCash: { type: number } } }
+            example: { openingCash: 500000 }
+      responses:
+        '201': { $ref: '#/components/responses/CashShiftOk' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /cash-shifts/current:
+    get:
+      tags: [CashShifts]
+      summary: Ca đang mở của tôi – CASHIER
+      responses:
+        '200': { $ref: '#/components/responses/CashShiftOk' }
+        '204': { description: Chưa mở ca }
+  /cash-shifts/{id}/close:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    post:
+      tags: [CashShifts]
+      summary: Chốt ca (chủ ca, hoặc MANAGER chốt giúp)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [countedCash]
+              properties:
+                countedCash: { type: number }
+                note: { type: string, nullable: true, maxLength: 200 }
+            example: { countedCash: 929000 }
+      responses:
+        '200': { $ref: '#/components/responses/CashShiftOk' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
 
@@ -767,6 +894,16 @@ components:
     ProductList:
       description: OK
       content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Product' } } } }
+    PaymentQrOk:
+      description: OK
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/PaymentQr' }
+    CashShiftOk:
+      description: OK
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/CashShift' }
     OrderOk:
       description: OK
       content: { application/json: { schema: { $ref: '#/components/schemas/Order' } } }
@@ -961,6 +1098,8 @@ components:
         paymentMethod: { type: string, enum: [CASH, QR, CARD] }
         note: { type: string, nullable: true }
         requestId: { type: string, nullable: true, maxLength: 64, description: Mã client sinh; gửi lại cùng mã thì không bán hai lần }
+        code: { type: string, nullable: true, description: Mã nhận từ /orders/qr }
+        expectedTotal: { type: number, nullable: true, description: Số tiền trong mã QR; khác tổng hiện tại thì trả 409 }
     Order:
       type: object
       properties:
@@ -974,6 +1113,7 @@ components:
         discount: { type: number }
         shippingFee: { type: number, description: Chỉ có ở đơn online }
         finalAmount: { type: number }
+        refundedAmount: { type: number, description: Đã hoàn khách do trả hàng }
         paymentMethod: { type: string, enum: [CASH, QR, CARD] }
         status: { $ref: '#/components/schemas/OrderStatus' }
         note: { type: string, nullable: true }
@@ -983,6 +1123,51 @@ components:
           type: array
           nullable: true
           items: { $ref: '#/components/schemas/OrderItem' }
+        returns:
+          type: array
+          nullable: true
+          items:
+            type: object
+            properties:
+              id: { type: integer }
+              createdAt: { type: string, format: date-time }
+              employeeName: { type: string }
+              refundAmount: { type: number }
+              refundMethod: { type: string, enum: [CASH, TRANSFER] }
+              reason: { type: string, nullable: true }
+              items:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    productId: { type: integer }
+                    productName: { type: string }
+                    quantity: { type: integer }
+    CashShift:
+      type: object
+      properties:
+        id: { type: integer }
+        employeeId: { type: integer }
+        employeeName: { type: string }
+        openedAt: { type: string, format: date-time }
+        openingCash: { type: number }
+        cashIn: { type: number }
+        cashOut: { type: number }
+        expectedCash: { type: number, description: openingCash + cashIn − cashOut }
+        closedAt: { type: string, format: date-time, nullable: true }
+        closedByName: { type: string, nullable: true }
+        countedCash: { type: number, nullable: true }
+        difference: { type: number, nullable: true, description: countedCash − expectedCash }
+        note: { type: string, nullable: true }
+    PaymentQr:
+      type: object
+      properties:
+        code: { type: string, description: Mã hóa đơn và nội dung chuyển khoản }
+        amount: { type: number }
+        bankName: { type: string }
+        accountNumber: { type: string }
+        accountName: { type: string }
+        image: { type: string, format: byte, description: Ảnh PNG }
     OrderItem:
       type: object
       properties:
@@ -991,6 +1176,7 @@ components:
         quantity: { type: integer }
         unitPrice: { type: number }
         subtotal: { type: number }
+        returnedQuantity: { type: integer, description: Số đã trả lại trong quantity }
 
     Customer:
       type: object

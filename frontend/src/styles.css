@@ -72,6 +72,7 @@ hr {
 .small { font-size: 12px; }
 .strong { font-weight: 600; }
 .text-danger { color: var(--danger); }
+.text-ok { color: var(--ok); }
 .grow { flex: 1; min-width: 0; }
 .empty { padding: 16px 0; color: var(--muted); text-align: center; }
 
@@ -513,6 +514,34 @@ legend.field-label { margin-bottom: 5px; }
 .order-items li + li { border-top: 1px solid var(--line); }
 .order-items li span:last-child { text-align: right; font-variant-numeric: tabular-nums; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* ---------- Mã QR, trả hàng ---------- */
+.qr { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
+.qr img { width: min(280px, 100%); image-rendering: pixelated; }
+.qr-amount { font-size: 26px; font-variant-numeric: tabular-nums; }
+.return-items li { display: grid; grid-template-columns: 1fr 90px; align-items: center; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); }
+.return-items li:first-child { border-top: 0; }
+.return-items label { display: flex; flex-direction: column; font-weight: 500; }
+
+/* ---------- Hóa đơn in ra máy in nhiệt ---------- */
+/* Chỉ hiện khi in. Máy in nhiệt không có màu xám nên mọi thứ là đen, và lề 4mm là phần đầu in không tới. */
+.receipt { position: absolute; top: 0; left: -200vw; padding: 2mm 4mm; background: #fff; color: #000; font-size: 12px; line-height: 1.4; }
+.receipt header, .receipt footer, .receipt h1 { text-align: center; }
+.receipt h1 { margin: 8px 0; font-size: 15px; }
+.receipt-shop { font-size: 17px; }
+.receipt ul { margin: 8px 0; padding: 4px 0; border-block: 1px dashed #000; }
+.receipt li { padding: 3px 0; break-inside: avoid; }
+.receipt-row { display: flex; justify-content: space-between; gap: 8px; font-variant-numeric: tabular-nums; }
+.receipt-total { margin: 4px 0; font-size: 16px; font-weight: 700; }
+.receipt-qr { margin: 8px 0; text-align: center; }
+.receipt-qr img { width: 38mm; image-rendering: pixelated; }
+.receipt footer { margin-top: 10px; }
+
+@media print {
+  body { background: #fff; }
+  body > :not(.receipt) { display: none; }
+  .receipt { position: static; }
+}
 
 /* ---------- Báo cáo ---------- */
 .report { display: flex; flex-direction: column; gap: 16px; }

@@ -15,7 +15,6 @@ import java.math.BigDecimal;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Objects;
 
 /** UC-02 Product Management + UC-09 Product & Inventory Lookup. */
@@ -59,7 +58,7 @@ public class ProductService {
         if (r.stockQuantity() != null && r.stockQuantity() < 0) throw ApiException.badRequest("Tồn kho không được âm");
         int id = db.tx(c -> {
             int newId = dao.insert(c, r);
-            audit.record(c, "Thêm sản phẩm", r.name(), "giá " + vnd(r.price()) + ", tồn đầu "
+            audit.record(c, "Thêm sản phẩm", r.name(), "giá " + Audit.vnd(r.price()) + ", tồn đầu "
                     + (r.stockQuantity() == null ? 0 : r.stockQuantity()));
             return newId;
         });
@@ -88,7 +87,7 @@ public class ProductService {
         Product p = get(id);
         db.tx(c -> {
             dao.softDelete(c, id);
-            audit.record(c, "Xóa sản phẩm", p.name(), "giá " + vnd(p.price()) + ", còn tồn " + p.stockQuantity());
+            audit.record(c, "Xóa sản phẩm", p.name(), "giá " + Audit.vnd(p.price()) + ", còn tồn " + p.stockQuantity());
             return null;
         });
         live.publish(Topic.PRODUCTS);
@@ -96,7 +95,7 @@ public class ProductService {
 
     private static String describeChanges(Product a, Product b) {
         List<String> changes = new ArrayList<>();
-        if (a.price().compareTo(b.price()) != 0) changes.add("giá " + vnd(a.price()) + " → " + vnd(b.price()));
+        if (a.price().compareTo(b.price()) != 0) changes.add("giá " + Audit.vnd(a.price()) + " → " + Audit.vnd(b.price()));
         addChange(changes, "tên", a.name(), b.name());
         addChange(changes, "danh mục", a.categoryName(), b.categoryName());
         addChange(changes, "barcode", a.barcode(), b.barcode());
@@ -109,8 +108,6 @@ public class ProductService {
     private static void addChange(List<String> changes, String field, String from, String to) {
         if (!Objects.equals(from, to)) changes.add(field + " " + Objects.toString(from, "(trống)") + " → " + Objects.toString(to, "(trống)"));
     }
-
-    private static String vnd(BigDecimal amount) { return String.format(Locale.of("vi", "VN"), "%,.0f ₫", amount); }
 
     private void validate(ProductRequest r) throws SQLException {
         Validate.required(r.name(), "Tên sản phẩm");

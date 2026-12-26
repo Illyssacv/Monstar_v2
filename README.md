@@ -78,6 +78,21 @@ Mở <http://localhost:5173>, đăng nhập. Vite tự chuyển tiếp `/api` sa
 
 Hoặc trong IntelliJ: Run `Launcher`. App chỉ là client, không còn tự bật server. Backend ở máy khác thì sửa `api.base-url` trong `desktop/src/main/resources/application.properties`, đặt biến môi trường `API_BASE_URL`, hoặc đổi ngay trên màn đăng nhập.
 
+### Tài khoản nhận tiền và máy in hóa đơn
+
+Đặt trong `.env` (Docker) hoặc biến môi trường, rồi khởi động lại backend:
+
+| Biến | Ý nghĩa |
+|---|---|
+| `VIETQR_BANK`, `VIETQR_ACCOUNT_NUMBER`, `VIETQR_ACCOUNT_NAME` | Tài khoản nhận tiền. Ngân hàng ghi tên (`Vietcombank`, `MBBank`...) hoặc 6 số BIN. Để trống thì không hiện mã QR |
+| `SHOP_NAME`, `SHOP_ADDRESS`, `SHOP_PHONE` | In ở đầu hóa đơn |
+| `RECEIPT_WIDTH_MM` | Khổ giấy máy in nhiệt: `80` (mặc định) hoặc `58` |
+
+**Cài xong hãy tự quét thử một mã với số tiền nhỏ** để chắc tiền vào đúng tài khoản.
+
+- **Web:** bấm **In hóa đơn**, chọn máy in nhiệt trong hộp thoại của trình duyệt, tỷ lệ 100%, tắt đầu trang và chân trang.
+- **App JavaFX:** in thẳng ra máy in mặc định của máy tính, nên đặt máy in nhiệt làm mặc định. Trên Linux cần gói `cups-bsd`; thiếu gói này Java báo đã in nhưng không có gì ra.
+
 ### Chạy web bán hàng cho khách
 
 Cũng cần backend ở port 8080.
@@ -174,6 +189,15 @@ Hủy / xóa hóa đơn, thêm / sửa / xóa sản phẩm (kèm giá cũ → m�
    3. Ghi `inventory_transactions` loại `SALE`, cộng điểm cho khách.
 4. Client gửi kèm `requestId`. Mạng rớt rồi bấm lại thì backend nhận ra mã cũ và trả hóa đơn đã tạo, không bán hai lần.
 5. Hủy hóa đơn (`PUT /api/orders/{id}/status`) ⇒ hoàn kho, ghi phiếu `ADJUST`.
+6. Trả vài món (`POST /api/orders/{id}/returns`) ⇒ hoàn kho, hoàn tiền, trừ điểm cho đúng các món đó. Giảm giá chia theo giá trị hàng.
+
+### Chuyển khoản VietQR
+
+Backend tự tạo mã VietQR có sẵn số tiền và mã hóa đơn, không gọi dịch vụ ngoài. Chọn **Chuyển khoản QR** rồi bấm **Thanh toán** thì mã hiện ra; thu ngân xem tiền đã vào tài khoản mới bấm **Đã nhận tiền**, lúc đó hóa đơn mới được ghi. Hệ thống **không tự biết** tiền đã về.
+
+### Ca thu ngân
+
+Mỗi người có một ca riêng, mở ở màn hình **Ca thu ngân**. Tiền mặt bán hàng, hoàn hàng và đơn cửa hàng tự giao được cộng trừ vào ca của người thao tác, trong cùng transaction với hóa đơn. Đơn có mã vận đơn thì không tính, vì hãng vận chuyển thu hộ rồi chuyển khoản. Chưa mở ca vẫn bán được nhưng tiền lúc đó không được đối chiếu.
 
 ### Đặt hàng online
 
@@ -270,7 +294,9 @@ Tiền tố `/api`. Cột quyền là vai trò tối thiểu.
 | | `POST /products`, `PUT/DELETE /products/{id}` | MANAGER |
 | Kho | `POST /inventory/adjust`, `GET /inventory/transactions` | ASSISTANT |
 | Hóa đơn | `POST /orders/checkout`, `GET /orders`, `GET /orders/{id}`, `PUT /orders/{id}/status` | CASHIER |
+| | `POST /orders/{id}/returns`, `POST /orders/qr`, `GET /orders/{id}/qr`, `GET /shop-info` | CASHIER |
 | | `DELETE /orders/{id}` (xóa mềm) | MANAGER |
+| Ca thu ngân | `GET/POST /cash-shifts`, `GET /cash-shifts/current`, `POST /cash-shifts/{id}/close` | CASHIER |
 | Khách hàng | `GET/POST /customers`, `GET/PUT/DELETE /customers/{id}` | CASHIER |
 | Nhân viên | `GET/POST /employees`, `GET/PUT/DELETE /employees/{id}` | MANAGER |
 | Chấm công | `POST /attendance/scan` | ASSISTANT |

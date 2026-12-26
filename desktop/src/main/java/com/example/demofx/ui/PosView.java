@@ -7,10 +7,15 @@ import com.example.demofx.api.LiveUpdates;
 import com.example.demofx.api.SessionContext;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.monstaring.dto.CheckoutRequest;
+import com.monstaring.dto.QrRequest;
+import com.monstaring.model.CashShift;
 import com.monstaring.model.Customer;
 import com.monstaring.model.Order;
+import com.monstaring.model.PaymentQr;
 import com.monstaring.model.Product;
+import com.monstaring.model.ShopInfo;
 import javafx.geometry.Pos;
+import javafx.scene.Node;
 import javafx.scene.control.*;
 import javafx.scene.layout.*;
 import javafx.util.StringConverter;
@@ -54,8 +59,12 @@ public class PosView extends HBox {
     private String shownQuery = "";             // điều kiện của lưới đang hiện, không phải chữ đang gõ dở
     private boolean paying;                     // đang chờ backend trả lời thanh toán
     private CheckoutRequest unconfirmedSale;    // lần thanh toán chưa rõ kết quả
+    private ShopInfo shop;                      // null khi chưa tải xong
+    private PaymentQr lastQr;                   // mã đã cấp nhưng chưa thành hóa đơn
+    private final Button printBtn = UiHelper.ghostBtn("In hóa đơn");
 
-    public PosView(SessionContext session) {
+    /** @param openShift chuyển sang màn hình ca thu ngân */
+    public PosView(SessionContext session, Runnable openShift) {
         this.session = session;
         setSpacing(20);
         setAlignment(Pos.TOP_LEFT);
@@ -78,7 +87,15 @@ public class PosView extends HBox {
         gridScroll.setStyle("-fx-background-color: transparent; -fx-background: #f6f7fb;");
         VBox.setVgrow(gridScroll, Priority.ALWAYS);
 
-        leftPane.getChildren().addAll(UiHelper.pageTitle("Bán hàng (POS)"), toolbar, gridScroll);
+        Button openShiftBtn = UiHelper.smallGhostBtn("Mở ca");
+        openShiftBtn.setOnAction(e -> openShift.run());
+        HBox shiftNotice = new HBox(10, new Label("Bạn chưa mở ca thu ngân, tiền mặt bán lúc này sẽ không được đối chiếu."),
+                UiHelper.spacer(), openShiftBtn);
+        shiftNotice.setAlignment(Pos.CENTER_LEFT);
+        shiftNotice.getStyleClass().add("banner-info");
+        show(shiftNotice, false);
+
+        leftPane.getChildren().addAll(UiHelper.pageTitle("Bán hàng (POS)"), shiftNotice, toolbar, gridScroll);
 
         // Right: Cart card
         VBox cartCard = new VBox(10);
@@ -103,13 +120,7 @@ public class PosView extends HBox {
         paymentCombo.setConverter(new StringConverter<>() {
             @Override
             public String toString(String s) {
-                if (s == null) return "";
-                return switch (s) {
-                    case "CASH" -> "Tiền mặt";
-                    case "QR" -> "Chuyển khoản QR";
-                    case "CARD" -> "Thẻ";
-                    default -> s;
-                };
+                return s == null ? "" : FormatUtil.paymentLabel(s);
             }
 
             @Override
@@ -146,15 +157,26 @@ public class PosView extends HBox {
                 totalRow,
                 finalRow,
                 banner,
+                printBtn,
                 checkoutBtn
         );
 
         getChildren().addAll(leftPane, cartCard);
 
+        printBtn.setMaxWidth(Double.MAX_VALUE);
+        show(printBtn, false);
+        FxAsync.run(() -> session.api().get("/shop-info", ShopInfo.class), info -> shop = info, err -> UiHelper.showError(banner, err));
+        FxAsync.run(() -> session.api().get("/cash-shifts/current", CashShift.class), shift -> show(shiftNotice, shift == null), null);
+
         renderCart();
         loadCustomers();
         searchProducts();
         session.live().refresh(this, this::refreshProducts, LiveUpdates.PRODUCTS);
+    }
+
+    private static void show(Node node, boolean visible) {
+        node.setVisible(visible);
+        node.setManaged(visible);
     }
 
     private void loadCustomers() {
@@ -248,6 +270,7 @@ public class PosView extends HBox {
 
     private void addToCart(Product p) {
         UiHelper.hideBanner(banner);
+        show(printBtn, false);
         for (CartLine line : cart) {
             if (line.product.id().equals(p.id())) {
                 line.quantity++;
@@ -328,19 +351,19 @@ public class PosView extends HBox {
 
     /** Mạng rớt rồi bấm lại đúng giỏ đó thì dùng lại mã cũ, để backend không bán hai lần. */
     private CheckoutRequest withRequestId(CheckoutRequest sale) {
-        String id = unconfirmedSale == null ? null : unconfirmedSale.requestId();
-        CheckoutRequest retry = new CheckoutRequest(sale.customerId(), sale.items(), sale.discount(),
-                sale.paymentMethod(), sale.note(), id);
-        if (id == null || !retry.equals(unconfirmedSale)) {
-            retry = new CheckoutRequest(sale.customerId(), sale.items(), sale.discount(),
-                    sale.paymentMethod(), sale.note(), UUID.randomUUID().toString());
+        if (unconfirmedSale == null || !withRequestId(sale, unconfirmedSale.requestId()).equals(unconfirmedSale)) {
+            unconfirmedSale = withRequestId(sale, UUID.randomUUID().toString());
         }
-        unconfirmedSale = retry;
-        return retry;
+        return unconfirmedSale;
+    }
+
+    private static CheckoutRequest withRequestId(CheckoutRequest s, String id) {
+        return new CheckoutRequest(s.customerId(), s.items(), s.discount(), s.paymentMethod(), s.note(), id, s.code(), s.expectedTotal());
     }
 
     private void checkout() {
         UiHelper.hideBanner(banner);
+        show(printBtn, false);
         if (cart.isEmpty()) return;
         BigDecimal discount = parseDiscount();
         if (discount == null) {
@@ -353,36 +376,72 @@ public class PosView extends HBox {
                 .map(i -> new CheckoutRequest.Line(i.product.id(), i.quantity))
                 .toList();
 
-        CheckoutRequest req = new CheckoutRequest(
-                c == null ? null : c.id(),
-                lines,
-                discount,
-                paymentCombo.getValue(),
-                noteField.getText().trim().isEmpty() ? null : noteField.getText().trim(),
-                null
-        );
-        CheckoutRequest sent = withRequestId(req);
+        Integer customerId = c == null ? null : c.id();
+        String method = paymentCombo.getValue();
+        String note = noteField.getText().isBlank() ? null : noteField.getText().trim();
+        BigDecimal amount = cart.stream().map(i -> i.product.price().multiply(BigDecimal.valueOf(i.quantity)))
+                .reduce(BigDecimal.ZERO, BigDecimal::add).subtract(discount);
 
-        paying = true;
-        checkoutBtn.setDisable(true);
+        if (!"QR".equals(method) || shop == null || !shop.qrEnabled() || amount.signum() <= 0) {
+            pay(new CheckoutRequest(customerId, lines, discount, method, note, null, null, null));
+            return;
+        }
+        // Khách có thể đã quét mã cũ rồi: cùng số tiền thì hiện lại đúng mã đó thay vì cấp mã mới
+        setPaying(true);
+        FxAsync.run(
+                () -> lastQr != null && lastQr.amount().compareTo(amount) == 0 ? lastQr
+                        : session.api().post("/orders/qr", new QrRequest(amount), PaymentQr.class),
+                qr -> {
+                    lastQr = qr;
+                    setPaying(false);
+                    if (PaymentDialogs.showQr(qr, true)) {
+                        pay(new CheckoutRequest(customerId, lines, discount, method, note, null, qr.code(), qr.amount()));
+                    }
+                },
+                err -> {
+                    setPaying(false);
+                    UiHelper.showError(banner, err);
+                }
+        );
+    }
+
+    private void setPaying(boolean value) {
+        paying = value;
+        checkoutBtn.setDisable(value || cart.isEmpty());
+    }
+
+    private void pay(CheckoutRequest request) {
+        CheckoutRequest sent = withRequestId(request);
+        setPaying(true);
         FxAsync.run(
                 () -> session.api().post("/orders/checkout", sent, Order.class),
                 order -> {
                     UiHelper.showSuccess(banner, "Đã thanh toán hóa đơn " + order.code() + " – " + FormatUtil.money(order.finalAmount()));
-                    paying = false;
+                    printBtn.setOnAction(e -> print(order));
+                    show(printBtn, shop != null);
                     unconfirmedSale = null;
+                    lastQr = null;
                     cart.clear();
                     discountField.setText("0");
                     customerCombo.setValue(null);
                     noteField.clear();
+                    setPaying(false);
                     renderCart();
                     searchProducts();
                 },
                 err -> {
-                    paying = false;
-                    checkoutBtn.setDisable(false);
+                    setPaying(false);
                     UiHelper.showError(banner, err);
+                    refreshProducts();
                 }
         );
+    }
+
+    private void print(Order order) {
+        try {
+            UiHelper.showSuccess(banner, "Đã gửi hóa đơn " + order.code() + " tới " + ReceiptPrinter.print(order, null, null, shop));
+        } catch (IllegalStateException e) {
+            UiHelper.showError(banner, e.getMessage());
+        }
     }
 }

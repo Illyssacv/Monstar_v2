@@ -1,8 +1,11 @@
 package com.monstaring.controller;
 
 import com.monstaring.dto.CheckoutRequest;
+import com.monstaring.dto.QrRequest;
+import com.monstaring.dto.ReturnRequest;
 import com.monstaring.dto.StatusRequest;
 import com.monstaring.model.Order;
+import com.monstaring.model.PaymentQr;
 import com.monstaring.security.Session;
 import com.monstaring.service.OrderService;
 import org.springframework.http.HttpStatus;
@@ -60,6 +63,26 @@ public class OrderController {
     public Order changeStatus(@PathVariable int id, @RequestBody StatusRequest body,
                               @AuthenticationPrincipal Session session) throws SQLException {
         return service.changeStatus(id, body.status(), body.reason(), session.employeeId());
+    }
+
+    /** Trả một phần hoặc toàn bộ hàng của hóa đơn đã thanh toán. */
+    @PostMapping("/{id}/returns")
+    @ResponseStatus(HttpStatus.CREATED)
+    public Order returnItems(@PathVariable int id, @RequestBody ReturnRequest body,
+                             @AuthenticationPrincipal Session session) throws SQLException {
+        return service.returnItems(id, body, session.employeeId());
+    }
+
+    /** Mã VietQR cho lần bán sắp thanh toán. Thanh toán xong gửi {@code code} nhận được vào /checkout. */
+    @PostMapping("/qr")
+    public PaymentQr newPaymentQr(@RequestBody QrRequest body) {
+        return service.newPaymentQr(body.amount());
+    }
+
+    /** Mã VietQR của đơn online chưa thu tiền. */
+    @GetMapping("/{id}/qr")
+    public PaymentQr paymentQr(@PathVariable int id) throws SQLException {
+        return service.paymentQr(id);
     }
 
     @DeleteMapping("/{id}")
