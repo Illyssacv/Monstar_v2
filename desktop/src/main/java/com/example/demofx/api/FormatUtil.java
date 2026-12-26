@@ -46,6 +46,22 @@ public final class FormatUtil {
         return new BigDecimal(t.replaceAll("[., ]", ""));
     }
 
+    public static String paymentLabel(String method) {
+        return switch (method) {
+            case "CASH" -> "Tiền mặt";
+            case "QR" -> "Chuyển khoản QR";
+            case "CARD" -> "Thẻ";
+            default -> method;
+        };
+    }
+
+    public static String refundLabel(String method) { return "CASH".equals(method) ? "Tiền mặt" : "Chuyển khoản"; }
+
+    /** Chênh lệch tiền mặt khi chốt ca: "khớp", "thừa 5.000 ₫" hoặc "thiếu 5.000 ₫". */
+    public static String difference(BigDecimal amount) {
+        return amount.signum() == 0 ? "khớp" : (amount.signum() > 0 ? "thừa " : "thiếu ") + money(amount.abs());
+    }
+
     public static String dateTime(Instant instant) {
         return instant == null ? "" : DT_FMT.format(instant);
     }

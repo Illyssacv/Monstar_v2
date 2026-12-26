@@ -1,18 +1,23 @@
 package com.monstaring.service;
 
+import com.monstaring.dao.CashDao;
 import com.monstaring.dao.CustomerDao;
 import com.monstaring.dao.InventoryDao;
 import com.monstaring.dao.OnlineOrderDao;
 import com.monstaring.dao.OrderDao;
 import com.monstaring.dao.ProductDao;
+import com.monstaring.dao.ReturnDao;
 import com.monstaring.db.Database;
 import com.monstaring.dto.CheckoutRequest;
+import com.monstaring.dto.ReturnRequest;
 import com.monstaring.http.ApiException;
 import com.monstaring.live.LiveUpdates;
 import com.monstaring.live.LiveUpdates.Topic;
 import com.monstaring.model.Order;
 import com.monstaring.model.OrderItem;
 import com.monstaring.model.OrderStatus;
+import com.monstaring.model.PaymentQr;
+import com.monstaring.payment.VietQr;
 
 import org.springframework.stereotype.Service;
 
@@ -29,11 +34,11 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.TreeSet;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.regex.Pattern;
 
 /** UC-05 Point of Sale + UC-07 Invoice Management. */
 @Service
@@ -42,20 +47,25 @@ public class OrderService {
     /** 10.000đ = 1 điểm tích lũy. */
     private static final BigDecimal VND_PER_POINT = BigDecimal.valueOf(10_000);
     private static final DateTimeFormatter CODE_FMT = DateTimeFormatter.ofPattern("yyMMddHHmmss");
+    private static final Pattern CODE_PATTERN = Pattern.compile("HD\\d{15}");
     private static final AtomicInteger CODE_SEQUENCE = new AtomicInteger(ThreadLocalRandom.current().nextInt(1000));
 
     private final Database db;
     private final LiveUpdates live;
     private final RecentRequests<Order> recentCheckouts = new RecentRequests<>(Duration.ofMinutes(15));
+    private final RecentRequests<Order> recentReturns = new RecentRequests<>(Duration.ofMinutes(15));
     private final OrderDao orderDao;
     private final ProductDao productDao;
     private final CustomerDao customerDao;
     private final InventoryDao inventoryDao;
     private final OnlineOrderDao onlineOrderDao;
+    private final ReturnDao returnDao;
+    private final CashDao cashDao;
+    private final VietQr vietQr;
     private final Audit audit;
 
     public OrderService(Database db, LiveUpdates live, OrderDao orderDao, ProductDao productDao, CustomerDao customerDao, InventoryDao inventoryDao,
-                        OnlineOrderDao onlineOrderDao, Audit audit) {
+                        OnlineOrderDao onlineOrderDao, ReturnDao returnDao, CashDao cashDao, VietQr vietQr, Audit audit) {
         this.db = db;
         this.live = live;
         this.orderDao = orderDao;
@@ -63,6 +73,9 @@ public class OrderService {
         this.customerDao = customerDao;
         this.inventoryDao = inventoryDao;
         this.onlineOrderDao = onlineOrderDao;
+        this.returnDao = returnDao;
+        this.cashDao = cashDao;
+        this.vietQr = vietQr;
         this.audit = audit;
     }
 
@@ -70,7 +83,7 @@ public class OrderService {
      * Thanh toán – TẤT CẢ trong một transaction:
      *  1. Trừ tồn kho từng sản phẩm (UPDATE có điều kiện, không đủ hàng -> rollback toàn bộ)
      *  2. INSERT orders, INSERT order_details
-     *  3. Ghi inventory_transactions (SALE), cộng điểm khách hàng
+     *  3. Ghi inventory_transactions (SALE), cộng điểm khách hàng, ghi tiền mặt vào ca thu ngân
      * Client gửi lại cùng {@code requestId} thì nhận lại hóa đơn cũ, không bán hai lần.
      */
     public Order checkout(CheckoutRequest req, int employeeId) throws SQLException {
@@ -85,12 +98,9 @@ public class OrderService {
                 : Validate.oneOf(req.paymentMethod(), "Phương thức thanh toán", "CASH", "QR", "CARD");
         BigDecimal discount = req.discount() == null ? BigDecimal.ZERO : Validate.nonNegative(req.discount(), "Giảm giá");
 
-        // Gộp các dòng trùng sản phẩm (bảng order_details có UNIQUE(order_id, product_id))
-        Map<Integer, Integer> lines = new LinkedHashMap<>();
-        for (CheckoutRequest.Line l : req.items()) {
-            int pid = Validate.required(l.productId(), "Mã sản phẩm");
-            lines.merge(pid, Validate.positive(l.quantity(), "Số lượng"), Integer::sum);
-        }
+        String code = req.code() == null ? newCode() : req.code();
+        if (!CODE_PATTERN.matcher(code).matches()) throw ApiException.badRequest("Mã hóa đơn không hợp lệ");
+        Map<Integer, Integer> lines = mergeLines(req.items());
 
         int orderId = db.tx(c -> {
             if (req.customerId() != null && customerDao.findById(c, req.customerId()).isEmpty()) {
@@ -101,14 +111,19 @@ public class OrderService {
             BigDecimal total = totalOf(items);
             if (discount.compareTo(total) > 0) throw ApiException.badRequest("Giảm giá lớn hơn tổng tiền");
             BigDecimal finalAmount = total.subtract(discount);
+            if (req.expectedTotal() != null && req.expectedTotal().compareTo(finalAmount) != 0) {
+                throw ApiException.conflict("Giá vừa đổi: hóa đơn giờ là " + Audit.vnd(finalAmount) + ", mã QR đã tạo cho "
+                        + Audit.vnd(req.expectedTotal()) + ". Khách đã chuyển tiền thì chỉnh ô giảm giá cho khớp rồi thanh toán lại");
+            }
 
-            int id = orderDao.insertOrder(c, newCode(), req.customerId(), employeeId, total, discount,
+            int id = orderDao.insertOrder(c, code, req.customerId(), employeeId, total, discount,
                     finalAmount, payment, "PAID", Validate.trimToNull(req.note()));
             orderDao.insertItems(c, id, items);
             recordSale(c, id, items, employeeId);
             if (req.customerId() != null) {
                 customerDao.addPoints(c, req.customerId(), pointsOf(finalAmount));
             }
+            if ("CASH".equals(payment)) addCash(c, employeeId, id, finalAmount);
             return id;
         });
         live.publish(Topic.ORDERS, Topic.PRODUCTS);
@@ -127,7 +142,7 @@ public class OrderService {
     /**
      * Đổi trạng thái theo thứ tự trong {@link OrderStatus}. Đơn online giữ hàng từ lúc đặt tới khi hoàn tất:
      *  - → PAID: đã giao và thu tiền, cộng điểm
-     *  - → CANCELLED: hoàn kho (đơn đã PAID thì trừ lại điểm)
+     *  - → CANCELLED: hoàn kho (đơn đã PAID thì hoàn tiền và trừ lại điểm), trừ phần khách đã trả trước đó
      */
     public Order changeStatus(int id, String newStatus, String reason, int employeeId) throws SQLException {
         parseStatus(newStatus);
@@ -152,24 +167,93 @@ public class OrderService {
         if (!orderDao.updateStatus(c, o.id(), o.status(), newStatus)) {
             throw ApiException.conflict("Hóa đơn vừa được người khác cập nhật, hãy tải lại");
         }
+        // Đọc lại sau khi đã khóa hóa đơn: khách có thể vừa trả vài món
+        if (from == OrderStatus.PAID) o = orderDao.findById(c, o.id()).orElseThrow();
         if (o.online()) onlineOrderDao.addHistory(c, o.id(), newStatus, reason, employeeId);
 
         if (to == OrderStatus.CANCELLED) {
             String note = "Hủy hóa đơn " + o.code() + (reason == null ? "" : ": " + reason);
             for (OrderItem it : sortedByProduct(o.items())) {
-                productDao.restock(c, it.productId(), it.quantity());
-                inventoryDao.insert(c, it.productId(), employeeId, "ADJUST", it.quantity(), note);
+                restock(c, it.productId(), it.quantity() - it.returnedQuantity(), employeeId, note);
             }
         }
+        if (to == OrderStatus.PAID || from == OrderStatus.PAID) {
+            BigDecimal amount = o.finalAmount().subtract(o.refundedAmount());
+            if (paidIntoDrawer(c, o)) addCash(c, employeeId, o.id(), to == OrderStatus.PAID ? amount : amount.negate());
+        }
         if (o.customerId() != null) {
-            int points = pointsOf(o.totalAmount().subtract(o.discount()));    // phí giao hàng không tính điểm
+            int points = pointsOf(goodsPaid(o));
             if (to == OrderStatus.PAID) customerDao.addPoints(c, o.customerId(), points);
             else if (from == OrderStatus.PAID) customerDao.addPoints(c, o.customerId(), -points);
         }
     }
 
+    /**
+     * Khách trả lại một phần hóa đơn đã thanh toán – trong một transaction: hoàn kho, hoàn tiền, trừ lại điểm.
+     * Hóa đơn và các món còn lại giữ nguyên. Phí giao hàng không hoàn.
+     */
+    public Order returnItems(int id, ReturnRequest req, int employeeId) throws SQLException {
+        String requestId = Validate.maxLength(Validate.trimToNull(req.requestId()), "requestId", 64);
+        if (requestId == null) return doReturn(id, req, employeeId);
+        return recentReturns.once(employeeId + ":" + requestId, () -> doReturn(id, req, employeeId));
+    }
+
+    private Order doReturn(int id, ReturnRequest req, int employeeId) throws SQLException {
+        if (req.items() == null || req.items().isEmpty()) throw ApiException.badRequest("Chưa chọn món nào để trả");
+        String method = Validate.oneOf(req.refundMethod(), "Cách hoàn tiền", "CASH", "TRANSFER");
+        String reason = Validate.maxLength(Validate.trimToNull(req.reason()), "Lý do", 200);
+        Map<Integer, Integer> lines = mergeLines(req.items());
+
+        db.tx(c -> {
+            orderDao.lock(c, id);
+            Order o = orderDao.findById(c, id).orElseThrow(() -> ApiException.notFound("Không tìm thấy hóa đơn #" + id));
+            if (!"PAID".equals(o.status())) throw ApiException.conflict("Chỉ trả hàng được với hóa đơn đã thanh toán");
+
+            Map<Integer, OrderItem> bought = new HashMap<>();
+            for (OrderItem it : o.items()) bought.put(it.productId(), it);
+            for (var line : lines.entrySet()) {
+                OrderItem it = bought.get(line.getKey());
+                if (it == null) throw ApiException.badRequest("Hóa đơn không có sản phẩm #" + line.getKey());
+                int left = it.quantity() - it.returnedQuantity();
+                if (line.getValue() > left) {
+                    throw ApiException.conflict(left == 0 ? it.productName() + " đã trả hết" : it.productName() + " chỉ còn " + left + " món chưa trả");
+                }
+            }
+            BigDecimal refund = o.refundFor(lines);
+            returnDao.insert(c, id, employeeId, refund, method, reason, lines);
+
+            String note = "Trả hàng " + o.code() + (reason == null ? "" : ": " + reason);
+            for (int pid : new TreeSet<>(lines.keySet())) restock(c, pid, lines.get(pid), employeeId, note);
+            if (o.customerId() != null) {
+                BigDecimal before = goodsPaid(o);
+                customerDao.addPoints(c, o.customerId(), pointsOf(before.subtract(refund)) - pointsOf(before));
+            }
+            if ("CASH".equals(method)) addCash(c, employeeId, id, refund.negate());
+            int count = lines.values().stream().mapToInt(Integer::intValue).sum();
+            audit.record(c, "Trả hàng", o.code(), "%d món, hoàn %s %s%s".formatted(count, Audit.vnd(refund),
+                    "CASH".equals(method) ? "tiền mặt" : "chuyển khoản", reason == null ? "" : " – " + reason));
+            return null;
+        });
+        live.publish(Topic.ORDERS, Topic.PRODUCTS);
+        return get(id);
+    }
+
+    // ---------- Mã VietQR ----------
+
+    /** Cấp trước mã hóa đơn cho lần bán sắp tới: khách quét, thu ngân thấy tiền về rồi mới thanh toán với mã này. */
+    public PaymentQr newPaymentQr(BigDecimal amount) {
+        return vietQr.create(newCode(), Validate.nonNegative(Validate.required(amount, "Số tiền"), "Số tiền"));
+    }
+
+    /** Mã cho đơn online khách chọn chuyển khoản khi nhận hàng. */
+    public PaymentQr paymentQr(int id) throws SQLException {
+        Order o = get(id);
+        if (!OrderStatus.isOpen(o.status())) throw ApiException.conflict("Hóa đơn này không còn chờ thanh toán");
+        return vietQr.create(o.code(), o.finalAmount());
+    }
+
     private static String describe(Order o, String reason) {
-        return String.format(Locale.of("vi", "VN"), "%,.0f ₫, trước đó: %s", o.finalAmount(), OrderStatus.labelOf(o.status()).toLowerCase())
+        return Audit.vnd(o.finalAmount()) + ", trước đó: " + OrderStatus.labelOf(o.status()).toLowerCase()
                 + (reason == null ? "" : " – " + reason);
     }
 
@@ -209,7 +293,7 @@ public class OrderService {
         List<OrderItem> items = new ArrayList<>();
         lines.forEach((pid, qty) -> {
             BigDecimal price = prices.get(pid);
-            items.add(new OrderItem(pid, null, qty, price, price.multiply(BigDecimal.valueOf(qty))));
+            items.add(new OrderItem(pid, null, qty, price, price.multiply(BigDecimal.valueOf(qty)), 0));
         });
         return items;
     }
@@ -218,6 +302,35 @@ public class OrderService {
         for (OrderItem it : items) {
             inventoryDao.insert(c, it.productId(), employeeId, "SALE", -it.quantity(), "Hóa đơn #" + orderId);
         }
+    }
+
+    /** Gộp các dòng trùng sản phẩm (bảng order_details có UNIQUE(order_id, product_id)). */
+    private static Map<Integer, Integer> mergeLines(List<CheckoutRequest.Line> items) {
+        Map<Integer, Integer> lines = new LinkedHashMap<>();
+        for (CheckoutRequest.Line l : items) {
+            int pid = Validate.required(l.productId(), "Mã sản phẩm");
+            lines.merge(pid, Validate.positive(l.quantity(), "Số lượng"), Integer::sum);
+        }
+        return lines;
+    }
+
+    private void restock(Connection c, int productId, int quantity, int employeeId, String note) throws SQLException {
+        if (quantity == 0) return;
+        productDao.restock(c, productId, quantity);
+        inventoryDao.insert(c, productId, employeeId, "ADJUST", quantity, note);
+    }
+
+    private void addCash(Connection c, int employeeId, int orderId, BigDecimal amount) throws SQLException {
+        if (amount.signum() != 0) cashDao.addEntry(c, employeeId, orderId, amount);
+    }
+
+    private boolean paidIntoDrawer(Connection c, Order o) throws SQLException {
+        return "CASH".equals(o.paymentMethod()) && !(o.online() && onlineOrderDao.hasTrackingCode(c, o.id()));
+    }
+
+    /** Tiền hàng khách thực trả, là số được tính điểm: không gồm phí giao hàng và phần đã hoàn. */
+    private static BigDecimal goodsPaid(Order o) {
+        return o.totalAmount().subtract(o.discount()).subtract(o.refundedAmount());
     }
 
     static BigDecimal totalOf(List<OrderItem> items) {

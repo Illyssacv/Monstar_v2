@@ -69,7 +69,8 @@ public class MainShell extends BorderPane {
         addMenu("products", "📦  Sản phẩm", Role.ASSISTANT, () -> new ProductsView(session));
         addMenu("categories", "🏷  Danh mục", Role.MANAGER, () -> new CategoriesView(session));
         addMenu("inventory", "🏭  Kho hàng", Role.ASSISTANT, () -> new InventoryView(session));
-        addMenu("pos", "🛒  Bán hàng (POS)", Role.CASHIER, () -> new PosView(session));
+        addMenu("pos", "🛒  Bán hàng (POS)", Role.CASHIER, () -> new PosView(session, () -> navigate("cash-shift")));
+        addMenu("cash-shift", "💵  Ca thu ngân", Role.CASHIER, () -> new CashShiftView(session));
         addMenu("orders", ORDERS_LABEL, Role.CASHIER, () -> new OrdersView(session));
         addMenu("customers", "👥  Khách hàng", Role.CASHIER, () -> new CustomersView(session));
         addMenu("attendance", "⏱  Chấm công & Lịch", Role.ASSISTANT, () -> new AttendanceView(session));

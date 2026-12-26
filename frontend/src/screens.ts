@@ -10,12 +10,14 @@ import {
   ShoppingCart,
   Tags,
   Users,
+  Wallet,
   Warehouse,
   type LucideIcon,
 } from 'lucide-react'
 import type { Role } from './api/types'
 import AttendancePage from './pages/AttendancePage'
 import AuditPage from './pages/AuditPage'
+import CashShiftPage from './pages/CashShiftPage'
 import CategoriesPage from './pages/CategoriesPage'
 import CustomersPage from './pages/CustomersPage'
 import EmployeesPage from './pages/EmployeesPage'
@@ -41,6 +43,7 @@ export const SCREENS: Screen[] = [
   { path: '/categories', label: 'Danh mục', role: 'MANAGER', icon: Tags, page: CategoriesPage },
   { path: '/inventory', label: 'Kho hàng', role: 'ASSISTANT', icon: Warehouse, page: InventoryPage },
   { path: '/pos', label: 'Bán hàng (POS)', role: 'CASHIER', icon: ShoppingCart, page: PosPage },
+  { path: '/cash-shift', label: 'Ca thu ngân', role: 'CASHIER', icon: Wallet, page: CashShiftPage },
   { path: '/online-orders', label: 'Đơn online', role: 'CASHIER', icon: Globe, page: OnlineOrdersPage },
   { path: '/orders', label: 'Hóa đơn', role: 'CASHIER', icon: ReceiptText, page: OrdersPage },
   { path: '/customers', label: 'Khách hàng', role: 'CASHIER', icon: Users, page: CustomersPage },

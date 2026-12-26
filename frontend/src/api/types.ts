@@ -62,6 +62,18 @@ export interface OrderItem {
   quantity: number
   unitPrice: number
   subtotal: number
+  /** Số đã trả lại trong `quantity`. */
+  returnedQuantity: number
+}
+
+export interface OrderReturn {
+  id: number
+  createdAt: string
+  employeeName: string
+  refundAmount: number
+  refundMethod: 'CASH' | 'TRANSFER'
+  reason: string | null
+  items: { productId: number; productName: string; quantity: number }[]
 }
 
 export interface Order {
@@ -74,7 +86,9 @@ export interface Order {
   totalAmount: number
   discount: number
   shippingFee: number
+  /** Không đổi khi khách trả hàng, phần đã hoàn nằm ở `refundedAmount`. */
   finalAmount: number
+  refundedAmount: number
   paymentMethod: PaymentMethod
   status: OrderStatus
   note: string | null
@@ -82,6 +96,44 @@ export interface Order {
   online: boolean
   /** Chỉ có khi lấy một hóa đơn, danh sách thì null. */
   items: OrderItem[] | null
+  returns: OrderReturn[] | null
+}
+
+export interface PaymentQr {
+  /** Mã hóa đơn, cũng là nội dung chuyển khoản. */
+  code: string
+  amount: number
+  bankName: string
+  accountNumber: string
+  accountName: string
+  /** Ảnh PNG dạng base64. */
+  image: string
+}
+
+export interface ShopInfo {
+  name: string
+  address: string
+  phone: string
+  receiptWidthMm: number
+  /** Đã cài tài khoản nhận tiền nên tạo được mã VietQR. */
+  qrEnabled: boolean
+}
+
+export interface CashShift {
+  id: number
+  employeeId: number
+  employeeName: string
+  openedAt: string
+  openingCash: number
+  cashIn: number
+  cashOut: number
+  expectedCash: number
+  closedAt: string | null
+  closedByName: string | null
+  countedCash: number | null
+  /** Âm là thiếu tiền. */
+  difference: number | null
+  note: string | null
 }
 
 export interface Shipment {

@@ -45,7 +45,7 @@ class SalesConcurrencyTest extends DatabaseTest {
     void posAndOnlineOrdersInOppositeOrderDoNotDeadlock() throws Exception {
         var ab = List.of(new CheckoutRequest.Line(PRODUCT, 2), new CheckoutRequest.Line(OTHER_PRODUCT, 2));
         var results = together(16, i -> i % 2 == 0
-                ? () -> orders.checkout(new CheckoutRequest(null, ab, null, "CASH", null, null), EMPLOYEE)
+                ? () -> orders.checkout(new CheckoutRequest(null, ab, null, "CASH", null, null, null, null), EMPLOYEE)
                 : () -> shop.placeOrder(online("09110000" + (10 + i), null, ab.reversed())));
         assertEquals(10, results.stream().filter(r -> r == null).count());
         assertEquals(0, stock(PRODUCT));
@@ -193,7 +193,7 @@ class SalesConcurrencyTest extends DatabaseTest {
     // ---------- Helper ----------
 
     private static CheckoutRequest sale(String requestId, int quantity) {
-        return new CheckoutRequest(null, List.of(new CheckoutRequest.Line(PRODUCT, quantity)), null, "CASH", null, requestId);
+        return new CheckoutRequest(null, List.of(new CheckoutRequest.Line(PRODUCT, quantity)), null, "CASH", null, requestId, null, null);
     }
 
     private static ShopOrderRequest online(String phone, String token, List<CheckoutRequest.Line> lines) {

@@ -20,6 +20,7 @@ public class OrderDao {
             SELECT o.id, o.code, o.customer_id, cu.full_name AS customer_name, o.employee_id,
                    e.full_name AS employee_name, o.total_amount, o.discount, o.final_amount,
                    o.final_amount - o.total_amount + o.discount AS shipping_fee,
+                   (SELECT COALESCE(sum(r.refund_amount), 0) FROM order_returns r WHERE r.order_id = o.id) AS refunded_amount,
                    o.payment_method, o.status, o.note, o.created_at, e.username = 'online-shop' AS online
             FROM orders o
             JOIN employees e ON e.id = o.employee_id
@@ -29,6 +30,10 @@ public class OrderDao {
 
     /** Đơn online chưa xong, khớp với {@link OrderStatus#isOpen()}. */
     static final String OPEN_ONLY = " AND o.status IN ('PENDING', 'CONFIRMED', 'SHIPPING')";
+
+    private final ReturnDao returnDao;
+
+    public OrderDao(ReturnDao returnDao) { this.returnDao = returnDao; }
 
     public int insertOrder(Connection c, String code, Integer customerId, int employeeId, BigDecimal total,
                            BigDecimal discount, BigDecimal finalAmount, String paymentMethod, String status, String note)
@@ -100,14 +105,24 @@ public class OrderDao {
         try (PreparedStatement ps = c.prepareStatement(SELECT + " AND o.id = ?")) {
             ps.setInt(1, id);
             try (ResultSet rs = ps.executeQuery()) {
-                return rs.next() ? Optional.of(map(rs).withItems(findItems(c, id))) : Optional.empty();
+                return rs.next() ? Optional.of(map(rs).withDetails(findItems(c, id), returnDao.findByOrder(c, id))) : Optional.empty();
             }
+        }
+    }
+
+    /** Khóa hóa đơn tới hết transaction, để hai lần trả hàng (hoặc trả hàng và hủy) không chạy cùng lúc. */
+    public void lock(Connection c, int id) throws SQLException {
+        try (PreparedStatement ps = c.prepareStatement("SELECT id FROM orders WHERE id = ? FOR UPDATE")) {
+            ps.setInt(1, id);
+            ps.executeQuery();
         }
     }
 
     public List<OrderItem> findItems(Connection c, int orderId) throws SQLException {
         String sql = """
-                SELECT d.product_id, p.name, d.quantity, d.unit_price, d.subtotal
+                SELECT d.product_id, p.name, d.quantity, d.unit_price, d.subtotal,
+                       (SELECT COALESCE(sum(i.quantity), 0) FROM order_return_items i JOIN order_returns r ON r.id = i.return_id
+                        WHERE r.order_id = d.order_id AND i.product_id = d.product_id) AS returned
                 FROM order_details d JOIN products p ON p.id = d.product_id
                 WHERE d.order_id = ? ORDER BY d.id
                 """;
@@ -117,7 +132,7 @@ public class OrderDao {
                 List<OrderItem> list = new ArrayList<>();
                 while (rs.next()) {
                     list.add(new OrderItem(rs.getInt(1), rs.getString(2), rs.getInt(3),
-                            rs.getBigDecimal(4), rs.getBigDecimal(5)));
+                            rs.getBigDecimal(4), rs.getBigDecimal(5), rs.getInt(6)));
                 }
                 return list;
             }
@@ -157,11 +172,12 @@ public class OrderDao {
                 rs.getBigDecimal("discount"),
                 rs.getBigDecimal("shipping_fee"),
                 rs.getBigDecimal("final_amount"),
+                rs.getBigDecimal("refunded_amount"),
                 rs.getString("payment_method"),
                 rs.getString("status"),
                 rs.getString("note"),
                 rs.getObject("created_at", java.time.OffsetDateTime.class),
                 rs.getBoolean("online"),
-                null);
+                null, null);
     }
 }

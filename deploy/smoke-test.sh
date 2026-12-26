@@ -3,6 +3,7 @@
 # Dùng tên project và cổng riêng, và xóa sạch khi xong, nên không đụng tới hệ thống đang chạy.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+export SHOP_ADDRESS="12 Đường Lê Lợi" VIETQR_BANK=Vietcombank VIETQR_ACCOUNT_NUMBER=0123456789
 export COMPOSE_PROJECT_NAME=monstaring-smoke DB_PASSWORD=smoke-test DEMO_DATA=true STAFF_PORT=18081 SHOP_PORT=18082
 BACKUPS=$(mktemp -d)
 OVERRIDE=$(mktemp --suffix=.yaml)
@@ -40,6 +41,9 @@ expect "API nhân viên cần đăng nhập" 401 "$(http $STAFF/api/products)"
 TOKEN=$(curl -s $STAFF/api/auth/login -H 'Content-Type: application/json' \
     -d '{"username":"manager01","password":"123456"}' | sed 's/.*"token":"\([^"]*\)".*/\1/')
 expect "đăng nhập và gọi API" 200 "$(http -H "Authorization: Bearer $TOKEN" $STAFF/api/reports/sales)"
+INFO=$(curl -s -H "Authorization: Bearer $TOKEN" $STAFF/api/shop-info)
+expect "địa chỉ in hóa đơn giữ đúng dấu tiếng Việt" "$SHOP_ADDRESS" "$(sed 's/.*"address":"\([^"]*\)".*/\1/' <<< "$INFO")"
+expect "tạo mã VietQR" 200 "$(http -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{"amount":45000}' $STAFF/api/orders/qr)"
 EVENT=$(timeout 5 curl -sN -H "Authorization: Bearer $TOKEN" $STAFF/api/events | head -1 || true)
 expect "luồng tự cập nhật qua proxy" "event:ready" "$EVENT"
 

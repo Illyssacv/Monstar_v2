@@ -93,7 +93,7 @@ class AccountAndAuditTest extends DatabaseTest {
 
     @Test
     void recordsCancelledInvoiceOnce() throws Exception {
-        var o = orders.checkout(new CheckoutRequest(null, List.of(new CheckoutRequest.Line(PRODUCT, 1)), null, "CASH", null, null), EMPLOYEE);
+        var o = orders.checkout(new CheckoutRequest(null, List.of(new CheckoutRequest.Line(PRODUCT, 1)), null, "CASH", null, null, null, null), EMPLOYEE);
         orders.changeStatus(o.id(), "CANCELLED", "khách trả", EMPLOYEE);
         orders.changeStatus(o.id(), "CANCELLED", "bấm lần nữa", EMPLOYEE);
         assertEquals(1, count("audit_log"));

@@ -180,6 +180,7 @@ Thanh toán giỏ hàng POS trong **một transaction duy nhất**: trừ kho ch
   - `customerId`: `null` nếu là khách lẻ.
   - `paymentMethod`: `CASH` | `QR` | `CARD`.
   - `requestId` *(tùy chọn, tối đa 64 ký tự)*: mã client sinh cho mỗi lần thanh toán. Gửi lại cùng mã trong 15 phút thì nhận lại hóa đơn cũ, không bán hai lần.
+  - `code`, `expectedTotal` *(tùy chọn)*: `code` và `amount` nhận từ `POST /api/orders/qr`. Tổng tiền đã khác `expectedTotal` (giá vừa đổi) thì trả `409`.
 - **Response `201 Created`:** đối tượng `Order` đầy đủ kèm danh sách `items`.
 
 #### `GET /api/orders` *(CASHIER+)*
@@ -200,6 +201,32 @@ Xem chi tiết hóa đơn kèm danh sách `items`.
   ```json
   { "status": "CANCELLED" }
   ```
+
+#### `POST /api/orders/{id}/returns` *(CASHIER+)*
+Khách trả một phần hoặc toàn bộ hàng của hóa đơn `PAID`: hoàn kho, trừ lại điểm, ghi tiền hoàn. Hóa đơn giữ nguyên `finalAmount`, phần đã hoàn nằm ở `refundedAmount`, `returns` và `items[].returnedQuantity`.
+- **Request:** `{ "items": [{ "productId": 1, "quantity": 1 }], "refundMethod": "CASH", "reason": "Sai loại", "requestId": "..." }`, `refundMethod` là `CASH` hoặc `TRANSFER`.
+- **Response:** `201 Created` với hóa đơn sau khi trả. Trả quá số đã mua, hoặc hóa đơn chưa thanh toán / đã hủy thì `409`.
+- Giảm giá của hóa đơn được chia theo giá trị hàng, làm tròn tới 1.000 ₫; trả hết thì tổng hoàn đúng bằng số đã thu. Phí giao hàng không hoàn.
+
+#### `POST /api/orders/qr` *(CASHIER+)*
+Cấp trước mã hóa đơn và mã VietQR cho lần bán sắp thanh toán. **Request:** `{ "amount": 45000 }`. **Response:** `{ "code", "amount", "bankName", "accountNumber", "accountName", "image" }`, `image` là PNG dạng base64. Chưa cài tài khoản nhận tiền thì `409`.
+
+#### `GET /api/orders/{id}/qr` *(CASHIER+)*
+Mã VietQR của đơn online chưa thu tiền, gồm cả phí giao hàng.
+
+#### `GET /api/shop-info` *(CASHIER+)*
+Tên, địa chỉ, điện thoại cửa hàng, khổ giấy in và `qrEnabled`.
+
+#### Ca thu ngân `/api/cash-shifts` *(CASHIER+)*
+
+| Method | Đường dẫn | Mô tả |
+|---|---|---|
+| `GET` | `/api/cash-shifts/current` | Ca đang mở của tôi, `204` nếu chưa mở |
+| `GET` | `/api/cash-shifts?from=&to=` | Các ca trong 30 ngày qua; nhân viên chỉ thấy ca của mình |
+| `POST` | `/api/cash-shifts` | Mở ca: `{ "openingCash": 500000 }` |
+| `POST` | `/api/cash-shifts/{id}/close` | Chốt ca: `{ "countedCash": 929000, "note": null }`. Quản lý chốt giúp được ca của người khác |
+
+`expectedCash = openingCash + cashIn − cashOut`, `difference = countedCash − expectedCash` (âm là thiếu tiền).
 
 #### `DELETE /api/orders/{id}` *(MANAGER)*
 Xóa mềm (ẩn) hóa đơn. Trả `204 No Content`. Đơn online chưa xong trả `409 Conflict`, phải hoàn tất hoặc hủy trước.
@@ -293,7 +320,7 @@ Xóa mềm (ẩn) hóa đơn. Trả `204 No Content`. Đơn online chưa xong tr
 ### 3.9. Báo cáo doanh thu (`/reports/sales` – UC-01)
 
 #### `GET /api/reports/sales` *(MANAGER)*
-Thống kê doanh thu từ các hóa đơn `PAID` chưa bị xóa, theo ngày thu tiền (đơn online tính vào ngày hoàn tất, không phải ngày đặt).
+Thống kê doanh thu từ các hóa đơn `PAID` chưa bị xóa, theo ngày thu tiền (đơn online tính vào ngày hoàn tất, không phải ngày đặt). Hàng trả lại được trừ vào ngày bán của hóa đơn.
 - **Query params:**
   - `from` (`YYYY-MM-DD`, mặc định đầu tháng hiện tại)
   - `to` (`YYYY-MM-DD`, mặc định hôm nay)

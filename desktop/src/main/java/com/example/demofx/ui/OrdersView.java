@@ -6,15 +6,19 @@ import com.example.demofx.api.FxAsync;
 import com.example.demofx.api.LiveUpdates;
 import com.example.demofx.api.SessionContext;
 import com.fasterxml.jackson.core.type.TypeReference;
+import com.monstaring.dto.ReturnRequest;
 import com.monstaring.dto.StatusRequest;
 import com.monstaring.dto.UpdateRequest;
 import com.monstaring.model.OnlineOrder;
 import com.monstaring.model.Order;
 import com.monstaring.model.OrderItem;
+import com.monstaring.model.OrderReturn;
 import com.monstaring.model.OrderStatus;
 import com.monstaring.model.OrderUpdate;
+import com.monstaring.model.PaymentQr;
 import com.monstaring.model.Role;
 import com.monstaring.model.Shipment;
+import com.monstaring.model.ShopInfo;
 import javafx.collections.FXCollections;
 import javafx.geometry.Pos;
 import javafx.scene.control.*;
@@ -58,6 +62,7 @@ public class OrdersView extends VBox {
     private final TableView<Order> table = new TableView<>();
     private final VBox detailCard = new VBox(10);
     private boolean refreshing;
+    private ShopInfo shop;      // null khi chưa tải xong
 
     public OrdersView(SessionContext session) {
         this.session = session;
@@ -113,6 +118,7 @@ public class OrdersView extends VBox {
         VBox.setVgrow(split, Priority.ALWAYS);
 
         getChildren().addAll(UiHelper.pageHeader("Hóa đơn", openBtn), toolbar, banner, split);
+        FxAsync.run(() -> session.api().get("/shop-info", ShopInfo.class), info -> shop = info, err -> UiHelper.showError(banner, err));
         load();
         session.live().refresh(this, this::load, LiveUpdates.ORDERS);
     }
@@ -171,7 +177,7 @@ public class OrdersView extends VBox {
         detailCard.getChildren().clear();
 
         Label meta = new Label(FormatUtil.dateTime(d.createdAt())
-                + " · " + d.paymentMethod()
+                + " · " + FormatUtil.paymentLabel(d.paymentMethod())
                 + " · " + OrderStatus.labelOf(d.status()));
         meta.getStyleClass().add("muted");
         meta.setWrapText(true);
@@ -180,7 +186,7 @@ public class OrdersView extends VBox {
         itemTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
         itemTable.setPrefHeight(220);
         itemTable.getColumns().add(UiHelper.textCol("Sản phẩm", OrderItem::productName, 170));
-        itemTable.getColumns().add(UiHelper.numCol("SL", i -> "x" + i.quantity(), 50));
+        itemTable.getColumns().add(UiHelper.numCol("SL", i -> "x" + i.quantity() + (i.returnedQuantity() > 0 ? " (trả " + i.returnedQuantity() + ")" : ""), 80));
         itemTable.getColumns().add(UiHelper.numCol("Thành tiền", i -> FormatUtil.money(i.subtotal()), 100));
         if (d.items() != null) {
             itemTable.setItems(FXCollections.observableArrayList(d.items()));
@@ -196,6 +202,37 @@ public class OrdersView extends VBox {
         Label finVal = new Label(FormatUtil.money(d.finalAmount()));
         finVal.getStyleClass().add("total-big");
         HBox rowFinal = new HBox(finTitle, UiHelper.spacer(), finVal);
+
+        VBox returns = new VBox(4);
+        if (d.refundedAmount().signum() > 0) {
+            returns.getChildren().add(new HBox(new Label("Đã hoàn khách"), UiHelper.spacer(), new Label("-" + FormatUtil.money(d.refundedAmount()))));
+        }
+        for (OrderReturn r : d.returns()) {
+            Label l = new Label(FormatUtil.dateTime(r.createdAt()) + ": khách trả "
+                    + r.items().stream().map(i -> i.quantity() + " × " + i.productName()).collect(Collectors.joining(", "))
+                    + ", hoàn " + FormatUtil.money(r.refundAmount()) + " " + FormatUtil.refundLabel(r.refundMethod()).toLowerCase()
+                    + (r.reason() == null ? "" : " (" + r.reason() + ")"));
+            l.getStyleClass().add("muted");
+            l.setWrapText(true);
+            l.setMinHeight(USE_PREF_SIZE);
+            returns.getChildren().add(l);
+        }
+
+        HBox tools = new HBox(8);
+        Button printBtn = UiHelper.smallGhostBtn(OrderStatus.isOpen(d.status()) ? "In phiếu giao hàng" : "In hóa đơn");
+        printBtn.setOnAction(e -> print(d));
+        tools.getChildren().add(printBtn);
+        if ("PAID".equals(d.status()) && d.items().stream().anyMatch(i -> i.returnedQuantity() < i.quantity())) {
+            Button returnBtn = UiHelper.smallGhostBtn("Trả hàng");
+            returnBtn.setOnAction(e -> returnItems(d));
+            tools.getChildren().add(returnBtn);
+        }
+        if (needsTransfer(d)) {
+            Button qrBtn = UiHelper.smallGhostBtn("Mã chuyển khoản");
+            qrBtn.setOnAction(e -> FxAsync.run(() -> session.api().get("/orders/" + d.id() + "/qr", PaymentQr.class),
+                    qr -> PaymentDialogs.showQr(qr, false), err -> UiHelper.showError(banner, err)));
+            tools.getChildren().add(qrBtn);
+        }
 
         HBox actions = new HBox(8);
         VBox delivery = new VBox(4);
@@ -234,6 +271,8 @@ public class OrdersView extends VBox {
                 rowDiscount,
                 rowShipping,
                 rowFinal,
+                returns,
+                tools,
                 actions
         );
     }
@@ -313,9 +352,55 @@ public class OrdersView extends VBox {
         if (o.online()) {
             UiHelper.askText("Hủy đơn " + o.code(), "Lý do hủy (khách xem được). Hàng sẽ được hoàn lại kho.",
                     "Hủy đơn", "Không hủy", CANCEL_REASONS).ifPresent(reason -> changeStatus(o, OrderStatus.CANCELLED, reason, done));
-        } else if (UiHelper.confirm("Hủy hóa đơn", "Hủy hóa đơn " + o.code() + "? Hàng sẽ được hoàn lại kho.")) {
+        } else if (UiHelper.confirm("Hủy hóa đơn", "Hủy hóa đơn " + o.code() + ", hoàn lại khách "
+                + FormatUtil.money(o.finalAmount().subtract(o.refundedAmount())) + "? Hàng sẽ được hoàn lại kho.")) {
             changeStatus(o, OrderStatus.CANCELLED, null, done);
         }
+    }
+
+    private boolean needsTransfer(Order o) {
+        return shop != null && shop.qrEnabled() && "QR".equals(o.paymentMethod()) && OrderStatus.isOpen(o.status());
+    }
+
+    /** Đơn online thì in kèm người nhận, còn chờ chuyển khoản thì kèm mã QR để khách quét khi nhận hàng. */
+    private void print(Order o) {
+        UiHelper.hideBanner(banner);
+        if (shop == null) {
+            UiHelper.showError(banner, "Chưa tải được thông tin cửa hàng, hãy mở lại màn hình này");
+            return;
+        }
+        FxAsync.run(() -> new Object[]{
+                        o.online() ? session.api().get("/online-orders/" + o.id(), OnlineOrder.class) : null,
+                        needsTransfer(o) ? session.api().get("/orders/" + o.id() + "/qr", PaymentQr.class) : null},
+                extra -> {
+                    try {
+                        String printer = ReceiptPrinter.print(o, (OnlineOrder) extra[0], (PaymentQr) extra[1], shop);
+                        UiHelper.showSuccess(banner, "Đã gửi " + o.code() + " tới " + printer);
+                    } catch (IllegalStateException e) {
+                        UiHelper.showError(banner, e.getMessage());
+                    }
+                },
+                err -> UiHelper.showError(banner, err));
+    }
+
+    private void returnItems(Order o) {
+        PaymentDialogs.askReturn(o).ifPresent(request -> sendReturn(o, request));
+    }
+
+    private void sendReturn(Order o, ReturnRequest request) {
+        UiHelper.hideBanner(banner);
+        FxAsync.run(() -> session.api().post("/orders/" + o.id() + "/returns", request, Order.class),
+                updated -> {
+                    UiHelper.showSuccess(banner, "Đã nhận hàng trả của " + o.code() + ", hoàn khách "
+                            + FormatUtil.money(updated.refundedAmount().subtract(o.refundedAmount())));
+                    renderDetail(updated);
+                    load();
+                },
+                err -> {
+                    // Mạng rớt giữa chừng thì chưa biết đã trả hay chưa: tải lại để thu ngân thấy đúng trước khi làm lại
+                    UiHelper.showError(banner, err);
+                    loadDetail(o.id());
+                });
     }
 
     private void changeStatus(Order o, OrderStatus next, String reason, String done) {

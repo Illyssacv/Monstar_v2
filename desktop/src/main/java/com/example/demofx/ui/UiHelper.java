@@ -96,6 +96,7 @@ public final class UiHelper {
         Label l = new Label();
         l.setWrapText(true);
         l.setMaxWidth(Double.MAX_VALUE);
+        l.setMinHeight(Region.USE_PREF_SIZE);
         l.setVisible(false);
         l.setManaged(false);
         return l;

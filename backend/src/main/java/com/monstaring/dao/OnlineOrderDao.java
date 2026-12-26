@@ -44,6 +44,17 @@ public class OnlineOrderDao {
         }
     }
 
+    /** Đơn giao qua hãng vận chuyển: tiền thu hộ do hãng chuyển khoản, không vào ngăn tiền của cửa hàng. */
+    public boolean hasTrackingCode(Connection c, int orderId) throws SQLException {
+        String sql = "SELECT 1 FROM online_orders WHERE order_id = ? AND tracking_code IS NOT NULL";
+        try (PreparedStatement ps = c.prepareStatement(sql)) {
+            ps.setInt(1, orderId);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next();
+            }
+        }
+    }
+
     public void addHistory(Connection c, int orderId, String status, String note, int employeeId) throws SQLException {
         String sql = "INSERT INTO online_order_history (order_id, status, note, employee_id) VALUES (?, ?, ?, ?)";
         try (PreparedStatement ps = c.prepareStatement(sql)) {
