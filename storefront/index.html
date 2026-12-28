@@ -5,16 +5,7 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#11100f" />
-    <script>
-      // Chọn giao diện trước khi vẽ để không bị nháy: lựa chọn đã lưu, rồi tới cài đặt của máy (xem src/lib/theme.ts)
-      {
-        let theme
-        try { theme = localStorage.getItem("monstaring.theme") } catch {}
-        theme ||= matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark"
-        document.documentElement.dataset.theme = theme
-        if (theme === "light") document.querySelector('meta[name="theme-color"]').content = "#f7f5f0"
-      }
-    </script>
+    <script src="/theme.js"></script>
     <title>Mon Staring – Đồ dùng cho thú cưng</title>
     <meta name="description" content="Đặt thức ăn và phụ kiện cho chó mèo tại Mon Staring, cửa hàng gọi xác nhận rồi giao tận nơi." />
   </head>
