@@ -23,6 +23,7 @@ export function DataTable<T extends { id: Key }>(props: Omit<Props<T>, 'rowKey'>
   return <KeyedTable {...props} rowKey={(row) => row.id} />
 }
 
+/** Trên điện thoại mỗi dòng thành một thẻ: cột đầu là tiêu đề, các cột sau hiện kèm `data-label`. */
 export function KeyedTable<T>({ columns, rows, empty, loading, rowKey, rowClass, onRowClick }: Props<T>) {
   return (
     <div className="table-wrap" aria-busy={loading || undefined}>
@@ -44,8 +45,8 @@ export function KeyedTable<T>({ columns, rows, empty, loading, rowKey, rowClass,
               onClick={onRowClick && (() => onRowClick(row))}
             >
               {columns.map((c) => (
-                <td key={c.header} className={cellClass(c)}>
-                  {c.cell(row)}
+                <td key={c.header} className={cellClass(c)} data-label={c.header}>
+                  <div className="cell">{c.cell(row)}</div>
                 </td>
               ))}
             </tr>

@@ -39,10 +39,11 @@ export function BatchesTab() {
       header: 'Hạn sử dụng',
       nowrap: true,
       cell: (b) => {
+        if (!b.expiresOn) return null
         const status = expiryStatus(b)
         return (
           <>
-            {b.expiresOn && date(b.expiresOn)} {status && <Badge of={status} />}
+            {date(b.expiresOn)} {status && <Badge of={status} />}
           </>
         )
       },

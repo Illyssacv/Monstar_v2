@@ -663,7 +663,11 @@ dd.total-big .text-ok, dd.total-big .text-danger { font-size: 19px; }
   .split > .side, .split > .grow { flex: none; width: 100%; }
 }
 
+/* Nút tới giỏ hàng, chỉ hiện khi giỏ nằm dưới danh sách sản phẩm */
+.pos-jump { display: none; }
+
 @media (max-width: 1040px) {
+  .pos-jump { position: sticky; bottom: 12px; z-index: 5; display: flex; justify-content: space-between; box-shadow: var(--shadow-pop); }
   .content:has(> .pos) { height: auto; }
   .pos { grid-template-columns: minmax(0, 1fr); }
   .pos-products { overflow: visible; }
@@ -705,15 +709,39 @@ dd.total-big .text-ok, dd.total-big .text-danger { font-size: 19px; }
   .content:not(:has(> .pos)) { padding: 16px 16px 28px; }
 }
 
+/* Bảng thành thẻ: mỗi dòng một thẻ, cột đầu là tiêu đề, cột trống thì ẩn */
+@media (max-width: 700px) {
+  .table, .table tbody, .table tr, .table td { display: block; width: auto; }
+  .table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .table tr { padding: 10px 14px; }
+  .table tr + tr { border-top: 1px solid var(--border-subtle); }
+  .table td { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 4px 0; border: 0; text-align: right; white-space: normal; }
+  .table td::before { flex: none; max-width: 45%; color: var(--text-secondary); font-size: 13px; content: attr(data-label); text-align: left; }
+  .table td:first-child { text-align: left; }
+  .table td:first-child::before, .table td[data-label='Thao tác']::before { content: none; }
+  .table td[data-label='Thao tác'] { justify-content: flex-end; }
+  .table td:has(> .cell:empty) { display: none; }
+  .table .table-empty { display: block; padding: 20px 0; text-align: center; }
+  .receipt-lines td input, .receipt-lines td input[type] { width: 160px; }
+}
+
 @media (max-width: 560px) {
-  /* 16px để iOS không tự phóng to khi focus ô nhập */
-  input:not([type='checkbox'], [type='radio']), select { font-size: 16px; }
   .form-grid { grid-template-columns: minmax(0, 1fr); }
   .stats { grid-template-columns: minmax(0, 1fr); gap: 8px; }
   .toolbar > select, .toolbar > input { flex: 1 1 140px; }
   .toolbar .inline-field { flex: 1 1 100%; justify-content: space-between; }
   .toolbar .inline-field input { flex: 1; max-width: 240px; }
   .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tabs.segmented span { padding-inline: 7px; font-size: 13px; }
+}
+
+/* Màn hình cảm ứng: nút đủ lớn cho ngón tay, ô nhập 16px để iPhone, iPad không tự phóng to khi chạm vào */
+@media (pointer: coarse) {
+  input:not([type='checkbox'], [type='radio']), select { font-size: 16px; }
+  .btn-small { min-height: 38px; padding-inline: 14px; }
+  .icon-btn { min-width: 38px; min-height: 38px; }
+  .segmented label > span, .tabs.segmented span { padding-block: 9px; }
+  .table .link { padding-block: 8px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

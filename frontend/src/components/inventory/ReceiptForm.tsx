@@ -129,7 +129,7 @@ export function ReceiptForm({ onSaved, onClose }: { onSaved: (r: Receipt) => voi
               {lines.map((l) => (
                 <tr key={l.key}>
                   <td className="strong">{l.product.name}</td>
-                  <td>
+                  <td data-label="Số lượng">
                     <input
                       type="number"
                       min="1"
@@ -140,7 +140,7 @@ export function ReceiptForm({ onSaved, onClose }: { onSaved: (r: Receipt) => voi
                       onChange={(e) => change(l.key, 'quantity', e.target.value)}
                     />
                   </td>
-                  <td>
+                  <td data-label="Giá nhập (đ)">
                     <MoneyInput
                       required
                       aria-label={`Giá nhập ${l.product.name}`}
@@ -148,7 +148,7 @@ export function ReceiptForm({ onSaved, onClose }: { onSaved: (r: Receipt) => voi
                       onChange={(e) => change(l.key, 'unitCost', e.target.value)}
                     />
                   </td>
-                  <td>
+                  <td data-label="Hạn sử dụng">
                     <input
                       type="date"
                       min={today()}
@@ -157,7 +157,7 @@ export function ReceiptForm({ onSaved, onClose }: { onSaved: (r: Receipt) => voi
                       onChange={(e) => change(l.key, 'expiresOn', e.target.value)}
                     />
                   </td>
-                  <td>
+                  <td data-label="Số lô">
                     <input
                       maxLength={50}
                       aria-label={`Số lô ${l.product.name}`}
@@ -165,10 +165,10 @@ export function ReceiptForm({ onSaved, onClose }: { onSaved: (r: Receipt) => voi
                       onChange={(e) => change(l.key, 'batchCode', e.target.value)}
                     />
                   </td>
-                  <td className="num nowrap">
+                  <td className="num nowrap" data-label="Thành tiền">
                     {l.unitCost ? money(Number(l.quantity) * parseMoney(l.unitCost) || 0) : '—'}
                   </td>
-                  <td>
+                  <td data-label="Thao tác">
                     <button
                       type="button"
                       className="icon-btn"

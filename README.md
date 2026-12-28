@@ -173,6 +173,10 @@ Màu nằm hết trong các biến ở đầu `styles.css` của mỗi giao di�
 
 Sản phẩm chưa có ảnh thì web khách hiện hình minh họa chọn theo tên và danh mục, xem `storefront/src/components/ProductArt.tsx`. Nhãn **Bán chạy** tính từ số bán thật: tối đa 4 món bán nhiều nhất trong 30 ngày, từ 5 sản phẩm trở lên.
 
+### Điện thoại và máy tính bảng
+
+Hai web dùng được từ khổ 320px. Trên web nhân viên, bảng tự thành thẻ khi màn hình hẹp hơn 700px: `DataTable` lấy tên cột làm nhãn, cột đầu làm tiêu đề, nên đặt cột dễ nhận ra nhất lên đầu. Màn hình cảm ứng có nút lớn hơn và ô nhập 16px (nhỏ hơn thì iPhone, iPad tự phóng to). App JavaFX chỉ dành cho máy tính.
+
 ### Đăng nhập & phân quyền
 
 1. Client gửi `POST /api/auth/login {username, password}`.

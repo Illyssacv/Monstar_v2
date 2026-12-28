@@ -240,6 +240,16 @@ export default function PosPage() {
             </button>
           ))}
         </div>
+        {cart.length > 0 && (
+          <button
+            type="button"
+            className="btn btn-primary pos-jump"
+            onClick={() => document.querySelector('.pos-cart')?.scrollIntoView({ block: 'start' })}
+          >
+            <span>Xem giỏ hàng ({number(cart.reduce((sum, l) => sum + l.quantity, 0))})</span>
+            <span>{money(total)}</span>
+          </button>
+        )}
       </div>
 
       <Card title="Giỏ hàng" className="pos-cart">
