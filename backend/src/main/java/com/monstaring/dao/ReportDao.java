@@ -1,5 +1,8 @@
 package com.monstaring.dao;
 
+import com.monstaring.model.ProfitReport;
+import com.monstaring.model.ProfitReport.Totals;
+
 import org.springframework.stereotype.Repository;
 
 import java.sql.*;
@@ -89,5 +92,76 @@ public class ReportDao {
                 return list;
             }
         }
+    }
+
+    /**
+     * Mỗi dòng hàng đã bán (trừ phần trả lại) với tiền thực thu và giá vốn. Giảm giá và tiền hoàn của hóa đơn được chia theo
+     * giá trị hàng, nên cộng các dòng lại đúng bằng tiền hàng khách đã trả. known: số món rõ giá nhập.
+     */
+    private static final String SOLD = """
+            WITH line AS (
+                SELECT o.updated_at::date AS day, d.product_id, d.quantity - t.returned AS qty,
+                       (d.quantity - t.returned) * d.unit_price AS gross,
+                       sum((d.quantity - t.returned) * d.unit_price) OVER (PARTITION BY o.id) AS order_gross,
+                       o.total_amount - o.discount
+                           - (SELECT COALESCE(sum(r.refund_amount), 0) FROM order_returns r WHERE r.order_id = o.id) AS order_net,
+                       b.known, b.cost
+                FROM orders o
+                JOIN order_details d ON d.order_id = o.id
+                CROSS JOIN LATERAL (
+                    SELECT COALESCE(sum(i.quantity), 0) AS returned
+                    FROM order_return_items i JOIN order_returns r ON r.id = i.return_id
+                    WHERE r.order_id = d.order_id AND i.product_id = d.product_id) t
+                CROSS JOIN LATERAL (
+                    SELECT COALESCE(sum(u.quantity - u.returned) FILTER (WHERE u.unit_cost IS NOT NULL), 0) AS known,
+                           COALESCE(sum((u.quantity - u.returned) * u.unit_cost), 0) AS cost
+                    FROM order_batches u WHERE u.order_id = d.order_id AND u.product_id = d.product_id) b
+                WHERE""" + PAID_IN_RANGE + """
+            ), sold AS (
+                SELECT day, product_id, qty, known, cost, COALESCE(gross * order_net / NULLIF(order_gross, 0), 0) AS revenue
+                FROM line WHERE qty > 0
+            )
+            """;
+
+    private static final String TOTALS = """
+            COALESCE(sum(qty), 0) AS quantity, COALESCE(round(sum(revenue)), 0) AS revenue, COALESCE(sum(cost), 0) AS cost,
+            COALESCE(round(sum(revenue * known / qty) - sum(cost)), 0) AS profit, COALESCE(sum(qty - known), 0) AS unknown
+            """;
+
+    @FunctionalInterface
+    private interface Row<T> {
+        T map(ResultSet rs) throws SQLException;
+    }
+
+    public Totals profit(Connection c, LocalDate from, LocalDate to) throws SQLException {
+        return sold(c, "SELECT " + TOTALS + " FROM sold", from, to, ReportDao::totals).getFirst();
+    }
+
+    public List<ProfitReport.Day> profitByDay(Connection c, LocalDate from, LocalDate to) throws SQLException {
+        return sold(c, "SELECT day, " + TOTALS + " FROM sold GROUP BY day ORDER BY day", from, to,
+                rs -> new ProfitReport.Day(rs.getObject("day", LocalDate.class), totals(rs)));
+    }
+
+    /** Lãi nhiều nhất trước. */
+    public List<ProfitReport.Item> profitByProduct(Connection c, LocalDate from, LocalDate to) throws SQLException {
+        return sold(c, "SELECT p.id, p.name, " + TOTALS + " FROM sold JOIN products p ON p.id = sold.product_id"
+                + " GROUP BY p.id, p.name ORDER BY profit DESC, p.name", from, to,
+                rs -> new ProfitReport.Item(rs.getInt("id"), rs.getString("name"), totals(rs)));
+    }
+
+    private static <T> List<T> sold(Connection c, String select, LocalDate from, LocalDate to, Row<T> row) throws SQLException {
+        try (PreparedStatement ps = c.prepareStatement(SOLD + select)) {
+            ps.setObject(1, from);
+            ps.setObject(2, to);
+            try (ResultSet rs = ps.executeQuery()) {
+                List<T> list = new ArrayList<>();
+                while (rs.next()) list.add(row.map(rs));
+                return list;
+            }
+        }
+    }
+
+    private static Totals totals(ResultSet rs) throws SQLException {
+        return new Totals(rs.getInt("quantity"), rs.getBigDecimal("revenue"), rs.getBigDecimal("cost"), rs.getBigDecimal("profit"), rs.getInt("unknown"));
     }
 }

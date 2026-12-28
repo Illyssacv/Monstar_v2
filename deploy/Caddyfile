@@ -6,6 +6,9 @@
 		X-Content-Type-Options nosniff
 		X-Frame-Options DENY
 		Referrer-Policy strict-origin-when-cross-origin
+		# Lớp chặn thứ hai cho XSS: chỉ chạy script của chính web này, không gửi dữ liệu đi nơi khác.
+		# Ảnh sản phẩm là link do quản lý dán nên cho mọi trang web; style viết thẳng cần cho khổ giấy in.
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https: http:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 		-Server
 	}
 }

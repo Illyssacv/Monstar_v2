@@ -76,6 +76,22 @@ async function request<T>(method: string, path: string, body?: unknown, { signal
   )
 }
 
+/** Tải một file từ API về máy. */
+export async function download(path: string, fileName: string) {
+  const res = await fetch(BASE_URL + path, { headers: { Authorization: `Bearer ${token}` } }).catch(() => null)
+  if (!res) throw new ApiError(0, 'Không kết nối được API server. Hãy kiểm tra backend đã chạy chưa.')
+  if (!res.ok) {
+    const data = await res.json().catch(() => null)
+    throw new ApiError(res.status, data?.error || `Không tải được file (HTTP ${res.status})`)
+  }
+  const url = URL.createObjectURL(await res.blob())
+  const link = document.createElement('a')
+  link.href = url
+  link.download = fileName
+  link.click()
+  URL.revokeObjectURL(url)
+}
+
 /**
  * Đọc luồng sự kiện (Server-Sent Events) cho tới khi server đóng hoặc `signal` hủy.
  * Dùng fetch thay cho EventSource vì EventSource không gửi được header Authorization.

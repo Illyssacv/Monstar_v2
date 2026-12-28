@@ -2,6 +2,10 @@
 #   docker compose -f compose.yaml -f compose.prod.yaml up -d --build
 # Cần: hai tên miền đã trỏ về máy chủ, và cổng 80, 443 mở ra Internet.
 services:
+  backend:
+    environment:
+      # Caddy nhận HTTPS rồi gọi backend bằng HTTP, nên backend thấy địa chỉ https của chính hai web này là "khác origin"
+      CORS_ALLOWED_ORIGINS: https://${STAFF_DOMAIN},https://${SHOP_DOMAIN}
   web:
     environment:
       STAFF_ADDRESS: ${STAFF_DOMAIN:?Đặt STAFF_DOMAIN trong .env, ví dụ quanly.monstaring.vn}

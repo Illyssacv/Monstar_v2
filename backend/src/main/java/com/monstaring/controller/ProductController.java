@@ -3,6 +3,7 @@ package com.monstaring.controller;
 import com.monstaring.dto.ProductRequest;
 import com.monstaring.model.Product;
 import com.monstaring.service.ProductService;
+import com.monstaring.security.Session;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -15,6 +16,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 
 import java.sql.SQLException;
 import java.util.List;
@@ -36,9 +38,10 @@ public class ProductController {
         return service.search(q, categoryId);
     }
 
+    /** Sản phẩm đã xuống tới mức cảnh báo riêng của nó. */
     @GetMapping("/low-stock")
-    public List<Product> lowStock(@RequestParam(defaultValue = "10") int threshold) throws SQLException {
-        return service.lowStock(threshold);
+    public List<Product> lowStock() throws SQLException {
+        return service.lowStock();
     }
 
     @GetMapping("/barcode/{code}")
@@ -54,8 +57,8 @@ public class ProductController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("hasRole('MANAGER')")
-    public Product create(@RequestBody ProductRequest body) throws SQLException {
-        return service.create(body);
+    public Product create(@RequestBody ProductRequest body, @AuthenticationPrincipal Session session) throws SQLException {
+        return service.create(body, session.employeeId());
     }
 
     @PutMapping("/{id}")

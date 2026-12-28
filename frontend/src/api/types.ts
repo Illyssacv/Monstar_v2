@@ -28,7 +28,12 @@ export interface Product {
   saleEndsOn: string | null
   /** Giá bán lúc này. */
   sellingPrice: number
+  /** Gồm cả hàng đã hết hạn chưa xuất bỏ. */
   stockQuantity: number
+  /** Số bán được. */
+  sellableQuantity: number
+  /** Từ mức này trở xuống là sắp hết hàng. */
+  lowStockAt: number
   unit: string
   description: string | null
   imageUrl: string | null
@@ -245,6 +250,63 @@ export interface InventoryTransaction {
   quantity: number
   note: string | null
   createdAt: string
+}
+
+export interface Supplier {
+  id: number
+  name: string
+  phone: string | null
+  address: string | null
+  note: string | null
+}
+
+export interface Batch {
+  id: number
+  productId: number
+  productName: string
+  unit: string
+  code: string | null
+  /** Ngày cuối còn dùng được. */
+  expiresOn: string | null
+  /** null: không rõ, hoặc người xem không phải quản lý. */
+  unitCost: number | null
+  /** Số lượng lúc nhập. */
+  quantity: number
+  remaining: number
+  receiptCode: string | null
+  supplierName: string | null
+  createdAt: string
+}
+
+export interface Receipt {
+  id: number
+  code: string
+  supplierId: number | null
+  supplierName: string | null
+  employeeName: string
+  totalCost: number
+  itemCount: number
+  note: string | null
+  createdAt: string
+  cancelledAt: string | null
+  /** Chỉ có khi lấy một phiếu. */
+  items: Batch[] | null
+}
+
+export interface ProfitTotals {
+  quantity: number
+  /** Tiền hàng thực thu, không gồm phí giao. */
+  revenue: number
+  cost: number
+  profit: number
+  /** Số món bán ra không rõ giá nhập, không tính vào `profit`. */
+  unknownQuantity: number
+}
+
+export interface ProfitReport {
+  summary: ProfitTotals
+  byDay: { date: string; totals: ProfitTotals }[]
+  byProduct: { productId: number; name: string; totals: ProfitTotals }[]
 }
 
 export interface Attendance {

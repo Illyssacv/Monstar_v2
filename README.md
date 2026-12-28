@@ -173,6 +173,10 @@ Màu nằm hết trong các biến ở đầu `styles.css` của mỗi giao di�
 
 Sản phẩm chưa có ảnh thì web khách hiện hình minh họa chọn theo tên và danh mục, xem `storefront/src/components/ProductArt.tsx`. Nhãn **Bán chạy** tính từ số bán thật: tối đa 4 món bán nhiều nhất trong 30 ngày, từ 5 sản phẩm trở lên.
 
+### Điện thoại và máy tính bảng
+
+Hai web dùng được từ khổ 320px. Trên web nhân viên, bảng tự thành thẻ khi màn hình hẹp hơn 700px: `DataTable` lấy tên cột làm nhãn, cột đầu làm tiêu đề, nên đặt cột dễ nhận ra nhất lên đầu. Màn hình cảm ứng có nút lớn hơn và ô nhập 16px (nhỏ hơn thì iPhone, iPad tự phóng to). App JavaFX chỉ dành cho máy tính.
+
 ### Đăng nhập & phân quyền
 
 1. Client gửi `POST /api/auth/login {username, password}`.
@@ -294,7 +298,26 @@ Các kết nối nằm trong RAM nên chỉ chạy **một** tiến trình backe
 
 ### Kho hàng
 
-`POST /api/inventory/adjust` (nhập / xuất / kiểm kê) → cập nhật tồn kho + ghi lịch sử. `CHECK (stock_quantity >= 0)` trong DB chặn âm kho; sửa sản phẩm dùng optimistic lock qua cột `version` (bán hàng không làm đổi `version`).
+- **Lô hàng:** mỗi lần nhập một sản phẩm tạo một lô (`stock_batches`) có giá nhập, hạn sử dụng và số lô. Tồn kho của sản phẩm luôn bằng tổng các lô; database tự kiểm tra lúc commit và từ chối nếu lệch. Trong code, chỉ `Stock` được đổi tồn kho.
+- **Phiếu nhập:** nhiều sản phẩm một lần, quét được barcode. Phiếu sai thì quản lý hủy được khi chưa bán hay xuất món nào của phiếu.
+- **Thứ tự bán:** lô gần hết hạn ra trước. Lô đã hết hạn không bán được ở quầy lẫn trên web khách, cho tới khi xuất bỏ. Hạn sử dụng là ngày cuối còn bán được.
+- **Trả hàng, hủy hóa đơn:** hàng về đúng lô đã lấy.
+- **Cảnh báo:** hàng hết hạn trong 30 ngày tới, và hàng sắp hết theo mức riêng của từng sản phẩm (**Báo sắp hết khi còn**, mặc định 10).
+- Hệ thống chọn lô theo hạn sử dụng, không biết khách cầm gói nào trên kệ. Muốn số liệu đúng thì xếp hàng gần hết hạn ra trước.
+- Giá nhập chỉ quản lý xem được. Sửa sản phẩm dùng optimistic lock qua cột `version` (bán hàng không làm đổi `version`).
+
+### Lãi gộp
+
+Lãi gộp = tiền hàng thực thu (đã trừ giảm giá, điểm và hàng trả, không gồm phí giao) − giá nhập của đúng các lô đã bán. Giá nhập được chép vào hóa đơn lúc bán (`order_batches.unit_cost`), nên sửa giá của lô sau đó không làm đổi lãi cũ. Món không rõ giá nhập (hàng có từ trước khi nâng cấp) được đếm riêng và không tính vào lãi. Hàng xuất bỏ chưa tính vào báo cáo này.
+
+Quản lý xem ở **Báo cáo** và tải về file Excel gồm ba trang: tổng quan, theo ngày, theo sản phẩm.
+
+### Bảo mật web
+
+- **SQL injection:** mọi giá trị đi vào câu SQL qua tham số của `PreparedStatement`. Đừng nối chuỗi người dùng nhập vào SQL.
+- **XSS:** React tự escape mọi chữ hiển thị, code không chèn HTML thô, link vận đơn chỉ nhận `http(s)`. Lớp thứ hai là CSP trong `deploy/Caddyfile`: trình duyệt chỉ chạy script của chính web, nên đừng viết `<script>` thẳng trong `index.html`.
+- **CORS:** mặc định khi chạy Docker không mở cho origin nào, vì hai web gọi API qua cùng địa chỉ. `compose.prod.yaml` tự thêm hai tên miền HTTPS của cửa hàng. Đặt proxy HTTPS riêng ở phía trước thì khai địa chỉ web vào `CORS_ALLOWED_ORIGINS`, nếu không đăng nhập sẽ báo `Invalid CORS request`.
+- **CSRF:** token nằm trong header, không dùng cookie.
 
 ### Chấm công
 
@@ -322,7 +345,10 @@ Tiền tố `/api`. Cột quyền là vai trò tối thiểu.
 | | `POST /categories`, `PUT/DELETE /categories/{id}` | MANAGER |
 | Sản phẩm | `GET /products`, `/products/{id}`, `/products/low-stock`, `/products/barcode/{code}` | ASSISTANT |
 | | `POST /products`, `PUT/DELETE /products/{id}` | MANAGER |
-| Kho | `POST /inventory/adjust`, `GET /inventory/transactions` | ASSISTANT |
+| Kho | `POST /inventory/adjust`, `GET /inventory/transactions`, `/inventory/batches`, `/inventory/expiring`, `POST /inventory/receipts` | ASSISTANT |
+| | `GET /inventory/receipts`, `/inventory/receipts/{id}`, `POST /inventory/receipts/{id}/cancel`, `PUT /inventory/batches/{id}` | MANAGER |
+| Nhà cung cấp | `GET /suppliers` | ASSISTANT |
+| | `POST /suppliers`, `PUT/DELETE /suppliers/{id}` | MANAGER |
 | Hóa đơn | `POST /orders/checkout`, `GET /orders`, `GET /orders/{id}`, `PUT /orders/{id}/status` | CASHIER |
 | | `POST /orders/{id}/returns`, `POST /orders/qr`, `GET /orders/{id}/qr`, `GET /shop-info` | CASHIER |
 | | `DELETE /orders/{id}` (xóa mềm) | MANAGER |
@@ -335,7 +361,7 @@ Tiền tố `/api`. Cột quyền là vai trò tối thiểu.
 | | `GET /attendance` | MANAGER |
 | Lịch làm | `GET /shift-types`, `GET /schedules` | ASSISTANT |
 | | `POST /schedules`, `DELETE /schedules/{id}` | MANAGER |
-| Báo cáo | `GET /reports/sales` | MANAGER |
+| Báo cáo | `GET /reports/sales`, `/reports/profit`, `/reports/sales.xlsx` | MANAGER |
 | Web khách | `GET /shop/products`, `GET /shop/shipping`, `GET /shop/voucher`, `POST /shop/orders`, `GET /shop/orders/{token}`, `POST /shop/orders/{token}/cancel` | công khai |
 | Đơn online | `GET /online-orders`, `/online-orders/{id}`, `PUT /online-orders/{id}/shipment`, `POST /online-orders/{id}/shipment/refresh`, `POST /online-orders/{id}/updates` | CASHIER |
 | Hãng vận chuyển | `GET /carriers` | CASHIER |
@@ -352,13 +378,13 @@ Bản web nhân viên có đủ các màn hình này với tên `*Page` thay cho
 |---|---|---|
 | `ProductsView` | UC-02, UC-09 | Tìm/lọc, cảnh báo tồn thấp, CRUD (Manager) |
 | `CategoriesView` | UC-03 | CRUD danh mục (Manager) |
-| `InventoryView` | UC-08 | Nhập/xuất/kiểm kê, hàng sắp hết (≤ 10), lịch sử kho |
+| `InventoryView` | UC-08 | Nhập/xuất/kiểm kê, hàng sắp hết, sắp hết hạn, lịch sử kho. Phiếu nhập nhiều sản phẩm, lô hàng và nhà cung cấp chỉ có trên web |
 | `PosView` | UC-05 | Quét barcode, giỏ hàng, khách hàng, mã khuyến mãi, đổi điểm, giảm giá, thanh toán |
 | `OrdersView` | UC-07 | Lọc, xem chi tiết, hoàn tất / hủy đơn online, hủy (hoàn kho), xóa mềm |
 | `CustomersView` | UC-06 | CRUD, hạng, điểm, lịch sử mua hàng và lịch sử điểm |
 | `AttendanceView` | – | Quét thẻ, lịch 7 ngày, phân ca, bảng chấm công |
 | `EmployeesView` | UC-04 | Tài khoản, đổi mật khẩu/mã thẻ, khóa tài khoản |
-| `ReportsView` | UC-01 | KPI, biểu đồ doanh thu theo ngày, top sản phẩm |
+| `ReportsView` | UC-01 | KPI, lãi gộp, biểu đồ doanh thu theo ngày, top sản phẩm. Lãi theo sản phẩm, theo ngày và file Excel chỉ có trên web |
 
 ## 6. Chạy test
 
@@ -366,7 +392,7 @@ Bản web nhân viên có đủ các màn hình này với tên `*Page` thay cho
 .\mvnw.cmd test
 ```
 
-Các test có dùng database (`SalesConcurrencyTest`, `CarrierSyncTest`, `AccountAndAuditTest`, `PaymentTest`, `LoyaltyTest`) cần PostgreSQL thật nên mặc định bị bỏ qua. Để chạy, đặt `TEST_DB_URL` trước; test tạo một schema riêng rồi xóa đi, không đụng tới bảng đang có:
+Các test có dùng database (`SalesConcurrencyTest`, `CarrierSyncTest`, `AccountAndAuditTest`, `PaymentTest`, `LoyaltyTest`, `InventoryTest`) cần PostgreSQL thật nên mặc định bị bỏ qua. Để chạy, đặt `TEST_DB_URL` trước; test tạo một schema riêng rồi xóa đi, không đụng tới bảng đang có:
 
 ```powershell
 $env:TEST_DB_URL = "jdbc:postgresql://localhost:5432/pet_shop_db"

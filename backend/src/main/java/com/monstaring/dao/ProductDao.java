@@ -21,7 +21,10 @@ public class ProductDao {
 
     private static final String SELECT = "SELECT " + SELLING_PRICE + """
              AS selling_price, p.id, p.category_id, c.name AS category_name, p.name, p.barcode, p.price,
-                   p.sale_price, p.sale_ends_on, p.stock_quantity, p.unit, p.description, p.image_url, p.version
+                   p.sale_price, p.sale_ends_on, p.stock_quantity, p.low_stock_at,
+                   p.stock_quantity - (SELECT COALESCE(sum(b.remaining), 0) FROM stock_batches b
+                                       WHERE b.product_id = p.id AND b.remaining > 0 AND b.expires_on < CURRENT_DATE) AS sellable_quantity,
+                   p.unit, p.description, p.image_url, p.version
             FROM products p JOIN categories c ON c.id = p.category_id
             WHERE p.deleted = FALSE
             """;
@@ -68,23 +71,24 @@ public class ProductDao {
         }
     }
 
+    /** Tồn kho bắt đầu từ 0, tồn đầu kỳ đi qua Stock để có lô. */
     public int insert(Connection c, ProductRequest r) throws SQLException {
         String sql = """
                 INSERT INTO products (category_id, name, barcode, price, stock_quantity, unit, description, image_url,
-                                      sale_price, sale_ends_on)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id
+                                      sale_price, sale_ends_on, low_stock_at)
+                VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?, ?, COALESCE(?, 10)) RETURNING id
                 """;
         try (PreparedStatement ps = c.prepareStatement(sql)) {
             ps.setInt(1, r.categoryId());
             ps.setString(2, r.name());
             ps.setString(3, blankToNull(r.barcode()));
             ps.setBigDecimal(4, r.price());
-            ps.setInt(5, r.stockQuantity() == null ? 0 : r.stockQuantity());
-            ps.setString(6, r.unit() == null ? "cái" : r.unit());
-            ps.setString(7, r.description());
-            ps.setString(8, r.imageUrl());
-            ps.setBigDecimal(9, r.salePrice());
-            ps.setObject(10, r.saleEndsOn(), Types.DATE);
+            ps.setString(5, r.unit() == null ? "cái" : r.unit());
+            ps.setString(6, r.description());
+            ps.setString(7, r.imageUrl());
+            ps.setBigDecimal(8, r.salePrice());
+            ps.setObject(9, r.saleEndsOn(), Types.DATE);
+            ps.setObject(10, r.lowStockAt(), Types.INTEGER);
             try (ResultSet rs = ps.executeQuery()) {
                 rs.next();
                 return rs.getInt(1);
@@ -101,7 +105,8 @@ public class ProductDao {
         String sql = """
                 UPDATE products SET category_id = ?, name = ?, barcode = ?, price = ?, unit = ?,
                        description = ?, image_url = NULLIF(COALESCE(?, image_url), ''),
-                       sale_price = ?, sale_ends_on = ?, version = version + 1
+                       sale_price = ?, sale_ends_on = ?,
+                       low_stock_at = COALESCE(?, low_stock_at), version = version + 1
                 WHERE id = ? AND version = ? AND deleted = FALSE
                 """;
         try (PreparedStatement ps = c.prepareStatement(sql)) {
@@ -114,8 +119,9 @@ public class ProductDao {
             ps.setString(7, r.imageUrl());
             ps.setBigDecimal(8, r.salePrice());
             ps.setObject(9, r.saleEndsOn(), Types.DATE);
-            ps.setInt(10, id);
-            ps.setInt(11, r.version());
+            ps.setObject(10, r.lowStockAt(), Types.INTEGER);
+            ps.setInt(11, id);
+            ps.setInt(12, r.version());
             return ps.executeUpdate() == 1;
         }
     }
@@ -158,14 +164,13 @@ public class ProductDao {
         }
     }
 
-    public List<Product> findLowStock(Connection c, int threshold) throws SQLException {
-        try (PreparedStatement ps = c.prepareStatement(SELECT + " AND p.stock_quantity <= ? ORDER BY p.stock_quantity")) {
-            ps.setInt(1, threshold);
-            try (ResultSet rs = ps.executeQuery()) {
-                List<Product> list = new ArrayList<>();
-                while (rs.next()) list.add(map(rs));
-                return list;
-            }
+    /** Hàng bán được đã xuống tới mức cảnh báo riêng của từng sản phẩm. */
+    public List<Product> findLowStock(Connection c) throws SQLException {
+        String sql = "SELECT * FROM (" + SELECT + ") t WHERE sellable_quantity <= low_stock_at ORDER BY sellable_quantity, name";
+        try (PreparedStatement ps = c.prepareStatement(sql); ResultSet rs = ps.executeQuery()) {
+            List<Product> list = new ArrayList<>();
+            while (rs.next()) list.add(map(rs));
+            return list;
         }
     }
 
@@ -185,6 +190,8 @@ public class ProductDao {
                 rs.getObject("sale_ends_on", LocalDate.class),
                 rs.getBigDecimal("selling_price"),
                 rs.getInt("stock_quantity"),
+                rs.getInt("sellable_quantity"),
+                rs.getInt("low_stock_at"),
                 rs.getString("unit"),
                 rs.getString("description"),
                 rs.getString("image_url"),

@@ -66,14 +66,14 @@ class SalesConcurrencyTest extends DatabaseTest {
     @Test
     void failedCheckoutCanBeRetriedWithSameId() throws Exception {
         assertThrows(ApiException.class, () -> orders.checkout(sale("thieu-hang", 21), EMPLOYEE));
-        execute("UPDATE products SET stock_quantity = 50");
+        setStock(50);
         orders.checkout(sale("thieu-hang", 21), EMPLOYEE);
         assertEquals(29, stock(PRODUCT));
     }
 
     @Test
     void resentOnlineOrderIsPlacedOnce() throws Exception {
-        execute("UPDATE products SET stock_quantity = 1");   // chỉ đủ cho một đơn: lần gửi lại không được báo hết hàng
+        setStock(1);   // chỉ đủ cho một đơn: lần gửi lại không được báo hết hàng
         String token = "a".repeat(32);
         var line = List.of(new CheckoutRequest.Line(PRODUCT, 1));
         var results = together(10, i -> () -> shop.placeOrder(online("0912000000", token, line)));

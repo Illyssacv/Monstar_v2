@@ -53,6 +53,12 @@
             <artifactId>core</artifactId>
             <version>3.5.3</version>
         </dependency>
+        <!-- Ghi file Excel -->
+        <dependency>
+            <groupId>org.dhatim</groupId>
+            <artifactId>fastexcel</artifactId>
+            <version>0.19.0</version>
+        </dependency>
         <!-- Băm mật khẩu Argon2id -->
         <dependency>
             <groupId>de.mkammerer</groupId>

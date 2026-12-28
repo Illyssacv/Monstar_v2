@@ -34,6 +34,7 @@ services:
       DB_URL: jdbc:postgresql://db:5432/pet_shop_db
       DB_PASSWORD: ${DB_PASSWORD}
       DEMO_DATA: ${DEMO_DATA:-false}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-}     # hai web gọi API qua cùng địa chỉ nên không cần mở cho ai
       SHOP_NAME: ${SHOP_NAME:-Mon Staring}
       SHOP_ADDRESS: ${SHOP_ADDRESS:-}
       SHOP_PHONE: ${SHOP_PHONE:-}

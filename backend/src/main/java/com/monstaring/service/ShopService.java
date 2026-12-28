@@ -87,7 +87,7 @@ public class ShopService {
             return productDao.search(c, null, null).stream()
                     .map(p -> new ShopProduct(p.id(), p.categoryId(), p.categoryName(), p.name(),
                             p.sellingPrice(), p.sellingPrice().compareTo(p.price()) < 0 ? p.price() : null,
-                            Math.min(p.stockQuantity(), MAX_QUANTITY), p.unit(), p.description(), p.imageUrl(), best.contains(p.id())))
+                            Math.min(p.sellableQuantity(), MAX_QUANTITY), p.unit(), p.description(), p.imageUrl(), best.contains(p.id())))
                     .toList();
         });
     }

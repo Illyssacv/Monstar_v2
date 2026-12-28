@@ -113,6 +113,6 @@ class AccountAndAuditTest extends DatabaseTest {
     }
 
     private static ProductRequest request(Product p, BigDecimal price) {
-        return new ProductRequest(p.categoryId(), p.name(), p.barcode(), price, null, null, null, p.unit(), p.description(), null, p.version());
+        return new ProductRequest(p.categoryId(), p.name(), p.barcode(), price, null, null, null, null, p.unit(), p.description(), null, p.version());
     }
 }

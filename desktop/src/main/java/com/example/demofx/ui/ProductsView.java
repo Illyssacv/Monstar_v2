@@ -49,6 +49,7 @@ public class ProductsView extends VBox {
     private final TextField priceField = new TextField();
     private final TextField salePriceField = new TextField();
     private final DatePicker saleEndPicker = new DatePicker();
+    private final TextField lowStockField = new TextField("10");
     private final TextField stockField = new TextField("0");
     private final VBox stockBox;
     private final TextField unitField = new TextField("cái");
@@ -125,6 +126,7 @@ public class ProductsView extends VBox {
         grid.add(UiHelper.field("Đơn vị", unitField), 2, 1);
         grid.add(UiHelper.field("Giá giảm (đ), trống = không giảm", salePriceField), 0, 2);
         grid.add(UiHelper.field("Giảm tới hết ngày", saleEndPicker), 1, 2);
+        grid.add(UiHelper.field("Báo sắp hết khi còn", lowStockField), 2, 2);
         grid.add(UiHelper.field("Mô tả", descField), 0, 3, 3, 1);
 
         Button saveBtn = UiHelper.primaryBtn("Lưu");
@@ -144,7 +146,7 @@ public class ProductsView extends VBox {
             protected void updateItem(Product item, boolean empty) {
                 super.updateItem(item, empty);
                 getStyleClass().remove("low-stock-row");
-                if (!empty && item != null && item.stockQuantity() <= 10) {
+                if (!empty && item != null && item.lowStock()) {
                     getStyleClass().add("low-stock-row");
                 }
             }
@@ -155,7 +157,8 @@ public class ProductsView extends VBox {
         table.getColumns().add(UiHelper.textCol("Barcode", Product::barcode, 140));
         table.getColumns().add(UiHelper.numCol("Giá bán", p -> FormatUtil.money(p.sellingPrice())
                 + (p.sellingPrice().compareTo(p.price()) < 0 ? " (giảm)" : ""), 150));
-        table.getColumns().add(UiHelper.numCol("Tồn kho", p -> p.stockQuantity() + " " + (p.unit() == null ? "" : p.unit()), 110));
+        table.getColumns().add(UiHelper.numCol("Tồn kho", p -> p.stockQuantity() + " " + (p.unit() == null ? "" : p.unit())
+                + (p.sellableQuantity() < p.stockQuantity() ? " (" + (p.stockQuantity() - p.sellableQuantity()) + " hết hạn)" : ""), 130));
 
         if (isManager) {
             TableColumn<Product, Void> actionCol = new TableColumn<>("Thao tác");
@@ -193,6 +196,7 @@ public class ProductsView extends VBox {
             salePriceField.clear();
             saleEndPicker.setValue(null);
             stockField.setText("0");
+            lowStockField.setText("10");
             stockBox.setVisible(true);
             stockBox.setManaged(true);
             unitField.setText("cái");
@@ -206,6 +210,7 @@ public class ProductsView extends VBox {
             priceField.setText(p.price() == null ? "" : p.price().toPlainString());
             salePriceField.setText(p.salePrice() == null ? "" : p.salePrice().toPlainString());
             saleEndPicker.setValue(p.saleEndsOn());
+            lowStockField.setText(String.valueOf(p.lowStockAt()));
             stockBox.setVisible(false);
             stockBox.setManaged(false);
             unitField.setText(p.unit() == null ? "cái" : p.unit());
@@ -238,13 +243,14 @@ public class ProductsView extends VBox {
             UiHelper.showError(banner, "Giá giảm phải là số tiền, ví dụ 50.000.");
             return;
         }
-        int stock = 0;
+        int stock = 0, lowStockAt;
         try {
+            lowStockAt = Integer.parseInt(lowStockField.getText().trim());
             if (editingProduct == null) {
                 stock = Integer.parseInt(stockField.getText().trim().isEmpty() ? "0" : stockField.getText().trim());
             }
         } catch (NumberFormatException ex) {
-            UiHelper.showError(banner, "Tồn kho phải là số nguyên.");
+            UiHelper.showError(banner, "Tồn kho và mức báo sắp hết phải là số nguyên.");
             return;
         }
 
@@ -256,6 +262,7 @@ public class ProductsView extends VBox {
                 salePrice,
                 saleEndPicker.getValue(),
                 editingProduct == null ? stock : editingProduct.stockQuantity(),
+                lowStockAt,
                 unitField.getText().trim().isEmpty() ? "cái" : unitField.getText().trim(),
                 descField.getText().trim().isEmpty() ? null : descField.getText().trim(),
                 null,

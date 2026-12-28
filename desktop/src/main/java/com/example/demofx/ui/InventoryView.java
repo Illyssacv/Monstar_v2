@@ -5,6 +5,7 @@ import com.example.demofx.api.FxAsync;
 import com.example.demofx.api.SessionContext;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.monstaring.dto.InventoryRequest;
+import com.monstaring.model.Batch;
 import com.monstaring.model.InventoryTransaction;
 import com.monstaring.model.Product;
 import javafx.collections.FXCollections;
@@ -15,6 +16,8 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 import javafx.util.StringConverter;
 
+import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 
@@ -36,7 +39,10 @@ public class InventoryView extends VBox {
     private final ComboBox<String> typeCombo = new ComboBox<>();
     private final TextField qtyField = new TextField("1");
     private final TextField noteField = new TextField();
+    private final TextField costField = new TextField();
+    private final DatePicker expiryPicker = new DatePicker();
     private final ListView<String> lowStockList = new ListView<>();
+    private final ListView<String> expiringList = new ListView<>();
     private final TableView<InventoryTransaction> historyTable = new TableView<>();
 
     public InventoryView(SessionContext session) {
@@ -85,6 +91,13 @@ public class InventoryView extends VBox {
         grid.add(UiHelper.field("Loại phiếu", typeCombo), 1, 0);
         grid.add(UiHelper.field("Số lượng", qtyField), 0, 1);
         grid.add(UiHelper.field("Ghi chú", noteField), 1, 1);
+        VBox costBox = UiHelper.field("Giá nhập (đ)", costField), expiryBox = UiHelper.field("Hạn sử dụng", expiryPicker);
+        for (VBox box : List.of(costBox, expiryBox)) {      // chỉ hàng nhập mới có
+            box.visibleProperty().bind(typeCombo.valueProperty().isEqualTo("IMPORT"));
+            box.managedProperty().bind(box.visibleProperty());
+        }
+        grid.add(costBox, 0, 2);
+        grid.add(expiryBox, 1, 2);
 
         Button submitBtn = UiHelper.primaryBtn("Ghi phiếu kho");
         submitBtn.setOnAction(e -> submitAdjustment());
@@ -93,9 +106,11 @@ public class InventoryView extends VBox {
         HBox.setHgrow(formCard, Priority.ALWAYS);
 
         // Low stock card
-        lowStockList.setPrefHeight(170);
+        lowStockList.setPrefHeight(100);
+        expiringList.setPrefHeight(100);
+        expiringList.setPlaceholder(new Label("Không có hàng hết hạn trong 30 ngày tới"));
         lowStockList.setPlaceholder(new Label("Không có sản phẩm sắp hết hàng"));
-        VBox lowStockCard = UiHelper.card(UiHelper.sectionTitle("Sắp hết hàng (≤ 10)"), lowStockList);
+        VBox lowStockCard = UiHelper.card(UiHelper.sectionTitle("Hạn sử dụng"), expiringList, UiHelper.sectionTitle("Sắp hết hàng"), lowStockList);
         lowStockCard.setPrefWidth(340);
 
         HBox topSplit = new HBox(16, formCard, lowStockCard);
@@ -130,11 +145,21 @@ public class InventoryView extends VBox {
             return;
         }
 
+        boolean importing = "IMPORT".equals(typeCombo.getValue());
+        BigDecimal cost = importing ? FormatUtil.parseMoney(costField.getText()) : null;
+        if (importing && cost == null && !costField.getText().isBlank()) {
+            UiHelper.showError(banner, "Giá nhập phải là số tiền, ví dụ 50.000.");
+            return;
+        }
+
         InventoryRequest req = new InventoryRequest(
                 p.id(),
                 typeCombo.getValue(),
                 qty,
-                noteField.getText().trim().isEmpty() ? null : noteField.getText().trim()
+                noteField.getText().trim().isEmpty() ? null : noteField.getText().trim(),
+                null,
+                cost,
+                importing ? expiryPicker.getValue() : null
         );
 
         FxAsync.run(
@@ -143,6 +168,8 @@ public class InventoryView extends VBox {
                     UiHelper.showSuccess(banner, updated.name() + ": tồn kho mới " + updated.stockQuantity());
                     qtyField.setText("1");
                     noteField.clear();
+                    costField.clear();
+                    expiryPicker.setValue(null);
                     loadAll();
                 },
                 err -> UiHelper.showError(banner, err)
@@ -164,10 +191,18 @@ public class InventoryView extends VBox {
         );
 
         FxAsync.run(
-                () -> session.api().get("/products/low-stock?threshold=10", new TypeReference<List<Product>>() {}),
+                () -> session.api().get("/products/low-stock", new TypeReference<List<Product>>() {}),
                 lows -> lowStockList.setItems(FXCollections.observableArrayList(
-                        lows.stream().map(p -> p.name() + ": " + p.stockQuantity() + " " + p.unit()).toList()
+                        lows.stream().map(p -> p.name() + ": " + p.sellableQuantity() + " " + p.unit()).toList()
                 )),
+                err -> UiHelper.showError(banner, err)
+        );
+
+        FxAsync.run(
+                () -> session.api().get("/inventory/expiring?days=30", new TypeReference<List<Batch>>() {}),
+                list -> expiringList.setItems(FXCollections.observableArrayList(list.stream().map(b ->
+                        (b.expiresOn().isBefore(LocalDate.now()) ? "Đã hết hạn " : "") + FormatUtil.date(b.expiresOn())
+                                + ": " + b.remaining() + " " + b.unit() + " " + b.productName()).toList())),
                 err -> UiHelper.showError(banner, err)
         );
 

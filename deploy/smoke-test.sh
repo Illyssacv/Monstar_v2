@@ -9,6 +9,9 @@ BACKUPS=$(mktemp -d)
 OVERRIDE=$(mktemp --suffix=.yaml)
 cat > "$OVERRIDE" <<YAML
 services:
+  backend:
+    environment:
+      CORS_ALLOWED_ORIGINS: https://quanly.example,https://shop.example
   backup:
     volumes: !override
       - $BACKUPS:/backups
@@ -31,12 +34,25 @@ expect() { if [ "$2" = "$3" ]; then echo "ok    $1"; else echo "LỖI   $1: cầ
 sql() { dc exec -T db psql -U postgres -d pet_shop_db -Atc "$1"; }
 
 dc up -d --build --wait --wait-timeout 240
-expect "web nhân viên" 200 "$(http $STAFF/)"
+# "--wait" chỉ chờ container web chạy, Caddy có thể cần thêm một chút mới mở cổng
+expect "web nhân viên" 200 "$(http --retry 20 --retry-delay 1 --retry-all-errors $STAFF/)"
 expect "tải lại trang con" 200 "$(http $STAFF/online-orders)"
 expect "web khách" 200 "$(http $SHOP/)"
 expect "API web khách" 200 "$(http $SHOP/api/shop/products)"
 expect "web khách không mở đăng nhập nhân viên" 404 "$(http -X POST $SHOP/api/auth/login)"
 expect "API nhân viên cần đăng nhập" 401 "$(http $STAFF/api/products)"
+
+# Bảo mật: CSP, và CORS chỉ nhận đúng hai web của cửa hàng khi chạy HTTPS
+expect "cấu hình tên miền mở CORS cho đúng hai web" "https://quanly.example,https://shop.example" "$(
+    STAFF_DOMAIN=quanly.example SHOP_DOMAIN=shop.example docker compose --env-file /dev/null -f compose.yaml -f compose.prod.yaml config \
+        | sed -n 's/^ *CORS_ALLOWED_ORIGINS: //p')"
+login() { http -X POST $STAFF/api/auth/login -H "Origin: $1" -H 'Content-Type: application/json' -d '{"username":"manager01","password":"123456"}'; }
+expect "đăng nhập từ web qua HTTPS" 200 "$(login https://quanly.example)"
+expect "trang web lạ không gọi được API" 403 "$(login https://evil.example)"
+for url in $STAFF $SHOP; do
+    expect "CSP chặn script lạ ($url)" 1 "$(curl -sI $url/ | grep -ic "^content-security-policy:.*script-src 'self';")"
+    expect "trang không có script viết thẳng ($url)" 0 "$(curl -s $url/ | grep -c '<script>' || true)"
+done
 
 TOKEN=$(curl -s $STAFF/api/auth/login -H 'Content-Type: application/json' \
     -d '{"username":"manager01","password":"123456"}' | sed 's/.*"token":"\([^"]*\)".*/\1/')
