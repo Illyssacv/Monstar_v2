@@ -5,8 +5,6 @@ export interface StatusLabel {
   tone: 'ok' | 'warn' | 'neutral' | 'danger'
 }
 
-export const LOW_STOCK = 10
-
 export const PAYMENT_LABELS: Record<PaymentMethod, string> = { CASH: 'Tiền mặt', QR: 'Chuyển khoản QR', CARD: 'Thẻ' }
 
 export const ORDER_STATUS: Record<OrderStatus, StatusLabel> = {

@@ -26,13 +26,15 @@ public class ProductService {
     private final LiveUpdates live;
     private final ProductDao dao;
     private final CategoryDao categoryDao;
+    private final Stock stock;
     private final Audit audit;
 
-    public ProductService(Database db, LiveUpdates live, ProductDao dao, CategoryDao categoryDao, Audit audit) {
+    public ProductService(Database db, LiveUpdates live, ProductDao dao, CategoryDao categoryDao, Stock stock, Audit audit) {
         this.db = db;
         this.live = live;
         this.dao = dao;
         this.categoryDao = categoryDao;
+        this.stock = stock;
         this.audit = audit;
     }
 
@@ -50,15 +52,18 @@ public class ProductService {
                 .orElseThrow(() -> ApiException.notFound("Không có sản phẩm mã " + barcode));
     }
 
-    public List<Product> lowStock(int threshold) throws SQLException {
-        return db.run(c -> dao.findLowStock(c, threshold));
+    public List<Product> lowStock() throws SQLException {
+        return db.run(dao::findLowStock);
     }
 
-    public Product create(ProductRequest r) throws SQLException {
+    public Product create(ProductRequest r, int employeeId) throws SQLException {
         validate(r);
         if (r.stockQuantity() != null && r.stockQuantity() < 0) throw ApiException.badRequest("Tồn kho không được âm");
         int id = db.tx(c -> {
             int newId = dao.insert(c, r);
+            if (r.stockQuantity() != null && r.stockQuantity() > 0) {
+                stock.receive(c, newId, null, null, null, null, r.stockQuantity(), employeeId, "Tồn kho ban đầu");
+            }
             audit.record(c, "Thêm sản phẩm", r.name(), "giá " + Audit.vnd(r.price()) + ", tồn đầu "
                     + (r.stockQuantity() == null ? 0 : r.stockQuantity()));
             return newId;
@@ -102,6 +107,7 @@ public class ProductService {
         addChange(changes, "danh mục", a.categoryName(), b.categoryName());
         addChange(changes, "barcode", a.barcode(), b.barcode());
         addChange(changes, "đơn vị", a.unit(), b.unit());
+        if (!a.lowStockAt().equals(b.lowStockAt())) changes.add("báo sắp hết từ " + a.lowStockAt() + " → " + b.lowStockAt());
         if (!Objects.equals(a.description(), b.description())) changes.add("mô tả");
         if (!Objects.equals(a.imageUrl(), b.imageUrl())) changes.add("ảnh");
         return String.join(", ", changes);
@@ -123,6 +129,7 @@ public class ProductService {
             throw ApiException.badRequest("Giá giảm phải lớn hơn 0 và thấp hơn giá bán");
         }
         if (r.salePrice() == null && r.saleEndsOn() != null) throw ApiException.badRequest("Chưa nhập giá giảm");
+        if (r.lowStockAt() != null && r.lowStockAt() < 0) throw ApiException.badRequest("Mức báo sắp hết không được âm");
         Integer catId = Validate.required(r.categoryId(), "Danh mục");
         if (db.run(c -> categoryDao.findById(c, catId)).isEmpty()) {
             throw ApiException.badRequest("Danh mục #" + catId + " không tồn tại");

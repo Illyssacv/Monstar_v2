@@ -185,9 +185,7 @@ paths:
   /products/low-stock:
     get:
       tags: [Products]
-      summary: Sản phẩm sắp hết hàng – ASSISTANT
-      parameters:
-        - { name: threshold, in: query, schema: { type: integer, default: 10 } }
+      summary: Sản phẩm đã xuống tới mức báo riêng – ASSISTANT
       responses:
         '200': { $ref: '#/components/responses/ProductList' }
   /products/barcode/{code}:
@@ -240,6 +238,115 @@ paths:
         '200': { $ref: '#/components/responses/ProductOk' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '409': { $ref: '#/components/responses/Conflict' }
+  /inventory/batches:
+    get:
+      tags: [Inventory]
+      summary: Các lô còn hàng – ASSISTANT
+      parameters:
+        - { name: productId, in: query, schema: { type: integer } }
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Batch' } } } }
+  /inventory/batches/{id}:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    put:
+      tags: [Inventory]
+      summary: Sửa số lô, hạn dùng, giá nhập – MANAGER
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/Batch' } } }
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { $ref: '#/components/schemas/Batch' } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /inventory/expiring:
+    get:
+      tags: [Inventory]
+      summary: Lô hết hạn hoặc sắp hết hạn – ASSISTANT
+      parameters:
+        - { name: days, in: query, schema: { type: integer, default: 30 } }
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Batch' } } } }
+  /inventory/receipts:
+    get:
+      tags: [Inventory]
+      summary: Các phiếu nhập gần nhất – MANAGER
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Receipt' } } } }
+    post:
+      tags: [Inventory]
+      summary: Lập phiếu nhập – ASSISTANT
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/ReceiptRequest' } } }
+      responses:
+        '201':
+          description: OK
+          content: { application/json: { schema: { $ref: '#/components/schemas/Receipt' } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+  /inventory/receipts/{id}:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    get:
+      tags: [Inventory]
+      summary: Một phiếu nhập kèm các dòng – MANAGER
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { $ref: '#/components/schemas/Receipt' } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /inventory/receipts/{id}/cancel:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    post:
+      tags: [Inventory]
+      summary: Hủy phiếu nhập khi chưa bán món nào – MANAGER
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { $ref: '#/components/schemas/Receipt' } } }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /suppliers:
+    get:
+      tags: [Inventory]
+      summary: Nhà cung cấp – ASSISTANT
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Supplier' } } } }
+    post:
+      tags: [Inventory]
+      summary: Thêm nhà cung cấp – MANAGER
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/Supplier' } } }
+      responses:
+        '201':
+          description: OK
+          content: { application/json: { schema: { $ref: '#/components/schemas/Supplier' } } }
+  /suppliers/{id}:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    put:
+      tags: [Inventory]
+      summary: Sửa nhà cung cấp – MANAGER
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/Supplier' } } }
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { $ref: '#/components/schemas/Supplier' } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [Inventory]
+      summary: Xóa nhà cung cấp – MANAGER
+      responses:
+        '204': { description: Đã xóa }
+        '404': { $ref: '#/components/responses/NotFound' }
   /inventory/transactions:
     get:
       tags: [Inventory]
@@ -739,6 +846,28 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/SalesReport' }
 
+  /reports/profit:
+    get:
+      tags: [Reports]
+      summary: Lãi gộp theo ngày và theo sản phẩm – MANAGER
+      parameters:
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { $ref: '#/components/schemas/ProfitReport' } } }
+  /reports/sales.xlsx:
+    get:
+      tags: [Reports]
+      summary: Báo cáo doanh thu và lãi gộp dạng Excel – MANAGER
+      parameters:
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+      responses:
+        '200':
+          description: File .xlsx
+          content: { application/vnd.openxmlformats-officedocument.spreadsheetml.sheet: { schema: { type: string, format: binary } } }
   /events:
     get:
       tags: [Events]
@@ -1033,6 +1162,91 @@ components:
       content: { application/json: { schema: { $ref: '#/components/schemas/Employee' } } }
 
   schemas:
+    Batch:
+      type: object
+      properties:
+        id: { type: integer, readOnly: true }
+        productId: { type: integer, readOnly: true }
+        productName: { type: string, readOnly: true }
+        unit: { type: string, readOnly: true }
+        code: { type: string, nullable: true, description: Số lô }
+        expiresOn: { type: string, format: date, nullable: true, description: Ngày cuối còn dùng được }
+        unitCost: { type: number, nullable: true, description: Giá nhập; null nếu không rõ hoặc người xem không phải quản lý }
+        quantity: { type: integer, readOnly: true, description: Số lượng lúc nhập }
+        remaining: { type: integer, readOnly: true }
+        receiptCode: { type: string, nullable: true, readOnly: true }
+        supplierName: { type: string, nullable: true, readOnly: true }
+        createdAt: { type: string, format: date-time, readOnly: true }
+    Receipt:
+      type: object
+      properties:
+        id: { type: integer }
+        code: { type: string, example: PN000001 }
+        supplierId: { type: integer, nullable: true }
+        supplierName: { type: string, nullable: true }
+        employeeName: { type: string }
+        totalCost: { type: number }
+        itemCount: { type: integer }
+        note: { type: string, nullable: true }
+        createdAt: { type: string, format: date-time }
+        cancelledAt: { type: string, format: date-time, nullable: true }
+        items: { type: array, nullable: true, items: { $ref: '#/components/schemas/Batch' } }
+    ReceiptRequest:
+      type: object
+      required: [items]
+      properties:
+        supplierId: { type: integer, nullable: true }
+        note: { type: string, nullable: true }
+        requestId: { type: string, nullable: true, maxLength: 64 }
+        items:
+          type: array
+          items:
+            type: object
+            required: [productId, quantity, unitCost]
+            properties:
+              productId: { type: integer }
+              quantity: { type: integer, minimum: 1 }
+              unitCost: { type: number }
+              expiresOn: { type: string, format: date, nullable: true }
+              batchCode: { type: string, nullable: true }
+    Supplier:
+      type: object
+      required: [name]
+      properties:
+        id: { type: integer, readOnly: true }
+        name: { type: string }
+        phone: { type: string, nullable: true }
+        address: { type: string, nullable: true }
+        note: { type: string, nullable: true }
+    ProfitTotals:
+      type: object
+      properties:
+        quantity: { type: integer }
+        revenue: { type: number, description: Tiền hàng thực thu, không gồm phí giao }
+        cost: { type: number, description: Giá nhập lúc bán }
+        profit: { type: number }
+        unknownQuantity: { type: integer, description: Món không rõ giá nhập, không tính vào profit }
+    ProfitReport:
+      type: object
+      properties:
+        from: { type: string, format: date }
+        to: { type: string, format: date }
+        summary: { $ref: '#/components/schemas/ProfitTotals' }
+        byDay:
+          type: array
+          items:
+            type: object
+            properties:
+              date: { type: string, format: date }
+              totals: { $ref: '#/components/schemas/ProfitTotals' }
+        byProduct:
+          type: array
+          items:
+            type: object
+            properties:
+              productId: { type: integer }
+              name: { type: string }
+              totals: { $ref: '#/components/schemas/ProfitTotals' }
     Voucher:
       type: object
       required: [code, name, kind, value]
@@ -1180,7 +1394,9 @@ components:
         salePrice: { type: number, nullable: true }
         saleEndsOn: { type: string, format: date, nullable: true }
         sellingPrice: { type: number, description: Giá bán lúc này }
-        stockQuantity: { type: integer }
+        stockQuantity: { type: integer, description: Gồm cả hàng đã hết hạn }
+        sellableQuantity: { type: integer, description: Số bán được }
+        lowStockAt: { type: integer, description: Từ mức này trở xuống là sắp hết }
         unit: { type: string, nullable: true }
         description: { type: string, nullable: true }
         imageUrl: { type: string, nullable: true }
@@ -1196,6 +1412,7 @@ components:
         salePrice: { type: number, nullable: true, description: Thấp hơn price; null = không giảm }
         saleEndsOn: { type: string, format: date, nullable: true, description: Ngày cuối còn giảm }
         stockQuantity: { type: integer }
+        lowStockAt: { type: integer, nullable: true, description: null = giữ mức cũ }
         unit: { type: string, nullable: true }
         description: { type: string, nullable: true }
         imageUrl: { type: string, nullable: true }
@@ -1209,6 +1426,9 @@ components:
         type: { type: string, enum: [IMPORT, EXPORT, ADJUST] }
         quantity: { type: integer, description: Khác 0; chỉ ADJUST được âm }
         note: { type: string, nullable: true }
+        batchId: { type: integer, nullable: true, description: Lô cần xuất hoặc điều chỉnh }
+        unitCost: { type: number, nullable: true, description: Chỉ dùng khi IMPORT }
+        expiresOn: { type: string, format: date, nullable: true, description: Chỉ dùng khi IMPORT }
     InventoryTransaction:
       type: object
       properties:

@@ -84,7 +84,7 @@ export default function PosPage() {
   function addToCart(product: Product) {
     setError(null)
     setSold(null)
-    if (product.stockQuantity <= 0) {
+    if (product.sellableQuantity <= 0) {
       feedback.error(`${product.name} đã hết hàng`)
       return
     }
@@ -92,7 +92,7 @@ export default function PosPage() {
       lines.some((l) => l.product.id === product.id)
         ? lines.map((l) =>
             l.product.id === product.id
-              ? { product, quantity: Math.min(l.quantity + 1, product.stockQuantity) }
+              ? { product, quantity: Math.min(l.quantity + 1, product.sellableQuantity) }
               : l,
           )
         : [...lines, { product, quantity: 1 }],
@@ -221,7 +221,7 @@ export default function PosPage() {
               key={p.id}
               type="button"
               className="tile"
-              disabled={p.stockQuantity <= 0}
+              disabled={p.sellableQuantity <= 0}
               onClick={() => addToCart(p)}
             >
               <span className="strong">{p.name}</span>
@@ -229,7 +229,7 @@ export default function PosPage() {
                 {money(p.sellingPrice)}
               </span>
               <span className="muted small">
-                {p.stockQuantity > 0 ? `Còn ${number(p.stockQuantity)} ${p.unit}` : 'Hết hàng'}
+                {p.sellableQuantity > 0 ? `Còn ${number(p.sellableQuantity)} ${p.unit}` : 'Hết hàng'}
                 {p.sellingPrice < p.price && (
                   <>
                     {' · '}
@@ -252,10 +252,10 @@ export default function PosPage() {
                 <li key={p.id}>
                   <div className="cart-name">
                     {p.name}
-                    {quantity >= p.stockQuantity && (
-                      <span className={`small ${quantity > p.stockQuantity ? 'text-danger' : 'muted'}`}>
+                    {quantity >= p.sellableQuantity && (
+                      <span className={`small ${quantity > p.sellableQuantity ? 'text-danger' : 'muted'}`}>
                         {' '}
-                        (chỉ còn {number(p.stockQuantity)})
+                        (chỉ còn {number(p.sellableQuantity)})
                       </span>
                     )}
                   </div>
@@ -282,7 +282,7 @@ export default function PosPage() {
                       type="button"
                       className="icon-btn"
                       aria-label={`Tăng số lượng ${p.name}`}
-                      disabled={quantity >= p.stockQuantity}
+                      disabled={quantity >= p.sellableQuantity}
                       onClick={() => changeQuantity(p.id, 1)}
                     >
                       <Plus size={14} />

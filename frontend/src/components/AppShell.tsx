@@ -2,10 +2,11 @@ import { useEffect, useState } from 'react'
 import { NavLink, Outlet } from 'react-router'
 import { KeyRound, LogOut, Menu, X } from 'lucide-react'
 import { connectLive } from '../api/live'
-import type { OnlineOrder } from '../api/types'
+import type { Batch, OnlineOrder } from '../api/types'
 import { useApi } from '../api/useApi'
 import { useAuth } from '../auth/AuthContext'
 import { ROLE_LABELS } from '../auth/roles'
+import { EXPIRY_DAYS } from '../lib/expiry'
 import { PasswordForm } from '../pages/ChangePasswordPage'
 import { SCREENS } from '../screens'
 import { Dialog } from './Dialog'
@@ -24,7 +25,11 @@ export function AppShell() {
 
   useEffect(() => connectLive(), [])
   const pending = useApi<OnlineOrder[]>(can('CASHIER') ? '/online-orders?status=PENDING' : null, { live: ['orders'] })
-  const badges: Record<string, number | undefined> = { '/online-orders': pending.data?.length }
+  const expiring = useApi<Batch[]>(`/inventory/expiring?days=${EXPIRY_DAYS}`, { live: ['products'] })
+  const badges: Record<string, { count?: number; title: string }> = {
+    '/online-orders': { count: pending.data?.length, title: 'đơn chờ xác nhận' },
+    '/inventory': { count: expiring.data?.length, title: 'lô hàng hết hạn hoặc sắp hết hạn' },
+  }
 
   if (!user) return null
 
@@ -53,9 +58,9 @@ export function AppShell() {
             <NavLink key={path} to={path} className="nav-link" onClick={closeMenu}>
               <Icon size={18} aria-hidden="true" />
               {label}
-              {Boolean(badges[path]) && (
-                <b className="nav-badge" title={`${badges[path]} đơn chờ xác nhận`}>
-                  {badges[path]}
+              {Boolean(badges[path]?.count) && (
+                <b className="nav-badge" title={`${badges[path]?.count} ${badges[path]?.title}`}>
+                  {badges[path]?.count}
                 </b>
               )}
             </NavLink>

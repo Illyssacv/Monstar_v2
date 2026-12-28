@@ -1,6 +1,9 @@
 package com.monstaring.controller;
 
+import com.monstaring.model.ProfitReport;
 import com.monstaring.service.ReportService;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -28,5 +31,23 @@ public class ReportController {
         if (to == null) to = LocalDate.now();
         if (from == null) from = to.withDayOfMonth(1);
         return service.sales(from, to);
+    }
+
+    /** Lãi gộp theo ngày và theo sản phẩm, cùng khoảng ngày mặc định. */
+    @GetMapping("/profit")
+    public ProfitReport profit(@RequestParam(required = false) LocalDate from,
+                               @RequestParam(required = false) LocalDate to) throws SQLException {
+        if (to == null) to = LocalDate.now();
+        if (from == null) from = to.withDayOfMonth(1);
+        return service.profit(from, to);
+    }
+
+    /** Cả hai báo cáo trong một file Excel. */
+    @GetMapping("/sales.xlsx")
+    public ResponseEntity<byte[]> excel(@RequestParam LocalDate from, @RequestParam LocalDate to) throws SQLException {
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+                .header("Content-Disposition", "attachment; filename=\"bao-cao_" + from + "_" + to + ".xlsx\"")
+                .body(service.excel(from, to));
     }
 }

@@ -8,7 +8,7 @@ interface DialogProps {
   title: string
   onClose: () => void
   children: ReactNode
-  size?: 'small' | 'large'
+  size?: 'small' | 'large' | 'wide'
 }
 
 export function Dialog({ title, onClose, children, size }: DialogProps) {
@@ -45,6 +45,7 @@ export function Dialog({ title, onClose, children, size }: DialogProps) {
 
 interface FormDialogProps<V extends object> {
   title: string
+  size?: DialogProps['size']
   onSubmit: (values: V) => Promise<void>
   onClose: () => void
   submitLabel?: string
@@ -59,6 +60,7 @@ interface FormDialogProps<V extends object> {
  */
 export function FormDialog<V extends object>({
   title,
+  size,
   onSubmit,
   onClose,
   submitLabel = 'Lưu',
@@ -83,7 +85,7 @@ export function FormDialog<V extends object>({
   }
 
   return (
-    <Dialog title={title} onClose={onClose}>
+    <Dialog title={title} size={size} onClose={onClose}>
       <form onSubmit={submit}>
         <div className="dialog-body">
           {error && <Banner tone="error">{error}</Banner>}

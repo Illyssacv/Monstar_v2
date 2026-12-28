@@ -53,3 +53,14 @@ SELECT id, loyalty_points, loyalty_points, 'Số dư ban đầu' FROM customers 
 INSERT INTO vouchers (code, name, kind, value, max_discount, min_order, ends_on, max_uses, max_uses_per_customer) VALUES
 ('CHAOMON', 'Giảm 10% cho khách mới', 'PERCENT', 10, 50000, 100000, CURRENT_DATE + 30, NULL, 1),
 ('GIAM20K', 'Giảm 20.000 đ cho đơn từ 200.000 đ', 'AMOUNT', 20000, NULL, 200000, NULL, 100, NULL);
+
+-- Hàng mẫu nhập một phiếu, giá nhập khoảng 70% giá bán, đồ ăn có hạn sử dụng
+INSERT INTO suppliers (name, phone, address) VALUES ('Công ty Thú Cưng Việt', '0241234567', 'Hoàng Mai, Hà Nội');
+INSERT INTO stock_receipts (supplier_id, employee_id, note)
+SELECT s.id, e.id, 'Nhập hàng đầu kỳ' FROM suppliers s, employees e WHERE e.username = 'manager01';
+INSERT INTO stock_batches (product_id, receipt_id, unit_cost, quantity, remaining, expires_on)
+SELECT p.id, r.id, round(p.price * 0.7, -3), p.stock_quantity, p.stock_quantity,
+       CASE WHEN p.category_id IN (1, 2) THEN CURRENT_DATE + 150 + p.id * 10 END
+FROM products p, stock_receipts r;
+INSERT INTO order_batches (order_id, product_id, batch_id, quantity, unit_cost)
+SELECT d.order_id, d.product_id, b.id, d.quantity, b.unit_cost FROM order_details d JOIN stock_batches b ON b.product_id = d.product_id;

@@ -9,7 +9,6 @@ import { FormDialog } from '../components/Dialog'
 import { useFeedback } from '../components/FeedbackContext'
 import { Field, LoadError, MoneyInput, PageHeader, Price, RowActions } from '../components/ui'
 import { number, parseMoney, trimToNull } from '../lib/format'
-import { LOW_STOCK } from '../lib/labels'
 
 interface FormFields {
   categoryId: string
@@ -19,10 +18,13 @@ interface FormFields {
   salePrice: string
   saleEndsOn: string
   stockQuantity: string // chỉ có khi thêm mới
+  lowStockAt: string
   unit: string
   description: string
   imageUrl: string
 }
+
+const isLow = (p: Product) => p.sellableQuantity <= p.lowStockAt
 
 /** UC-09 Tra cứu sản phẩm (mọi nhân viên) + UC-02 Thêm/Sửa/Xóa (Manager). */
 export default function ProductsPage() {
@@ -51,6 +53,7 @@ export default function ProductsPage() {
       salePrice: values.salePrice.trim() ? parseMoney(values.salePrice) : null,
       saleEndsOn: trimToNull(values.saleEndsOn),
       stockQuantity: isNew ? Number(values.stockQuantity) : editing.stockQuantity,
+      lowStockAt: Number(values.lowStockAt),
       unit: trimToNull(values.unit) ?? 'cái',
       description: trimToNull(values.description),
       imageUrl: values.imageUrl.trim(), // chuỗi rỗng = xóa ảnh, null = giữ ảnh cũ
@@ -88,8 +91,11 @@ export default function ProductsPage() {
       numeric: true,
       cell: (p) => (
         <>
-          {p.stockQuantity <= LOW_STOCK && <span className="badge badge-warn">Sắp hết</span>}{' '}
+          {isLow(p) && <span className="badge badge-warn">Sắp hết</span>}{' '}
           {number(p.stockQuantity)} {p.unit}
+          {p.sellableQuantity < p.stockQuantity && (
+            <div className="text-danger small">{number(p.stockQuantity - p.sellableQuantity)} đã hết hạn</div>
+          )}
         </>
       ),
     },
@@ -146,7 +152,7 @@ export default function ProductsPage() {
         rows={products.data}
         loading={products.loading}
         empty="Không có sản phẩm"
-        rowClass={(p) => (p.stockQuantity <= LOW_STOCK ? 'is-low' : '')}
+        rowClass={(p) => (isLow(p) ? 'is-low' : '')}
       />
 
       {editing && (
@@ -186,14 +192,17 @@ export default function ProductsPage() {
             <input name="saleEndsOn" type="date" defaultValue={editing.saleEndsOn ?? ''} />
           </Field>
           {editing.id ? (
-            <Field label="Tồn kho" hint="Đổi tồn kho bằng phiếu ở màn hình Kho hàng">
+            <Field label="Tồn kho" hint="Đổi tồn kho ở màn hình Kho hàng">
               <input value={editing.stockQuantity} readOnly />
             </Field>
           ) : (
-            <Field label="Tồn kho ban đầu">
+            <Field label="Tồn kho ban đầu" hint="Để 0 rồi lập phiếu nhập nếu muốn ghi giá nhập và hạn dùng">
               <input name="stockQuantity" type="number" min="0" step="1" defaultValue="0" required />
             </Field>
           )}
+          <Field label="Báo sắp hết khi còn">
+            <input name="lowStockAt" type="number" min="0" step="1" defaultValue={editing.lowStockAt ?? 10} required />
+          </Field>
           <Field label="Link ảnh" hint="Ảnh hiện trên web bán hàng cho khách" wide>
             <input name="imageUrl" type="url" placeholder="https://..." defaultValue={editing.imageUrl ?? ''} />
           </Field>

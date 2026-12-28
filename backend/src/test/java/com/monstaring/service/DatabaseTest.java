@@ -56,7 +56,7 @@ abstract class DatabaseTest {
     void reset() throws SQLException {
         execute("DELETE FROM orders");
         execute("DELETE FROM inventory_transactions");
-        execute("UPDATE products SET stock_quantity = 20");
+        setStock(20);
         execute("DELETE FROM customers WHERE id > 3");
     }
 
@@ -64,6 +64,17 @@ abstract class DatabaseTest {
 
     void execute(String sql) throws SQLException {
         db.run(c -> c.createStatement().executeUpdate(sql));
+    }
+
+    /** Mọi sản phẩm về một lô không rõ giá nhập và hạn dùng, có đúng {@code quantity} món. */
+    void setStock(int quantity) throws SQLException {
+        db.tx(c -> {
+            var st = c.createStatement();
+            st.executeUpdate("DELETE FROM stock_batches");
+            st.executeUpdate("DELETE FROM stock_receipts");
+            st.executeUpdate("UPDATE products SET stock_quantity = " + quantity);
+            return st.executeUpdate("INSERT INTO stock_batches (product_id, quantity, remaining) SELECT id, stock_quantity, stock_quantity FROM products WHERE stock_quantity > 0");
+        });
     }
 
     int stock(int productId) throws SQLException {

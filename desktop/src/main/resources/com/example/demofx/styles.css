@@ -400,6 +400,15 @@
     -fx-background-color: -border-subtle, -fx-selection-bar;
 }
 
+.list-view {
+    -fx-background-color: -bg-surface;
+    -fx-border-color: -border-subtle;
+    -fx-border-radius: 10;
+    -fx-background-radius: 10;
+    -fx-background-insets: 0;
+    -fx-padding: 4;
+}
+
 /* Badges */
 .badge-ok, .badge-danger, .badge-neutral {
     -fx-padding: 2 10;

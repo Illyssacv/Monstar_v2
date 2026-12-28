@@ -2,11 +2,9 @@ package com.monstaring.service;
 
 import com.monstaring.dao.CashDao;
 import com.monstaring.dao.CustomerDao;
-import com.monstaring.dao.InventoryDao;
 import com.monstaring.dao.OnlineOrderDao;
 import com.monstaring.dao.OrderDao;
 import com.monstaring.dao.OrderDao.Discounts;
-import com.monstaring.dao.ProductDao;
 import com.monstaring.dao.ReturnDao;
 import com.monstaring.db.Database;
 import com.monstaring.dto.CheckoutRequest;
@@ -57,9 +55,8 @@ public class OrderService {
     private final RecentRequests<Order> recentCheckouts = new RecentRequests<>(Duration.ofMinutes(15));
     private final RecentRequests<Order> recentReturns = new RecentRequests<>(Duration.ofMinutes(15));
     private final OrderDao orderDao;
-    private final ProductDao productDao;
     private final CustomerDao customerDao;
-    private final InventoryDao inventoryDao;
+    private final Stock stock;
     private final OnlineOrderDao onlineOrderDao;
     private final ReturnDao returnDao;
     private final CashDao cashDao;
@@ -68,15 +65,14 @@ public class OrderService {
     private final VietQr vietQr;
     private final Audit audit;
 
-    public OrderService(Database db, LiveUpdates live, OrderDao orderDao, ProductDao productDao, CustomerDao customerDao, InventoryDao inventoryDao,
+    public OrderService(Database db, LiveUpdates live, OrderDao orderDao, CustomerDao customerDao, Stock stock,
                         OnlineOrderDao onlineOrderDao, ReturnDao returnDao, CashDao cashDao, VoucherService vouchers, Loyalty loyalty,
                         VietQr vietQr, Audit audit) {
         this.db = db;
         this.live = live;
         this.orderDao = orderDao;
-        this.productDao = productDao;
         this.customerDao = customerDao;
-        this.inventoryDao = inventoryDao;
+        this.stock = stock;
         this.onlineOrderDao = onlineOrderDao;
         this.returnDao = returnDao;
         this.cashDao = cashDao;
@@ -201,7 +197,7 @@ public class OrderService {
         if (to == OrderStatus.CANCELLED) {
             String note = "Hủy hóa đơn " + o.code() + (reason == null ? "" : ": " + reason);
             for (OrderItem it : sortedByProduct(o.items())) {
-                restock(c, it.productId(), it.quantity() - it.returnedQuantity(), employeeId, note);
+                stock.giveBack(c, o.id(), it.productId(), it.quantity() - it.returnedQuantity(), employeeId, note);
             }
         }
         if (to == OrderStatus.PAID || from == OrderStatus.PAID) {
@@ -259,7 +255,7 @@ public class OrderService {
             returnDao.insert(c, id, employeeId, refund, method, reason, lines);
 
             String note = "Trả hàng " + o.code() + (reason == null ? "" : ": " + reason);
-            for (int pid : new TreeSet<>(lines.keySet())) restock(c, pid, lines.get(pid), employeeId, note);
+            for (int pid : new TreeSet<>(lines.keySet())) stock.giveBack(c, id, pid, lines.get(pid), employeeId, note);
             if (o.customerId() != null) {
                 BigDecimal before = goodsPaid(o);
                 int earned = loyalty.pointsFor(before, o.pointRate()), left = loyalty.pointsFor(before.subtract(refund), o.pointRate());
@@ -320,13 +316,7 @@ public class OrderService {
         // Luôn khóa sản phẩm theo id tăng dần để hai đơn cùng lúc không deadlock
         Map<Integer, BigDecimal> prices = new HashMap<>();
         for (int pid : new TreeSet<>(lines.keySet())) {
-            BigDecimal price = productDao.changeStock(c, pid, -lines.get(pid));
-            if (price == null) {
-                String name = productDao.findById(c, pid).map(p -> p.name() + " (còn " + p.stockQuantity() + ")")
-                        .orElse("#" + pid);
-                throw ApiException.conflict("Không đủ tồn kho: " + name);
-            }
-            prices.put(pid, price);
+            prices.put(pid, stock.reserve(c, pid, lines.get(pid)));
         }
         List<OrderItem> items = new ArrayList<>();
         lines.forEach((pid, qty) -> {
@@ -337,9 +327,7 @@ public class OrderService {
     }
 
     void recordSale(Connection c, int orderId, List<OrderItem> items, int employeeId) throws SQLException {
-        for (OrderItem it : items) {
-            inventoryDao.insert(c, it.productId(), employeeId, "SALE", -it.quantity(), "Hóa đơn #" + orderId);
-        }
+        for (OrderItem it : items) stock.recordSale(c, orderId, it, employeeId);
     }
 
     /** Gộp các dòng trùng sản phẩm (bảng order_details có UNIQUE(order_id, product_id)). */
@@ -350,12 +338,6 @@ public class OrderService {
             lines.merge(pid, Validate.positive(l.quantity(), "Số lượng"), Integer::sum);
         }
         return lines;
-    }
-
-    private void restock(Connection c, int productId, int quantity, int employeeId, String note) throws SQLException {
-        if (quantity == 0) return;
-        productDao.restock(c, productId, quantity);
-        inventoryDao.insert(c, productId, employeeId, "ADJUST", quantity, note);
     }
 
     private void addCash(Connection c, int employeeId, int orderId, BigDecimal amount) throws SQLException {

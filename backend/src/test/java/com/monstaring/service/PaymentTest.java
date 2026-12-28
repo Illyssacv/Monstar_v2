@@ -194,7 +194,7 @@ class PaymentTest extends DatabaseTest {
     @Test
     void salesDuringClosingAreNeverLost() throws Exception {
         for (int round = 0; round < 5; round++) {
-            execute("UPDATE products SET stock_quantity = 100");
+            setStock(100);
             CashShift s = shifts.open(new OpenShiftRequest(BigDecimal.ZERO), EMPLOYEE);
             var n = new java.util.concurrent.atomic.AtomicInteger();
             CashShift[] closed = new CashShift[1];

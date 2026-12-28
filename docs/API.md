@@ -110,7 +110,7 @@ Lấy thông tin người dùng đang đăng nhập từ token.
 | Method | Path | Quyền | Mô tả |
 |---|---|---|---|
 | `GET` | `/api/products` | `ASSISTANT` | Tìm kiếm theo `?q=&categoryId=` |
-| `GET` | `/api/products/low-stock` | `ASSISTANT` | Sản phẩm tồn kho `<= threshold` (mặc định `10`) |
+| `GET` | `/api/products/low-stock` | `ASSISTANT` | Sản phẩm có số bán được xuống tới mức `lowStockAt` của nó |
 | `GET` | `/api/products/barcode/{code}` | `ASSISTANT` | Tra cứu sản phẩm theo mã barcode |
 | `GET` | `/api/products/{id}` | `ASSISTANT` | Chi tiết sản phẩm theo ID |
 | `POST` | `/api/products` | `MANAGER` | Thêm sản phẩm mới (`201 Created`) |
@@ -134,31 +134,42 @@ Lấy thông tin người dùng đang đăng nhập từ token.
   }
   ```
   > `salePrice` là giá giảm (thấp hơn `price`), `saleEndsOn` là ngày cuối còn giảm. `null` là không giảm / không có ngày kết thúc, nên khi `PUT` phải gửi lại giá đang có. Response có thêm `sellingPrice` là giá bán lúc này.
+  > `lowStockAt` là mức báo sắp hết hàng, `null` là giữ mức cũ. Response có `stockQuantity` (gồm hàng hết hạn) và `sellableQuantity` (số bán được).
   > `imageUrl` khi `PUT`: `null` = giữ ảnh cũ, chuỗi rỗng = xóa ảnh.
   > Khi `PUT`, gửi kèm `version` hiện tại của sản phẩm. Nếu có người khác đã cập nhật trước đó, server trả về `409 Conflict`.
 
 ---
 
-### 3.4. Kho hàng (`/inventory` – UC-08)
+### 3.4. Kho hàng (`/inventory`, `/suppliers` – UC-08)
 
 #### `POST /api/inventory/adjust` *(ASSISTANT+)*
-Tạo phiếu nhập / xuất / điều chỉnh kho (chạy trong transaction, chặn tồn kho âm).
-- **Request:**
-  ```json
-  {
-    "productId": 1,
-    "type": "IMPORT",
-    "quantity": 10,
-    "note": "Nhập hàng đợt 2"
-  }
-  ```
-  - `type`: `IMPORT` (cộng kho), `EXPORT` (trừ kho), `ADJUST` (điều chỉnh kiểm kê, hỗ trợ số dương hoặc âm).
-- **Response `200 OK`:** đối tượng `Product` với `stockQuantity` mới.
+Nhập / xuất / điều chỉnh một sản phẩm.
+- **Request:** `{ "productId": 1, "type": "EXPORT", "quantity": 2, "note": "Hỏng", "batchId": null }`
+  - `type`: `IMPORT` (tạo lô mới, nhận thêm `unitCost` và `expiresOn`), `EXPORT`, `ADJUST` (kiểm kê, số lượng được âm).
+  - `batchId`: lô cần xuất hoặc điều chỉnh. `null` thì tự chọn lô gần hết hạn trước.
+- **Response:** sản phẩm sau khi đổi. Không đủ hàng thì `409`.
 
-#### `GET /api/inventory/transactions` *(ASSISTANT+)*
-Lấy lịch sử biến động kho.
-- **Query params:** `productId` *(tùy chọn)* – lọc theo sản phẩm.
-- **Response `200 OK`:** mảng `InventoryTransaction` (`id`, `productId`, `productName`, `employeeId`, `employeeName`, `type`, `quantity`, `note`, `createdAt`).
+#### `POST /api/inventory/receipts` *(ASSISTANT+)*
+Phiếu nhập nhiều sản phẩm, mỗi dòng tạo một lô (`201 Created`). Gửi lại cùng `requestId` thì không nhập hai lần.
+```json
+{
+  "supplierId": 1,
+  "items": [ { "productId": 1, "quantity": 10, "unitCost": 294000, "expiresOn": "2027-06-30", "batchCode": "L01" } ],
+  "note": null,
+  "requestId": "9f0c1e5b7a3d4c21"
+}
+```
+
+| Method | Path | Quyền | Mô tả |
+|---|---|---|---|
+| `GET` | `/api/inventory/receipts`, `/api/inventory/receipts/{id}` | `MANAGER` | 200 phiếu gần nhất, và một phiếu kèm `items` |
+| `POST` | `/api/inventory/receipts/{id}/cancel` | `MANAGER` | Hủy phiếu, trừ hàng khỏi kho. `409` nếu đã bán hoặc xuất bớt |
+| `GET` | `/api/inventory/batches?productId=` | `ASSISTANT` | Các lô còn hàng. `unitCost` là `null` nếu không phải quản lý |
+| `GET` | `/api/inventory/expiring?days=30` | `ASSISTANT` | Lô đã hết hạn hoặc hết hạn trong số ngày tới |
+| `PUT` | `/api/inventory/batches/{id}` | `MANAGER` | Sửa `code`, `expiresOn`, `unitCost`; giá mới chỉ áp dụng cho các lần bán sau |
+| `GET` | `/api/inventory/transactions?productId=` | `ASSISTANT` | 200 lần đổi tồn kho gần nhất |
+| `GET` | `/api/suppliers` | `ASSISTANT` | Nhà cung cấp |
+| `POST` / `PUT` / `DELETE` | `/api/suppliers`, `/api/suppliers/{id}` | `MANAGER` | Thêm, sửa, xóa mềm: `{ "name", "phone", "address", "note" }` |
 
 ---
 
@@ -359,6 +370,12 @@ Thống kê doanh thu từ các hóa đơn `PAID` chưa bị xóa, theo ngày th
     ]
   }
   ```
+
+#### `GET /api/reports/profit?from=&to=` *(MANAGER)*
+Lãi gộp: `summary`, `byDay[]`, `byProduct[]`, mỗi phần có `quantity`, `revenue` (tiền hàng thực thu), `cost` (giá nhập lúc bán), `profit`, `unknownQuantity` (món không rõ giá nhập, không tính vào `profit`).
+
+#### `GET /api/reports/sales.xlsx?from=&to=` *(MANAGER)*
+Doanh thu và lãi gộp trong một file Excel.
 
 ---
 

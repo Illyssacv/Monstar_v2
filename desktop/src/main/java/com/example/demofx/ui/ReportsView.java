@@ -5,6 +5,7 @@ import com.example.demofx.api.FormatUtil;
 import com.example.demofx.api.FxAsync;
 import com.example.demofx.api.SessionContext;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.monstaring.model.ProfitReport;
 import javafx.collections.FXCollections;
 import javafx.geometry.Pos;
 import javafx.scene.chart.BarChart;
@@ -38,6 +39,7 @@ public class ReportsView extends VBox {
     private final Label revenueVal = new Label("0 đ");
     private final Label orderCountVal = new Label("0");
     private final Label avgOrderVal = new Label("0 đ");
+    private final Label profitVal = new Label("—");
 
     private final BarChart<String, Number> barChart;
     private final TableView<TopProductRow> topTable = new TableView<>();
@@ -55,7 +57,8 @@ public class ReportsView extends VBox {
         HBox stats = new HBox(14,
                 statCard("Doanh thu", revenueVal),
                 statCard("Số hóa đơn", orderCountVal),
-                statCard("Trung bình / HĐ", avgOrderVal)
+                statCard("Trung bình / HĐ", avgOrderVal),
+                statCard("Lãi gộp", profitVal)
         );
 
         // Bar chart
@@ -105,6 +108,15 @@ public class ReportsView extends VBox {
         FxAsync.run(
                 () -> session.api().get("/reports/sales" + ApiClient.qs(params), JsonNode.class),
                 this::render,
+                err -> UiHelper.showError(banner, err)
+        );
+        FxAsync.run(
+                () -> session.api().get("/reports/profit" + ApiClient.qs(params), ProfitReport.class),
+                report -> {
+                    int unknown = report.summary().unknownQuantity();
+                    profitVal.setText(FormatUtil.money(report.summary().profit()) + (unknown > 0 ? " *" : ""));
+                    profitVal.setTooltip(unknown == 0 ? null : new Tooltip("Chưa tính " + unknown + " món không rõ giá nhập"));
+                },
                 err -> UiHelper.showError(banner, err)
         );
     }

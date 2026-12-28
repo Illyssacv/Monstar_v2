@@ -305,7 +305,7 @@ class LoyaltyTest extends DatabaseTest {
 
     private void setSale(BigDecimal price, LocalDate endsOn) throws Exception {
         Product p = products.get(PRODUCT);
-        products.update(PRODUCT, new ProductRequest(p.categoryId(), p.name(), p.barcode(), p.price(), price, endsOn, null, p.unit(), null, null, p.version()));
+        products.update(PRODUCT, new ProductRequest(p.categoryId(), p.name(), p.barcode(), p.price(), price, endsOn, null, null, p.unit(), null, null, p.version()));
     }
 
     /** Chạy cùng lúc, trả về lỗi của từng lượt (null là thành công). */

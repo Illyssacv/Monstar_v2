@@ -308,7 +308,7 @@ public class PosView extends HBox {
             name.setAlignment(Pos.TOP_LEFT);
             Label price = new Label(FormatUtil.money(p.sellingPrice()));
             price.getStyleClass().add("tile-price");
-            Label stock = new Label(p.stockQuantity() > 0 ? "Còn " + p.stockQuantity() + " " + p.unit() : "Hết hàng");
+            Label stock = new Label(p.sellableQuantity() > 0 ? "Còn " + p.sellableQuantity() + " " + p.unit() : "Hết hàng");
             stock.getStyleClass().addAll("muted", "small");
             HBox stockRow = new HBox(8, stock);
             if (p.sellingPrice().compareTo(p.price()) < 0) {
@@ -323,7 +323,7 @@ public class PosView extends HBox {
             tile.getStyleClass().add("product-tile");
             tile.setPrefWidth(180);
             tile.setTooltip(new Tooltip(p.name()));
-            tile.setDisable(p.stockQuantity() <= 0);
+            tile.setDisable(p.sellableQuantity() <= 0);
             tile.setOnAction(e -> addToCart(p));
             productGrid.getChildren().add(tile);
         }
