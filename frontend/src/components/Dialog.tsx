@@ -8,7 +8,7 @@ interface DialogProps {
   title: string
   onClose: () => void
   children: ReactNode
-  size?: 'small'
+  size?: 'small' | 'large'
 }
 
 export function Dialog({ title, onClose, children, size }: DialogProps) {

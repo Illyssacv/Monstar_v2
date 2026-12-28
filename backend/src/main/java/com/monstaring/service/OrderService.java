@@ -5,6 +5,7 @@ import com.monstaring.dao.CustomerDao;
 import com.monstaring.dao.InventoryDao;
 import com.monstaring.dao.OnlineOrderDao;
 import com.monstaring.dao.OrderDao;
+import com.monstaring.dao.OrderDao.Discounts;
 import com.monstaring.dao.ProductDao;
 import com.monstaring.dao.ReturnDao;
 import com.monstaring.db.Database;
@@ -13,10 +14,13 @@ import com.monstaring.dto.ReturnRequest;
 import com.monstaring.http.ApiException;
 import com.monstaring.live.LiveUpdates;
 import com.monstaring.live.LiveUpdates.Topic;
+import com.monstaring.loyalty.Loyalty;
+import com.monstaring.model.LoyaltyPolicy;
 import com.monstaring.model.Order;
 import com.monstaring.model.OrderItem;
 import com.monstaring.model.OrderStatus;
 import com.monstaring.model.PaymentQr;
+import com.monstaring.model.Voucher;
 import com.monstaring.payment.VietQr;
 
 import org.springframework.stereotype.Service;
@@ -44,8 +48,6 @@ import java.util.regex.Pattern;
 @Service
 public class OrderService {
 
-    /** 10.000đ = 1 điểm tích lũy. */
-    private static final BigDecimal VND_PER_POINT = BigDecimal.valueOf(10_000);
     private static final DateTimeFormatter CODE_FMT = DateTimeFormatter.ofPattern("yyMMddHHmmss");
     private static final Pattern CODE_PATTERN = Pattern.compile("HD\\d{15}");
     private static final AtomicInteger CODE_SEQUENCE = new AtomicInteger(ThreadLocalRandom.current().nextInt(1000));
@@ -61,11 +63,14 @@ public class OrderService {
     private final OnlineOrderDao onlineOrderDao;
     private final ReturnDao returnDao;
     private final CashDao cashDao;
+    private final VoucherService vouchers;
+    private final LoyaltyPolicy loyalty;
     private final VietQr vietQr;
     private final Audit audit;
 
     public OrderService(Database db, LiveUpdates live, OrderDao orderDao, ProductDao productDao, CustomerDao customerDao, InventoryDao inventoryDao,
-                        OnlineOrderDao onlineOrderDao, ReturnDao returnDao, CashDao cashDao, VietQr vietQr, Audit audit) {
+                        OnlineOrderDao onlineOrderDao, ReturnDao returnDao, CashDao cashDao, VoucherService vouchers, Loyalty loyalty,
+                        VietQr vietQr, Audit audit) {
         this.db = db;
         this.live = live;
         this.orderDao = orderDao;
@@ -75,6 +80,8 @@ public class OrderService {
         this.onlineOrderDao = onlineOrderDao;
         this.returnDao = returnDao;
         this.cashDao = cashDao;
+        this.vouchers = vouchers;
+        this.loyalty = loyalty.policy();
         this.vietQr = vietQr;
         this.audit = audit;
     }
@@ -83,7 +90,8 @@ public class OrderService {
      * Thanh toán – TẤT CẢ trong một transaction:
      *  1. Trừ tồn kho từng sản phẩm (UPDATE có điều kiện, không đủ hàng -> rollback toàn bộ)
      *  2. INSERT orders, INSERT order_details
-     *  3. Ghi inventory_transactions (SALE), cộng điểm khách hàng, ghi tiền mặt vào ca thu ngân
+     *  3. Ghi inventory_transactions (SALE), trừ điểm đã đổi, cộng điểm mới, ghi tiền mặt vào ca thu ngân
+     * Mã khuyến mãi và điểm được kiểm tra lại ở đây, số tiền giảm luôn do backend tính.
      * Client gửi lại cùng {@code requestId} thì nhận lại hóa đơn cũ, không bán hai lần.
      */
     public Order checkout(CheckoutRequest req, int employeeId) throws SQLException {
@@ -96,7 +104,15 @@ public class OrderService {
         if (req.items() == null || req.items().isEmpty()) throw ApiException.badRequest("Giỏ hàng đang trống");
         String payment = req.paymentMethod() == null ? "CASH"
                 : Validate.oneOf(req.paymentMethod(), "Phương thức thanh toán", "CASH", "QR", "CARD");
-        BigDecimal discount = req.discount() == null ? BigDecimal.ZERO : Validate.nonNegative(req.discount(), "Giảm giá");
+        BigDecimal manual = req.discount() == null ? BigDecimal.ZERO : Validate.nonNegative(req.discount(), "Giảm giá");
+
+        int pointsUsed = req.pointsUsed() == null ? 0 : req.pointsUsed();
+        if (pointsUsed < 0) throw ApiException.badRequest("Số điểm không được âm");
+        if (pointsUsed > 0) {
+            if (req.customerId() == null) throw ApiException.badRequest("Chọn khách hàng trước khi đổi điểm");
+            if (loyalty.pointValue().signum() == 0) throw ApiException.badRequest("Cửa hàng chưa bật đổi điểm");
+            if (pointsUsed % loyalty.redeemStep() != 0) throw ApiException.badRequest("Số điểm đổi phải là bội số của " + loyalty.redeemStep());
+        }
 
         String code = req.code() == null ? newCode() : req.code();
         if (!CODE_PATTERN.matcher(code).matches()) throw ApiException.badRequest("Mã hóa đơn không hợp lệ");
@@ -109,19 +125,30 @@ public class OrderService {
 
             List<OrderItem> items = takeStock(c, lines);
             BigDecimal total = totalOf(items);
+            Voucher voucher = vouchers.use(c, req.voucherCode(), req.customerId(), total);
+            BigDecimal voucherDiscount = voucher == null ? BigDecimal.ZERO : voucher.discountFor(total);
+            BigDecimal pointsDiscount = loyalty.discountFor(pointsUsed);
+            BigDecimal discount = manual.add(voucherDiscount).add(pointsDiscount);
             if (discount.compareTo(total) > 0) throw ApiException.badRequest("Giảm giá lớn hơn tổng tiền");
             BigDecimal finalAmount = total.subtract(discount);
             if (req.expectedTotal() != null && req.expectedTotal().compareTo(finalAmount) != 0) {
-                throw ApiException.conflict("Giá vừa đổi: hóa đơn giờ là " + Audit.vnd(finalAmount) + ", mã QR đã tạo cho "
+                throw ApiException.conflict("Giá hoặc khuyến mãi vừa đổi: hóa đơn giờ là " + Audit.vnd(finalAmount) + ", không phải "
                         + Audit.vnd(req.expectedTotal()) + ". Khách đã chuyển tiền thì chỉnh ô giảm giá cho khớp rồi thanh toán lại");
             }
 
-            int id = orderDao.insertOrder(c, code, req.customerId(), employeeId, total, discount,
+            if (pointsUsed > 0) {
+                int balance = customerDao.lockPoints(c, req.customerId());
+                if (balance < pointsUsed) throw ApiException.conflict("Khách chỉ còn " + balance + " điểm");
+            }
+            BigDecimal rate = req.customerId() == null ? BigDecimal.ONE : rateBefore(c, req.customerId(), 0);
+            Discounts discounts = new Discounts(discount, voucher == null ? null : voucher.id(), voucherDiscount, pointsUsed, pointsDiscount);
+            int id = orderDao.insertOrder(c, code, req.customerId(), employeeId, total, discounts, rate,
                     finalAmount, payment, "PAID", Validate.trimToNull(req.note()));
             orderDao.insertItems(c, id, items);
             recordSale(c, id, items, employeeId);
             if (req.customerId() != null) {
-                customerDao.addPoints(c, req.customerId(), pointsOf(finalAmount));
+                customerDao.addPoints(c, req.customerId(), id, -pointsUsed, "Đổi điểm lấy giảm giá");
+                customerDao.addPoints(c, req.customerId(), id, loyalty.pointsFor(finalAmount, rate), "Mua hàng");
             }
             if ("CASH".equals(payment)) addCash(c, employeeId, id, finalAmount);
             return id;
@@ -182,14 +209,23 @@ public class OrderService {
             if (paidIntoDrawer(c, o)) addCash(c, employeeId, o.id(), to == OrderStatus.PAID ? amount : amount.negate());
         }
         if (o.customerId() != null) {
-            int points = pointsOf(goodsPaid(o));
-            if (to == OrderStatus.PAID) customerDao.addPoints(c, o.customerId(), points);
-            else if (from == OrderStatus.PAID) customerDao.addPoints(c, o.customerId(), -points);
+            if (to == OrderStatus.PAID) {
+                BigDecimal rate = rateBefore(c, o.customerId(), o.id());
+                orderDao.setPointRate(c, o.id(), rate);
+                customerDao.addPoints(c, o.customerId(), o.id(), loyalty.pointsFor(goodsPaid(o), rate), "Mua hàng");
+            } else if (to == OrderStatus.CANCELLED) {
+                // Trả điểm đã đổi trước, để khoản thu lại điểm tích được ngay sau đó có đủ mà trừ
+                customerDao.addPoints(c, o.customerId(), o.id(), o.pointsStillUsed(), "Hủy hóa đơn, trả lại điểm đã đổi");
+                if (from == OrderStatus.PAID) {
+                    customerDao.addPoints(c, o.customerId(), o.id(), -loyalty.pointsFor(goodsPaid(o), o.pointRate()), "Hủy hóa đơn, thu lại điểm đã tích");
+                }
+            }
         }
     }
 
     /**
-     * Khách trả lại một phần hóa đơn đã thanh toán – trong một transaction: hoàn kho, hoàn tiền, trừ lại điểm.
+     * Khách trả lại một phần hóa đơn đã thanh toán – trong một transaction: hoàn kho, hoàn tiền,
+     * thu lại điểm đã tích và trả lại điểm đã đổi theo phần hàng trả.
      * Hóa đơn và các món còn lại giữ nguyên. Phí giao hàng không hoàn.
      */
     public Order returnItems(int id, ReturnRequest req, int employeeId) throws SQLException {
@@ -226,7 +262,9 @@ public class OrderService {
             for (int pid : new TreeSet<>(lines.keySet())) restock(c, pid, lines.get(pid), employeeId, note);
             if (o.customerId() != null) {
                 BigDecimal before = goodsPaid(o);
-                customerDao.addPoints(c, o.customerId(), pointsOf(before.subtract(refund)) - pointsOf(before));
+                int earned = loyalty.pointsFor(before, o.pointRate()), left = loyalty.pointsFor(before.subtract(refund), o.pointRate());
+                customerDao.addPoints(c, o.customerId(), id, o.pointsBackFor(lines), "Trả hàng, trả lại điểm đã đổi");
+                customerDao.addPoints(c, o.customerId(), id, left - earned, "Trả hàng, thu lại điểm đã tích");
             }
             if ("CASH".equals(method)) addCash(c, employeeId, id, refund.negate());
             int count = lines.values().stream().mapToInt(Integer::intValue).sum();
@@ -341,8 +379,9 @@ public class OrderService {
         return items.stream().sorted(Comparator.comparing(OrderItem::productId)).toList();
     }
 
-    private static int pointsOf(BigDecimal amount) {
-        return amount.divideToIntegralValue(VND_PER_POINT).intValue();
+    /** Hệ số tích điểm theo hạng khách có trước hóa đơn {@code orderId}. */
+    private BigDecimal rateBefore(Connection c, int customerId, int orderId) throws SQLException {
+        return loyalty.tierFor(customerDao.spentBefore(c, customerId, orderId)).rate();
     }
 
     /** Giờ phút giây + 3 số tăng dần, nên các đơn trong cùng một giây không bao giờ trùng mã. */

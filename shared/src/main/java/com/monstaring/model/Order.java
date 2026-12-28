@@ -8,6 +8,8 @@ import java.util.Map;
 
 /**
  * Bảng orders (hóa đơn) + danh sách chi tiết. {@code online}: đơn khách đặt trên web.
+ * discount là tổng các khoản giảm, trong đó voucherDiscount do mã {@code voucherCode} và pointsDiscount do đổi {@code pointsUsed} điểm.
+ * pointRate: hệ số tích điểm theo hạng của khách lúc bán; pointsEarned: điểm hóa đơn này đang cộng cho khách.
  * finalAmount = totalAmount − discount + shippingFee, không đổi khi khách trả hàng; refundedAmount là tổng đã hoàn.
  * Danh sách hóa đơn không kèm {@code items} và {@code returns}.
  */
@@ -20,6 +22,12 @@ public record Order(
         String employeeName,
         BigDecimal totalAmount,
         BigDecimal discount,
+        String voucherCode,
+        BigDecimal voucherDiscount,
+        int pointsUsed,
+        BigDecimal pointsDiscount,
+        BigDecimal pointRate,
+        int pointsEarned,
         BigDecimal shippingFee,
         BigDecimal finalAmount,
         BigDecimal refundedAmount,
@@ -39,19 +47,42 @@ public record Order(
      * trên tổng số đã trả, nên trả lẻ nhiều lần thì tổng hoàn vẫn đúng bằng số đã thu. Phí giao hàng không hoàn.
      */
     public BigDecimal refundFor(Map<Integer, Integer> quantities) {
-        BigDecimal goods = BigDecimal.ZERO;
-        for (OrderItem i : items) {
-            goods = goods.add(i.unitPrice().multiply(BigDecimal.valueOf(i.returnedQuantity() + quantities.getOrDefault(i.productId(), 0))));
-        }
+        BigDecimal goods = returnedGoods(quantities);
         BigDecimal paid = totalAmount.subtract(discount);
         if (goods.compareTo(totalAmount) == 0) return paid.subtract(refundedAmount);
         BigDecimal share = discount.multiply(goods).divide(totalAmount.multiply(STEP), 0, RoundingMode.HALF_UP).multiply(STEP);
         return goods.subtract(share).min(paid).max(refundedAmount).subtract(refundedAmount);
     }
 
+    /** Số điểm đã đổi được trả lại khi khách trả thêm {@code quantities}, chia theo giá trị hàng. Trả hết hàng thì trả đủ điểm. */
+    public int pointsBackFor(Map<Integer, Integer> quantities) {
+        return pointsBack(returnedGoods(quantities)) - pointsBack(returnedGoods(Map.of()));
+    }
+
+    /** Số điểm đã đổi mà khách chưa được trả lại qua các lần trả hàng. */
+    public int pointsStillUsed() {
+        return pointsUsed - pointsBack(returnedGoods(Map.of()));
+    }
+
+    /** Khoản thu ngân tự nhập. */
+    public BigDecimal manualDiscount() {
+        return discount.subtract(voucherDiscount).subtract(pointsDiscount);
+    }
+
+    private int pointsBack(BigDecimal goods) {
+        return totalAmount.signum() == 0 ? 0 : BigDecimal.valueOf(pointsUsed).multiply(goods).divideToIntegralValue(totalAmount).intValue();
+    }
+
+    /** Giá trị hàng đã trả nếu tính cả {@code quantities}. */
+    private BigDecimal returnedGoods(Map<Integer, Integer> quantities) {
+        return items.stream()
+                .map(i -> i.unitPrice().multiply(BigDecimal.valueOf(i.returnedQuantity() + quantities.getOrDefault(i.productId(), 0))))
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
     public Order withDetails(List<OrderItem> newItems, List<OrderReturn> newReturns) {
         return new Order(id, code, customerId, customerName, employeeId, employeeName,
-                totalAmount, discount, shippingFee, finalAmount, refundedAmount, paymentMethod, status, note, createdAt, online,
+                totalAmount, discount, voucherCode, voucherDiscount, pointsUsed, pointsDiscount, pointRate, pointsEarned, shippingFee, finalAmount, refundedAmount, paymentMethod, status, note, createdAt, online,
                 newItems, newReturns);
     }
 }

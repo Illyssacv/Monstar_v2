@@ -7,6 +7,7 @@ import org.springframework.stereotype.Repository;
 
 import java.math.BigDecimal;
 import java.sql.*;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -14,9 +15,13 @@ import java.util.Optional;
 @Repository
 public class ProductDao {
 
-    private static final String SELECT = """
-            SELECT p.id, p.category_id, c.name AS category_name, p.name, p.barcode, p.price,
-                   p.stock_quantity, p.unit, p.description, p.image_url, p.version
+    /** Giá bán lúc này của sản phẩm p. */
+    private static final String SELLING_PRICE = "CASE WHEN p.sale_price IS NOT NULL AND (p.sale_ends_on IS NULL"
+            + " OR p.sale_ends_on >= CURRENT_DATE) THEN p.sale_price ELSE p.price END";
+
+    private static final String SELECT = "SELECT " + SELLING_PRICE + """
+             AS selling_price, p.id, p.category_id, c.name AS category_name, p.name, p.barcode, p.price,
+                   p.sale_price, p.sale_ends_on, p.stock_quantity, p.unit, p.description, p.image_url, p.version
             FROM products p JOIN categories c ON c.id = p.category_id
             WHERE p.deleted = FALSE
             """;
@@ -65,8 +70,9 @@ public class ProductDao {
 
     public int insert(Connection c, ProductRequest r) throws SQLException {
         String sql = """
-                INSERT INTO products (category_id, name, barcode, price, stock_quantity, unit, description, image_url)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id
+                INSERT INTO products (category_id, name, barcode, price, stock_quantity, unit, description, image_url,
+                                      sale_price, sale_ends_on)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id
                 """;
         try (PreparedStatement ps = c.prepareStatement(sql)) {
             ps.setInt(1, r.categoryId());
@@ -77,6 +83,8 @@ public class ProductDao {
             ps.setString(6, r.unit() == null ? "cái" : r.unit());
             ps.setString(7, r.description());
             ps.setString(8, r.imageUrl());
+            ps.setBigDecimal(9, r.salePrice());
+            ps.setObject(10, r.saleEndsOn(), Types.DATE);
             try (ResultSet rs = ps.executeQuery()) {
                 rs.next();
                 return rs.getInt(1);
@@ -92,7 +100,8 @@ public class ProductDao {
     public boolean update(Connection c, int id, ProductRequest r) throws SQLException {
         String sql = """
                 UPDATE products SET category_id = ?, name = ?, barcode = ?, price = ?, unit = ?,
-                       description = ?, image_url = NULLIF(COALESCE(?, image_url), ''), version = version + 1
+                       description = ?, image_url = NULLIF(COALESCE(?, image_url), ''),
+                       sale_price = ?, sale_ends_on = ?, version = version + 1
                 WHERE id = ? AND version = ? AND deleted = FALSE
                 """;
         try (PreparedStatement ps = c.prepareStatement(sql)) {
@@ -103,8 +112,10 @@ public class ProductDao {
             ps.setString(5, r.unit() == null ? "cái" : r.unit());
             ps.setString(6, r.description());
             ps.setString(7, r.imageUrl());
-            ps.setInt(8, id);
-            ps.setInt(9, r.version());
+            ps.setBigDecimal(8, r.salePrice());
+            ps.setObject(9, r.saleEndsOn(), Types.DATE);
+            ps.setInt(10, id);
+            ps.setInt(11, r.version());
             return ps.executeUpdate() == 1;
         }
     }
@@ -124,10 +135,9 @@ public class ProductDao {
      */
     public BigDecimal changeStock(Connection c, int productId, int delta) throws SQLException {
         String sql = """
-                UPDATE products SET stock_quantity = stock_quantity + ?
+                UPDATE products p SET stock_quantity = stock_quantity + ?
                 WHERE id = ? AND deleted = FALSE AND stock_quantity + ? >= 0
-                RETURNING price
-                """;
+                RETURNING\s""" + SELLING_PRICE;
         try (PreparedStatement ps = c.prepareStatement(sql)) {
             ps.setInt(1, delta);
             ps.setInt(2, productId);
@@ -171,6 +181,9 @@ public class ProductDao {
                 rs.getString("name"),
                 rs.getString("barcode"),
                 rs.getBigDecimal("price"),
+                rs.getBigDecimal("sale_price"),
+                rs.getObject("sale_ends_on", LocalDate.class),
+                rs.getBigDecimal("selling_price"),
                 rs.getInt("stock_quantity"),
                 rs.getString("unit"),
                 rs.getString("description"),

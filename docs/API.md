@@ -124,6 +124,8 @@ Lấy thông tin người dùng đang đăng nhập từ token.
     "name": "Hạt Royal Canin Mini Adult 2kg",
     "barcode": "8935000000011",
     "price": 420000,
+    "salePrice": null,
+    "saleEndsOn": null,
     "stockQuantity": 25,
     "unit": "túi",
     "description": "Dành cho chó nhỏ trưởng thành",
@@ -131,6 +133,7 @@ Lấy thông tin người dùng đang đăng nhập từ token.
     "version": 0
   }
   ```
+  > `salePrice` là giá giảm (thấp hơn `price`), `saleEndsOn` là ngày cuối còn giảm. `null` là không giảm / không có ngày kết thúc, nên khi `PUT` phải gửi lại giá đang có. Response có thêm `sellingPrice` là giá bán lúc này.
   > `imageUrl` khi `PUT`: `null` = giữ ảnh cũ, chuỗi rỗng = xóa ảnh.
   > Khi `PUT`, gửi kèm `version` hiện tại của sản phẩm. Nếu có người khác đã cập nhật trước đó, server trả về `409 Conflict`.
 
@@ -162,7 +165,7 @@ Lấy lịch sử biến động kho.
 ### 3.5. Bán hàng POS & Hóa đơn (`/orders` – UC-05, UC-07)
 
 #### `POST /api/orders/checkout` *(CASHIER+)*
-Thanh toán giỏ hàng POS trong **một transaction duy nhất**: trừ kho chống âm, tạo hóa đơn + chi tiết, ghi lịch sử kho `SALE`, cộng điểm thưởng cho khách hàng (nếu có).
+Thanh toán giỏ hàng POS trong **một transaction duy nhất**: trừ kho chống âm, tạo hóa đơn + chi tiết, ghi lịch sử kho `SALE`, trừ điểm đã đổi và cộng điểm mới cho khách hàng (nếu có).
 - **Request:**
   ```json
   {
@@ -180,8 +183,12 @@ Thanh toán giỏ hàng POS trong **một transaction duy nhất**: trừ kho ch
   - `customerId`: `null` nếu là khách lẻ.
   - `paymentMethod`: `CASH` | `QR` | `CARD`.
   - `requestId` *(tùy chọn, tối đa 64 ký tự)*: mã client sinh cho mỗi lần thanh toán. Gửi lại cùng mã trong 15 phút thì nhận lại hóa đơn cũ, không bán hai lần.
-  - `code`, `expectedTotal` *(tùy chọn)*: `code` và `amount` nhận từ `POST /api/orders/qr`. Tổng tiền đã khác `expectedTotal` (giá vừa đổi) thì trả `409`.
-- **Response `201 Created`:** đối tượng `Order` đầy đủ kèm danh sách `items`.
+  - `discount`: phần thu ngân tự giảm, chưa gồm mã khuyến mãi và điểm.
+  - `voucherCode` *(tùy chọn)*: mã khuyến mãi. Mã không dùng được thì trả `404` hoặc `409` kèm lý do, không bán.
+  - `pointsUsed` *(tùy chọn)*: số điểm khách đổi, là bội số của `redeemStep`. Cần `customerId`. Khách không đủ điểm thì trả `409`.
+  - `code` *(tùy chọn)*: mã hóa đơn nhận từ `POST /api/orders/qr`.
+  - `expectedTotal` *(tùy chọn)*: số tiền đã báo khách. Tổng tiền đã khác số này (giá hoặc khuyến mãi vừa đổi) thì trả `409`.
+- **Response `201 Created`:** đối tượng `Order` đầy đủ kèm danh sách `items`. `discount` là tổng các khoản giảm, trong đó có `voucherDiscount` và `pointsDiscount`; `pointsEarned` là điểm hóa đơn đang cộng cho khách.
 
 #### `GET /api/orders` *(CASHIER+)*
 Tra cứu danh sách hóa đơn.
@@ -195,7 +202,7 @@ Tra cứu danh sách hóa đơn.
 Xem chi tiết hóa đơn kèm danh sách `items`.
 
 #### `PUT /api/orders/{id}/status` *(CASHIER+)*
-Đổi trạng thái theo thứ tự `PENDING → CONFIRMED → SHIPPING → PAID`, được bỏ qua bước giữa. `→ PAID` cộng điểm cho khách. `→ CANCELLED` (từ mọi bước) hoàn lại tồn kho và ghi lịch sử kho. Đi lùi hoặc đổi đơn đã hủy trả `409 Conflict`.
+Đổi trạng thái theo thứ tự `PENDING → CONFIRMED → SHIPPING → PAID`, được bỏ qua bước giữa. `→ PAID` cộng điểm cho khách. `→ CANCELLED` (từ mọi bước) hoàn lại tồn kho, trả lại điểm đã đổi, thu lại điểm đã tích và ghi lịch sử kho. Đi lùi hoặc đổi đơn đã hủy trả `409 Conflict`.
 - `reason` *(tùy chọn, tối đa 200 ký tự)*: lý do hủy, ghi vào lịch sử kho; với đơn online thì khách xem được.
 - **Request:**
   ```json
@@ -203,7 +210,7 @@ Xem chi tiết hóa đơn kèm danh sách `items`.
   ```
 
 #### `POST /api/orders/{id}/returns` *(CASHIER+)*
-Khách trả một phần hoặc toàn bộ hàng của hóa đơn `PAID`: hoàn kho, trừ lại điểm, ghi tiền hoàn. Hóa đơn giữ nguyên `finalAmount`, phần đã hoàn nằm ở `refundedAmount`, `returns` và `items[].returnedQuantity`.
+Khách trả một phần hoặc toàn bộ hàng của hóa đơn `PAID`: hoàn kho, trả lại điểm đã đổi và thu lại điểm đã tích theo phần hàng trả, ghi tiền hoàn. Hóa đơn giữ nguyên `finalAmount`, phần đã hoàn nằm ở `refundedAmount`, `returns` và `items[].returnedQuantity`.
 - **Request:** `{ "items": [{ "productId": 1, "quantity": 1 }], "refundMethod": "CASH", "reason": "Sai loại", "requestId": "..." }`, `refundMethod` là `CASH` hoặc `TRANSFER`.
 - **Response:** `201 Created` với hóa đơn sau khi trả. Trả quá số đã mua, hoặc hóa đơn chưa thanh toán / đã hủy thì `409`.
 - Giảm giá của hóa đơn được chia theo giá trị hàng, làm tròn tới 1.000 đ; trả hết thì tổng hoàn đúng bằng số đã thu. Phí giao hàng không hoàn.
@@ -242,6 +249,10 @@ Xóa mềm (ẩn) hóa đơn. Trả `204 No Content`. Đơn online chưa xong tr
 | `POST` | `/api/customers` | `CASHIER` | Tạo khách hàng (`201 Created`) |
 | `PUT` | `/api/customers/{id}` | `CASHIER` | Cập nhật thông tin khách |
 | `DELETE` | `/api/customers/{id}` | `CASHIER` | Xóa mềm khách (`204 No Content`) |
+| `GET` | `/api/customers/{id}/history` | `CASHIER` | `orders` và `points` (mỗi loại tối đa 100 dòng mới nhất) |
+| `GET` | `/api/customers/loyalty` | `CASHIER` | Luật điểm: `vndPerPoint`, `pointValue`, `redeemStep`, `tiers` |
+
+Khách trả về có thêm `loyaltyPoints`, `totalSpent` (tiền hàng đã thực trả) và `tier` (hạng), do backend tính.
 
 - **Request body (`POST` / `PUT`):**
   ```json
@@ -252,6 +263,18 @@ Xóa mềm (ẩn) hóa đơn. Trả `204 No Content`. Đơn online chưa xong tr
     "address": "Hà Đông, Hà Nội"
   }
   ```
+
+---
+
+#### Mã khuyến mãi `/api/vouchers`
+
+| Method | Path | Quyền | Mô tả |
+|---|---|---|---|
+| `GET` | `/api/vouchers` | `MANAGER` | Mọi mã, `used` là số đơn chưa hủy đang dùng mã |
+| `POST` / `PUT` / `DELETE` | `/api/vouchers`, `/api/vouchers/{id}` | `MANAGER` | Thêm, sửa, xóa mềm |
+| `GET` | `/api/vouchers/check?code=&customerId=` | `CASHIER` | Mã còn dùng được không. Đơn tối thiểu chỉ xét khi bán |
+
+- **Request body:** `{ "code": "TET15", "name": "Tết", "kind": "PERCENT", "value": 15, "maxDiscount": 60000, "minOrder": 300000, "startsOn": null, "endsOn": "2027-02-10", "maxUses": 100, "maxUsesPerCustomer": 1, "active": true }`. `kind` là `PERCENT` hoặc `AMOUNT`; các giới hạn `null` là không giới hạn.
 
 ---
 
@@ -343,9 +366,10 @@ Thống kê doanh thu từ các hóa đơn `PAID` chưa bị xóa, theo ngày th
 
 | Method | Path | Quyền | Mô tả |
 |---|---|---|---|
-| `GET` | `/api/shop/products` | Công khai | Sản phẩm đang bán. `available` tối đa 20, không lộ tồn kho thật |
+| `GET` | `/api/shop/products` | Công khai | Sản phẩm đang bán. `available` tối đa 20, không lộ tồn kho thật. `price` là giá bán lúc này, `originalPrice` chỉ có khi đang giảm |
 | `GET` | `/api/shop/shipping` | Công khai | Phí giao hàng: `fee`, và `freeFrom` là tiền hàng được miễn phí (`null` nếu không miễn) |
-| `POST` | `/api/shop/orders` | Công khai | Đặt hàng, tạo đơn `PENDING` và giữ hàng (`201 Created`) |
+| `GET` | `/api/shop/voucher?code=` | Công khai | Xem trước mã khuyến mãi, không lộ số lượt |
+| `POST` | `/api/shop/orders` | Công khai | Đặt hàng (`voucherCode` tùy chọn), tạo đơn `PENDING` và giữ hàng (`201 Created`) |
 | `GET` | `/api/shop/orders/{token}` | Ai có mã theo dõi | Xem đơn |
 | `POST` | `/api/shop/orders/{token}/cancel` | Ai có mã theo dõi | Hủy đơn còn `PENDING`, hoàn kho |
 | `GET` | `/api/online-orders` | `CASHIER` | Tối đa 200 đơn online theo `?status=` (`OPEN` là mọi đơn chưa xong), đơn chưa xong cũ nhất lên đầu |

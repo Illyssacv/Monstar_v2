@@ -454,6 +454,10 @@
     -fx-font-weight: bold;
 }
 
+.old-price > .text {
+    -fx-strikethrough: true;
+}
+
 .stat-value {
     -fx-font-size: 22px;
     -fx-font-weight: bold;

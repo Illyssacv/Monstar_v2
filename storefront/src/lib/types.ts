@@ -8,13 +8,25 @@ export interface Product {
   categoryId: number
   categoryName: string
   name: string
+  /** Giá bán lúc này. */
   price: number
+  /** Giá gốc, chỉ có khi đang giảm giá. */
+  originalPrice: number | null
   available: number
   unit: string
   description: string | null
   imageUrl: string | null
   /** Bán nhiều nhất trong 30 ngày qua. */
   bestSeller: boolean
+}
+
+export interface Voucher {
+  code: string
+  name: string
+  kind: 'PERCENT' | 'AMOUNT'
+  value: number
+  maxDiscount: number | null
+  minOrder: number
 }
 
 export interface ShippingPolicy {
@@ -40,6 +52,8 @@ export interface Order {
   address: string
   note: string | null
   paymentMethod: PaymentMethod
+  voucherCode: string | null
+  discount: number
   shippingFee: number
   finalAmount: number
   createdAt: string

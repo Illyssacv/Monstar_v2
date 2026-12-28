@@ -363,6 +363,11 @@ input[readonly] { background: none; color: var(--text-secondary); }
 .field > input, .field > textarea, .field > select { width: 100%; }
 .field-label { padding: 0; font-size: 13px; font-weight: 500; }
 legend.field-label { margin-bottom: 5px; }
+/* Nút nhỏ nằm ở cuối ô nhập */
+.input-action { position: relative; display: grid; }
+.input-action .link { position: absolute; inset: 0 10px 0 auto; font-size: 13px; }
+.input-action input { appearance: textfield; }
+.code-input { text-transform: uppercase; }
 .field-hint { color: var(--text-secondary); font-size: 12px; }
 
 .form-grid {
@@ -499,6 +504,7 @@ legend.field-label { margin-bottom: 5px; }
 }
 
 .dialog-small { width: min(420px, calc(100vw - 32px)); }
+.dialog-large { width: min(760px, calc(100vw - 32px)); }
 .dialog::backdrop { background: rgb(17 16 15 / 60%); }
 .dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 16px 0 20px; }
 .dialog-body { display: flex; flex-direction: column; gap: 14px; padding: 14px 20px 20px; overflow-wrap: anywhere; }

@@ -149,11 +149,15 @@ h2 { font-size: 20px; font-weight: 700; letter-spacing: -0.01em; line-height: 1.
 
 .media { position: relative; aspect-ratio: 4 / 3; overflow: hidden; background: radial-gradient(circle at 50% 46%, var(--media-light), var(--bg-elevated) 72%); }
 .media svg, .media img { display: block; width: 100%; height: 100%; object-fit: cover; }
-.badge { position: absolute; top: 12px; left: 12px; padding: 3px 11px; border-radius: 13px; background: linear-gradient(var(--accent-soft), var(--accent-soft)) var(--bg-surface); color: var(--accent-soft-text); font-size: 13px; font-weight: 600; }
+.badges { position: absolute; top: 12px; left: 12px; display: flex; gap: 6px; }
+.badge { padding: 3px 11px; border-radius: 13px; background: linear-gradient(var(--accent-soft), var(--accent-soft)) var(--bg-surface); color: var(--accent-soft-text); font-size: 13px; font-weight: 600; }
+.badge-sale { background: #b91c1c; color: #fff; }
 .badge-out { background: linear-gradient(var(--danger-soft), var(--danger-soft)) var(--bg-surface); color: var(--danger-text); }
 .price { color: var(--accent-text); font-size: 19px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.3; white-space: nowrap; }
 .price small { color: var(--text-secondary); font-size: 14px; font-weight: 400; }
+.price s { display: block; color: var(--text-secondary); font-size: 14px; font-weight: 400; }
 .price-large { font-size: 28px; }
+.price-large s { font-size: 17px; }
 
 /* ---------- Nút ---------- */
 .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 8px 22px; border: 1px solid transparent; border-radius: 26px; background: none; font-weight: 600; text-align: center; text-decoration: none; transition: background 0.15s, border-color 0.15s; }
@@ -235,6 +239,13 @@ dd, .line-sum, .mini-lines span:last-child { font-variant-numeric: tabular-nums;
 .status-confirmed, .status-shipping { background: var(--accent-soft); color: var(--accent-soft-text); }
 .totals { display: flex; flex-direction: column; gap: 8px; }
 
+.voucher { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; border: 1px dashed var(--accent-bg); border-radius: 12px; }
+.voucher small { display: block; color: var(--text-secondary); font-size: 14px; }
+.voucher-form { display: flex; gap: 8px; }
+.voucher-form input { flex: 1; min-width: 0; text-transform: uppercase; }
+.voucher-form input::placeholder { text-transform: none; }
+.voucher-error { margin-top: 6px; color: var(--danger-text); font-size: 14px; }
+
 .progress { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
 .progress li { display: flex; flex-direction: column; gap: 2px; padding-top: 12px; border-top: 5px solid var(--border-strong); color: var(--text-secondary); font-size: 15px; }
 .progress .is-done { border-color: var(--accent-bg); color: var(--text-primary); font-weight: 600; }
@@ -295,7 +306,8 @@ dialog p { margin: 10px 0 22px; }
   .chips { gap: 8px; }
   .chips button { padding: 0 14px; }
   .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-  .badge { top: 8px; left: 8px; padding: 1px 9px; font-size: 12px; }
+  .badges { top: 8px; left: 8px; gap: 4px; }
+  .badge { padding: 1px 9px; font-size: 12px; }
   .product-info { padding: 12px; }
   .product-row { flex-wrap: wrap; }
   .two-col > .lines { padding: 0 16px; }

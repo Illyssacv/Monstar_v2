@@ -159,7 +159,7 @@ frontend/src/        ── WEB NHÂN VIÊN (React + TypeScript + Vite)
   api/                 types.ts (kiểu dữ liệu API), client.ts (fetch + Bearer, xử lý 401), useApi.ts (GET + tải lại), live.ts (nhận SSE)
   auth/                phiên đăng nhập, thứ bậc vai trò
   components/          AppShell (sidebar theo quyền), DataTable, Dialog, thông báo, biểu đồ
-  pages/               LoginPage + 9 màn hình *Page (tương ứng *View bên JavaFX) + OnlineOrdersPage
+  pages/               LoginPage + 9 màn hình *Page (tương ứng *View bên JavaFX) + OnlineOrdersPage, VouchersPage
 storefront/src/      ── WEB KHÁCH HÀNG (React + TypeScript + Vite): sản phẩm, giỏ hàng, đặt hàng, theo dõi đơn
 ```
 
@@ -189,15 +189,37 @@ Hủy / xóa hóa đơn, thêm / sửa / xóa sản phẩm (kèm giá cũ → m�
 
 ### Bán hàng (POS checkout) – một transaction
 
-1. Thu ngân quét barcode/chọn sản phẩm → giỏ hàng, chọn khách, giảm giá, phương thức CASH/QR/CARD.
+1. Thu ngân quét barcode/chọn sản phẩm → giỏ hàng, chọn khách, mã khuyến mãi, điểm, giảm giá, phương thức CASH/QR/CARD.
 2. `POST /api/orders/checkout`.
 3. `OrderService.checkout` trong **một transaction**:
    1. Trừ kho từng sản phẩm bằng `UPDATE … WHERE stock_quantity >= qty` — thiếu hàng ⇒ rollback toàn bộ.
    2. Ghi `orders` + `order_details`.
-   3. Ghi `inventory_transactions` loại `SALE`, cộng điểm cho khách.
+   3. Ghi `inventory_transactions` loại `SALE`, trừ điểm đã đổi, cộng điểm mới cho khách.
 4. Client gửi kèm `requestId`. Mạng rớt rồi bấm lại thì backend nhận ra mã cũ và trả hóa đơn đã tạo, không bán hai lần.
 5. Hủy hóa đơn (`PUT /api/orders/{id}/status`) ⇒ hoàn kho, ghi phiếu `ADJUST`.
 6. Trả vài món (`POST /api/orders/{id}/returns`) ⇒ hoàn kho, hoàn tiền, trừ điểm cho đúng các món đó. Giảm giá chia theo giá trị hàng.
+
+### Khách hàng thân thiết
+
+- **Tích điểm:** mỗi 10.000 đ tiền hàng thực trả được 1 điểm, nhân hệ số của hạng khách đang có lúc mua. Đơn online được tích khi hoàn tất.
+- **Đổi điểm:** 1 điểm = 100 đ (`loyalty.point-value`, `0` là tắt), dùng theo bội số 10 điểm để tiền giảm chẵn nghìn. Chỉ đổi ở quầy, vì số điện thoại khách nhập trên web chưa được xác minh.
+- **Hạng:** tính lại mỗi lần từ tổng tiền hàng khách đã thực trả, nên trả hàng hoặc hủy hóa đơn thì hạng tự đổi theo.
+
+  | Hạng (`loyalty.tiers`) | Tổng chi tiêu từ | Hệ số điểm |
+  |---|---|---|
+  | Thành viên | 0 đ | × 1 |
+  | Bạc | 2.000.000 đ | × 1,2 |
+  | Vàng | 5.000.000 đ | × 1,5 |
+  | Kim cương | 15.000.000 đ | × 2 |
+
+- **Hủy hóa đơn** trả lại đúng số điểm đã đổi và thu lại điểm đã tích. **Trả vài món** thì cả hai chia theo giá trị hàng trả.
+- Điểm không bao giờ âm: khách đã tiêu hết điểm rồi mới trả hàng thì chỉ thu lại được phần còn. Mọi thay đổi nằm trong `point_entries`, xem ở nút **Lịch sử** của màn hình Khách hàng.
+
+### Mã khuyến mãi và giá giảm
+
+- **Mã khuyến mãi:** quản lý tạo ở **Khuyến mãi** trên web nhân viên: giảm theo % (làm tròn xuống 1.000 đ, chặn mức tối đa) hoặc số tiền cố định, kèm thời hạn, đơn tối thiểu, tổng số lượt và số lượt mỗi khách. Mã dùng được cả ở quầy và web khách, mỗi đơn một mã, cộng được với điểm và ô giảm giá.
+- Số lượt đếm từ các đơn chưa hủy, nên hủy đơn là trả lại lượt. Backend khóa mã trong lúc bán nên hai đơn cùng lúc không vượt giới hạn.
+- **Giá giảm:** đặt trong form sản phẩm, có thể kèm ngày kết thúc. Hết ngày đó giá tự về như cũ. Web khách hiện giá gốc gạch ngang và số % giảm.
 
 ### Chuyển khoản VietQR
 
@@ -305,14 +327,16 @@ Tiền tố `/api`. Cột quyền là vai trò tối thiểu.
 | | `POST /orders/{id}/returns`, `POST /orders/qr`, `GET /orders/{id}/qr`, `GET /shop-info` | CASHIER |
 | | `DELETE /orders/{id}` (xóa mềm) | MANAGER |
 | Ca thu ngân | `GET/POST /cash-shifts`, `GET /cash-shifts/current`, `POST /cash-shifts/{id}/close` | CASHIER |
-| Khách hàng | `GET/POST /customers`, `GET/PUT/DELETE /customers/{id}` | CASHIER |
+| Khách hàng | `GET/POST /customers`, `GET/PUT/DELETE /customers/{id}`, `GET /customers/{id}/history`, `GET /customers/loyalty` | CASHIER |
+| Khuyến mãi | `GET /vouchers/check` | CASHIER |
+| | `GET/POST /vouchers`, `PUT/DELETE /vouchers/{id}` | MANAGER |
 | Nhân viên | `GET/POST /employees`, `GET/PUT/DELETE /employees/{id}` | MANAGER |
 | Chấm công | `POST /attendance/scan` | ASSISTANT |
 | | `GET /attendance` | MANAGER |
 | Lịch làm | `GET /shift-types`, `GET /schedules` | ASSISTANT |
 | | `POST /schedules`, `DELETE /schedules/{id}` | MANAGER |
 | Báo cáo | `GET /reports/sales` | MANAGER |
-| Web khách | `GET /shop/products`, `GET /shop/shipping`, `POST /shop/orders`, `GET /shop/orders/{token}`, `POST /shop/orders/{token}/cancel` | công khai |
+| Web khách | `GET /shop/products`, `GET /shop/shipping`, `GET /shop/voucher`, `POST /shop/orders`, `GET /shop/orders/{token}`, `POST /shop/orders/{token}/cancel` | công khai |
 | Đơn online | `GET /online-orders`, `/online-orders/{id}`, `PUT /online-orders/{id}/shipment`, `POST /online-orders/{id}/shipment/refresh`, `POST /online-orders/{id}/updates` | CASHIER |
 | Hãng vận chuyển | `GET /carriers` | CASHIER |
 | | `POST /carriers/ghtk/webhook?hash=` | GHTK gọi, cần mã bảo mật |
@@ -322,16 +346,16 @@ Lỗi luôn trả `{"error": "..."}`. Lỗi ràng buộc DB: trùng → `409`, s
 
 ## 5. Màn hình
 
-Bản web nhân viên có đủ các màn hình này với tên `*Page` thay cho `*View`, thêm `OnlineOrdersPage` để xử lý đơn khách đặt trên web.
+Bản web nhân viên có đủ các màn hình này với tên `*Page` thay cho `*View`, thêm `OnlineOrdersPage` để xử lý đơn khách đặt trên web và `VouchersPage` để quản lý mã khuyến mãi.
 
 | Màn hình | Use case | Chức năng |
 |---|---|---|
 | `ProductsView` | UC-02, UC-09 | Tìm/lọc, cảnh báo tồn thấp, CRUD (Manager) |
 | `CategoriesView` | UC-03 | CRUD danh mục (Manager) |
 | `InventoryView` | UC-08 | Nhập/xuất/kiểm kê, hàng sắp hết (≤ 10), lịch sử kho |
-| `PosView` | UC-05 | Quét barcode, giỏ hàng, khách hàng, giảm giá, thanh toán |
+| `PosView` | UC-05 | Quét barcode, giỏ hàng, khách hàng, mã khuyến mãi, đổi điểm, giảm giá, thanh toán |
 | `OrdersView` | UC-07 | Lọc, xem chi tiết, hoàn tất / hủy đơn online, hủy (hoàn kho), xóa mềm |
-| `CustomersView` | UC-06 | CRUD, điểm thưởng |
+| `CustomersView` | UC-06 | CRUD, hạng, điểm, lịch sử mua hàng và lịch sử điểm |
 | `AttendanceView` | – | Quét thẻ, lịch 7 ngày, phân ca, bảng chấm công |
 | `EmployeesView` | UC-04 | Tài khoản, đổi mật khẩu/mã thẻ, khóa tài khoản |
 | `ReportsView` | UC-01 | KPI, biểu đồ doanh thu theo ngày, top sản phẩm |
@@ -342,7 +366,7 @@ Bản web nhân viên có đủ các màn hình này với tên `*Page` thay cho
 .\mvnw.cmd test
 ```
 
-Các test có dùng database (`SalesConcurrencyTest`, `CarrierSyncTest`, `AccountAndAuditTest`) cần PostgreSQL thật nên mặc định bị bỏ qua. Để chạy, đặt `TEST_DB_URL` trước; test tạo một schema riêng rồi xóa đi, không đụng tới bảng đang có:
+Các test có dùng database (`SalesConcurrencyTest`, `CarrierSyncTest`, `AccountAndAuditTest`, `PaymentTest`, `LoyaltyTest`) cần PostgreSQL thật nên mặc định bị bỏ qua. Để chạy, đặt `TEST_DB_URL` trước; test tạo một schema riêng rồi xóa đi, không đụng tới bảng đang có:
 
 ```powershell
 $env:TEST_DB_URL = "jdbc:postgresql://localhost:5432/pet_shop_db"

@@ -9,6 +9,7 @@ import {
   ReceiptText,
   ShoppingCart,
   Tags,
+  TicketPercent,
   Users,
   Wallet,
   Warehouse,
@@ -27,6 +28,7 @@ import OrdersPage from './pages/OrdersPage'
 import PosPage from './pages/PosPage'
 import ProductsPage from './pages/ProductsPage'
 import ReportsPage from './pages/ReportsPage'
+import VouchersPage from './pages/VouchersPage'
 
 interface Screen {
   path: string
@@ -37,7 +39,7 @@ interface Screen {
   page: ComponentType
 }
 
-/** Nguồn duy nhất cho menu sidebar, route và quyền tối thiểu (khớp MainShell.java, thêm Đơn online và Nhật ký). */
+/** Nguồn duy nhất cho menu sidebar, route và quyền tối thiểu (khớp MainShell.java, thêm Đơn online, Khuyến mãi và Nhật ký). */
 export const SCREENS: Screen[] = [
   { path: '/products', label: 'Sản phẩm', role: 'ASSISTANT', icon: Package, page: ProductsPage },
   { path: '/categories', label: 'Danh mục', role: 'MANAGER', icon: Tags, page: CategoriesPage },
@@ -47,6 +49,7 @@ export const SCREENS: Screen[] = [
   { path: '/online-orders', label: 'Đơn online', role: 'CASHIER', icon: Globe, page: OnlineOrdersPage },
   { path: '/orders', label: 'Hóa đơn', role: 'CASHIER', icon: ReceiptText, page: OrdersPage },
   { path: '/customers', label: 'Khách hàng', role: 'CASHIER', icon: Users, page: CustomersPage },
+  { path: '/vouchers', label: 'Khuyến mãi', role: 'MANAGER', icon: TicketPercent, page: VouchersPage },
   { path: '/attendance', label: 'Chấm công & Lịch', role: 'ASSISTANT', icon: Clock, page: AttendancePage },
   { path: '/employees', label: 'Nhân viên', role: 'MANAGER', icon: IdCard, page: EmployeesPage },
   { path: '/reports', label: 'Báo cáo', role: 'MANAGER', icon: ChartColumn, page: ReportsPage },

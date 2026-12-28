@@ -1,4 +1,6 @@
 import type { OnlineOrderDetail, Order, OrderItem, PaymentQr } from '../api/types'
+import { discountRows } from './discount'
+import { number } from './format'
 import { PAYMENT_LABELS } from './labels'
 
 export interface Receipt {
@@ -19,11 +21,12 @@ export interface Receipt {
 
 export function orderReceipt(o: Order): Receipt {
   const totals: Receipt['totals'] = [['Tiền hàng', o.totalAmount]]
-  if (o.discount > 0) totals.push(['Giảm giá', -o.discount])
+  for (const [label, amount] of discountRows(o)) totals.push([label, -amount])
   if (o.shippingFee > 0) totals.push(['Phí giao hàng', o.shippingFee])
   if (o.refundedAmount > 0) totals.push(['Đã hoàn trả', -o.refundedAmount])
   const people: Receipt['people'] = [['Thu ngân', o.employeeName]]
   if (o.customerName) people.push(['Khách hàng', o.customerName])
+  if (o.pointsEarned > 0) people.push(['Điểm tích được', number(o.pointsEarned)])
   people.push(['Thanh toán', PAYMENT_LABELS[o.paymentMethod]])
   return {
     title: 'Hóa đơn bán hàng',
@@ -53,7 +56,8 @@ export function deliveryReceipt(o: OnlineOrderDetail, qr?: PaymentQr): Receipt {
     ],
     items: o.items,
     totals: [
-      ['Tiền hàng', o.finalAmount - o.shippingFee],
+      ['Tiền hàng', o.finalAmount - o.shippingFee + o.discount],
+      ...(o.discount > 0 ? [[`Mã ${o.voucherCode}`, -o.discount] as [string, number]] : []),
       ['Phí giao hàng', o.shippingFee],
     ],
     finalLabel: paid ? 'Đã thu' : 'Cần thu',

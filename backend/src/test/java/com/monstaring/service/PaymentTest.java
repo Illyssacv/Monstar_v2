@@ -259,11 +259,11 @@ class PaymentTest extends DatabaseTest {
     }
 
     private int online(String phone) throws Exception {
-        return shop.placeOrder(new ShopOrderRequest("Khách", phone, "1 Đường A", null, "CASH", null, List.of(line(PRODUCT, 1)), null)).orderId();
+        return shop.placeOrder(new ShopOrderRequest("Khách", phone, "1 Đường A", null, "CASH", null, List.of(line(PRODUCT, 1)), null, null)).orderId();
     }
 
     private static CheckoutRequest request(String method, int discount, String code, BigDecimal expected, CheckoutRequest.Line... lines) {
-        return new CheckoutRequest(CUSTOMER, List.of(lines), new BigDecimal(discount), method, null, null, code, expected);
+        return new CheckoutRequest(CUSTOMER, List.of(lines), new BigDecimal(discount), method, null, null, code, expected, null, null);
     }
 
     private static CheckoutRequest.Line line(int product, int quantity) { return new CheckoutRequest.Line(product, quantity); }

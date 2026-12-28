@@ -14,8 +14,15 @@ export function ProductImage({ product, badge }: { product: Product; badge?: boo
       ) : (
         <ProductArt product={product} />
       )}
-      {badge && product.available === 0 && <span className="badge badge-out">Hết hàng</span>}
-      {badge && product.available > 0 && product.bestSeller && <span className="badge">Bán chạy</span>}
+      {badge && (
+        <div className="badges">
+          {product.available === 0 && <span className="badge badge-out">Hết hàng</span>}
+          {product.available > 0 && product.originalPrice !== null && (
+            <span className="badge badge-sale">-{Math.max(1, Math.floor(100 - (product.price * 100) / product.originalPrice))}%</span>
+          )}
+          {product.available > 0 && product.bestSeller && <span className="badge">Bán chạy</span>}
+        </div>
+      )}
     </div>
   )
 }

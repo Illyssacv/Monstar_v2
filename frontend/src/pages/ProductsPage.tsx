@@ -7,8 +7,8 @@ import { useAuth } from '../auth/AuthContext'
 import { DataTable, type Column } from '../components/DataTable'
 import { FormDialog } from '../components/Dialog'
 import { useFeedback } from '../components/FeedbackContext'
-import { Field, LoadError, MoneyInput, PageHeader, RowActions } from '../components/ui'
-import { money, number, parseMoney, trimToNull } from '../lib/format'
+import { Field, LoadError, MoneyInput, PageHeader, Price, RowActions } from '../components/ui'
+import { number, parseMoney, trimToNull } from '../lib/format'
 import { LOW_STOCK } from '../lib/labels'
 
 interface FormFields {
@@ -16,6 +16,8 @@ interface FormFields {
   name: string
   barcode: string
   price: string
+  salePrice: string
+  saleEndsOn: string
   stockQuantity: string // chỉ có khi thêm mới
   unit: string
   description: string
@@ -46,6 +48,8 @@ export default function ProductsPage() {
       name: values.name.trim(),
       barcode: trimToNull(values.barcode),
       price: parseMoney(values.price),
+      salePrice: values.salePrice.trim() ? parseMoney(values.salePrice) : null,
+      saleEndsOn: trimToNull(values.saleEndsOn),
       stockQuantity: isNew ? Number(values.stockQuantity) : editing.stockQuantity,
       unit: trimToNull(values.unit) ?? 'cái',
       description: trimToNull(values.description),
@@ -78,7 +82,7 @@ export default function ProductsPage() {
     { header: 'Tên sản phẩm', cell: (p) => <span className="strong">{p.name}</span> },
     { header: 'Danh mục', cell: (p) => p.categoryName },
     { header: 'Barcode', cell: (p) => p.barcode, nowrap: true },
-    { header: 'Giá bán', cell: (p) => money(p.price), numeric: true },
+    { header: 'Giá bán', cell: (p) => <Price of={p} />, numeric: true, nowrap: true },
     {
       header: 'Tồn kho',
       numeric: true,
@@ -174,6 +178,12 @@ export default function ProductsPage() {
           </Field>
           <Field label="Đơn vị">
             <input name="unit" defaultValue={editing.unit ?? 'cái'} />
+          </Field>
+          <Field label="Giá giảm (đ)" hint="Để trống là bán giá thường">
+            <MoneyInput name="salePrice" defaultValue={editing.salePrice ?? ''} />
+          </Field>
+          <Field label="Giảm tới hết ngày" hint="Để trống là giảm tới khi bạn gỡ">
+            <input name="saleEndsOn" type="date" defaultValue={editing.saleEndsOn ?? ''} />
           </Field>
           {editing.id ? (
             <Field label="Tồn kho" hint="Đổi tồn kho bằng phiếu ở màn hình Kho hàng">

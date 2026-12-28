@@ -248,6 +248,12 @@ export default function OnlineOrdersPage() {
               <dl className="totals">
                 <dt>Thu khi giao</dt>
                 <dd>{PAYMENT_LABELS[selected.paymentMethod]}</dd>
+                {selected.discount > 0 && (
+                  <>
+                    <dt>Mã {selected.voucherCode}</dt>
+                    <dd>-{money(selected.discount)}</dd>
+                  </>
+                )}
                 <dt>Phí giao hàng</dt>
                 <dd>{selected.shippingFee > 0 ? money(selected.shippingFee) : 'Miễn phí'}</dd>
                 <dt className="total-big">Thành tiền</dt>

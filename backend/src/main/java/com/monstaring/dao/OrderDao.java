@@ -1,5 +1,6 @@
 package com.monstaring.dao;
 
+import com.monstaring.loyalty.Loyalty;
 import com.monstaring.model.Order;
 import com.monstaring.model.OrderItem;
 import com.monstaring.model.OrderStatus;
@@ -22,11 +23,13 @@ public class OrderDao {
             SELECT o.id, o.code, o.customer_id, cu.full_name AS customer_name, o.employee_id,
                    e.full_name AS employee_name, o.total_amount, o.discount, o.final_amount,
                    o.final_amount - o.total_amount + o.discount AS shipping_fee,
+                   v.code AS voucher_code, o.voucher_discount, o.points_used, o.points_discount, o.point_rate,
                    (SELECT COALESCE(sum(r.refund_amount), 0) FROM order_returns r WHERE r.order_id = o.id) AS refunded_amount,
                    o.payment_method, o.status, o.note, o.created_at, e.username = 'online-shop' AS online
             FROM orders o
             JOIN employees e ON e.id = o.employee_id
             LEFT JOIN customers cu ON cu.id = o.customer_id
+            LEFT JOIN vouchers v ON v.id = o.voucher_id
             WHERE o.deleted = FALSE
             """;
 
@@ -35,26 +38,39 @@ public class OrderDao {
 
     private final ReturnDao returnDao;
 
-    public OrderDao(ReturnDao returnDao) { this.returnDao = returnDao; }
+    private final Loyalty loyalty;
+
+    public OrderDao(ReturnDao returnDao, Loyalty loyalty) {
+        this.returnDao = returnDao;
+        this.loyalty = loyalty;
+    }
+
+    /** Các khoản giảm của một đơn, {@code total} là tổng. */
+    public record Discounts(BigDecimal total, Integer voucherId, BigDecimal voucher, int pointsUsed, BigDecimal points) {}
 
     public int insertOrder(Connection c, String code, Integer customerId, int employeeId, BigDecimal total,
-                           BigDecimal discount, BigDecimal finalAmount, String paymentMethod, String status, String note)
+                           Discounts discounts, BigDecimal pointRate, BigDecimal finalAmount, String paymentMethod, String status, String note)
             throws SQLException {
         String sql = """
                 INSERT INTO orders (code, customer_id, employee_id, total_amount, discount, final_amount,
-                                    payment_method, status, note)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id
+                                    payment_method, status, note, voucher_id, voucher_discount, points_used, points_discount, point_rate)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id
                 """;
         try (PreparedStatement ps = c.prepareStatement(sql)) {
             ps.setString(1, code);
             ps.setObject(2, customerId, Types.INTEGER);
             ps.setInt(3, employeeId);
             ps.setBigDecimal(4, total);
-            ps.setBigDecimal(5, discount);
+            ps.setBigDecimal(5, discounts.total());
             ps.setBigDecimal(6, finalAmount);
             ps.setString(7, paymentMethod);
             ps.setString(8, status);
             ps.setString(9, note);
+            ps.setObject(10, discounts.voucherId(), Types.INTEGER);
+            ps.setBigDecimal(11, discounts.voucher());
+            ps.setInt(12, discounts.pointsUsed());
+            ps.setBigDecimal(13, discounts.points());
+            ps.setBigDecimal(14, pointRate);
             try (ResultSet rs = ps.executeQuery()) {
                 rs.next();
                 return rs.getInt(1);
@@ -100,6 +116,28 @@ public class OrderDao {
                 while (rs.next()) list.add(map(rs));
                 return list;
             }
+        }
+    }
+
+    /** Mới nhất trước. */
+    public List<Order> findByCustomer(Connection c, int customerId, int limit) throws SQLException {
+        try (PreparedStatement ps = c.prepareStatement(SELECT + " AND o.customer_id = ? ORDER BY o.created_at DESC, o.id DESC LIMIT ?")) {
+            ps.setInt(1, customerId);
+            ps.setInt(2, limit);
+            try (ResultSet rs = ps.executeQuery()) {
+                List<Order> list = new ArrayList<>();
+                while (rs.next()) list.add(map(rs));
+                return list;
+            }
+        }
+    }
+
+    /** Ghi hệ số tích điểm lúc đơn online hoàn tất. Gọi cùng transaction với việc đổi sang PAID vì báo cáo lấy ngày theo updated_at. */
+    public void setPointRate(Connection c, int id, BigDecimal rate) throws SQLException {
+        try (PreparedStatement ps = c.prepareStatement("UPDATE orders SET point_rate = ? WHERE id = ?")) {
+            ps.setBigDecimal(1, rate);
+            ps.setInt(2, id);
+            ps.executeUpdate();
         }
     }
 
@@ -183,6 +221,8 @@ public class OrderDao {
     }
 
     private Order map(ResultSet rs) throws SQLException {
+        BigDecimal goodsPaid = rs.getBigDecimal("total_amount").subtract(rs.getBigDecimal("discount")).subtract(rs.getBigDecimal("refunded_amount"));
+        boolean earning = rs.getObject("customer_id") != null && "PAID".equals(rs.getString("status"));
         return new Order(
                 rs.getInt("id"),
                 rs.getString("code"),
@@ -192,6 +232,12 @@ public class OrderDao {
                 rs.getString("employee_name"),
                 rs.getBigDecimal("total_amount"),
                 rs.getBigDecimal("discount"),
+                rs.getString("voucher_code"),
+                rs.getBigDecimal("voucher_discount"),
+                rs.getInt("points_used"),
+                rs.getBigDecimal("points_discount"),
+                rs.getBigDecimal("point_rate"),
+                earning ? loyalty.policy().pointsFor(goodsPaid, rs.getBigDecimal("point_rate")) : 0,
                 rs.getBigDecimal("shipping_fee"),
                 rs.getBigDecimal("final_amount"),
                 rs.getBigDecimal("refunded_amount"),

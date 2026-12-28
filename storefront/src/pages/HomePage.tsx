@@ -80,7 +80,10 @@ export default function HomePage() {
                 <Link to={`/products/${p.id}`}>{p.name}</Link>
               </h3>
               <div className="product-row">
-                <span className="price">{money(p.price)}</span>
+                <span className="price">
+                  {p.originalPrice !== null && <s>{money(p.originalPrice)}</s>}
+                  {money(p.price)}
+                </span>
                 <QuantityPicker product={p} />
               </div>
             </div>

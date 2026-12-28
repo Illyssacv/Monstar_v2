@@ -207,7 +207,7 @@ class CarrierSyncTest extends DatabaseTest {
 
     private OnlineOrder confirmed(String carrier, String trackingCode) throws Exception {
         OnlineOrder o = shop.placeOrder(new ShopOrderRequest("Khách", "09200000" + (10 + phone++), "Hà Nội", null, "CASH", null,
-                List.of(new CheckoutRequest.Line(PRODUCT, 1)), null));
+                List.of(new CheckoutRequest.Line(PRODUCT, 1)), null, null));
         orders.changeStatus(o.orderId(), "CONFIRMED", null, EMPLOYEE);
         if (carrier != null) shop.updateShipment(o.orderId(), new Shipment(carrier, null, trackingCode, null));
         return o;
