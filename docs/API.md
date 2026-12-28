@@ -206,7 +206,7 @@ Tra cứu danh sách hóa đơn.
 - **Query params:**
   - `from` (`YYYY-MM-DD`, mặc định `to - 30 ngày`)
   - `to` (`YYYY-MM-DD`, mặc định hôm nay)
-  - `status` (`PAID` | `PENDING` | `CANCELLED`)
+  - `status` (`PENDING` | `CONFIRMED` | `SHIPPING` | `PAID` | `CANCELLED`, hoặc `OPEN` là mọi đơn online chưa xong)
   - `q` (mã hóa đơn, tên hoặc SĐT khách hàng)
 
 #### `GET /api/orders/{id}` *(CASHIER+)*
@@ -415,8 +415,9 @@ Doanh thu và lãi gộp trong một file Excel.
   - `paymentMethod`: `CASH` | `QR`, đều thu khi giao hàng.
   - `expectedTotal` *(tùy chọn)*: tổng tiền khách đang thấy, gồm phí giao hàng; khác giá hiện tại thì trả `409`.
   - `trackingToken` *(tùy chọn)*: 32 ký tự base64url ngẫu nhiên do client sinh. Gửi lại cùng mã thì nhận lại đơn cũ. Không gửi thì server tự sinh.
+  - `voucherCode` *(tùy chọn)*: mã khuyến mãi. Mã không dùng được thì trả `404` hoặc `409` kèm lý do.
   - Mỗi sản phẩm tối đa 20, mỗi số điện thoại tối đa 3 đơn chờ.
-- **Response:** `orderId`, `trackingToken`, `code`, `status`, `recipientName`, `phone`, `address`, `note`, `paymentMethod`, `shippingFee`, `finalAmount` (đã gồm phí giao), `createdAt`, `expiresAt` (lúc đơn chờ sẽ tự hủy, `null` nếu đã xử lý), `cancelReason`, `items`, `history` (`status`, `at` của từng bước), `shipment` (`carrier`, `phone`, `trackingCode`, `trackingUrl`, hoặc `null`), `updates` (`message`, `at`, mới nhất trước), `attention` (việc hãng báo cần nhân viên xử lý, luôn `null` với khách). Với `/api/online-orders` thì `trackingToken` là `null`, và danh sách không kèm `items`, `history` và `updates`.
+- **Response:** `orderId`, `trackingToken`, `code`, `status`, `recipientName`, `phone`, `address`, `note`, `paymentMethod`, `voucherCode`, `discount`, `shippingFee`, `finalAmount` (đã gồm phí giao, đã trừ giảm giá), `createdAt`, `expiresAt` (lúc đơn chờ sẽ tự hủy, `null` nếu đã xử lý), `cancelReason`, `items`, `history` (`status`, `at` của từng bước), `shipment` (`carrier`, `phone`, `trackingCode`, `trackingUrl`, hoặc `null`), `updates` (`message`, `at`, mới nhất trước), `attention` (việc hãng báo cần nhân viên xử lý, luôn `null` với khách). Với `/api/online-orders` thì `trackingToken` là `null`, và danh sách không kèm `items`, `history` và `updates`.
 
 ---
 
