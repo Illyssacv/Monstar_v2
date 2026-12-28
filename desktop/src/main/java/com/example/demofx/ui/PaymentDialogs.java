@@ -5,9 +5,13 @@ import com.monstaring.dto.CheckoutRequest;
 import com.monstaring.dto.CloseShiftRequest;
 import com.monstaring.dto.ReturnRequest;
 import com.monstaring.model.CashShift;
+import com.monstaring.model.Customer;
+import com.monstaring.model.CustomerHistory;
 import com.monstaring.model.Order;
 import com.monstaring.model.OrderItem;
+import com.monstaring.model.OrderStatus;
 import com.monstaring.model.PaymentQr;
+import com.monstaring.model.PointEntry;
 import javafx.geometry.Pos;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
@@ -15,6 +19,7 @@ import javafx.scene.control.ComboBox;
 import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
 import javafx.scene.control.Spinner;
+import javafx.scene.control.TableView;
 import javafx.scene.control.TextField;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
@@ -61,6 +66,9 @@ final class PaymentDialogs {
         Map<Integer, Integer> quantities = new LinkedHashMap<>();
         Label refund = new Label(FormatUtil.money(BigDecimal.ZERO));
         refund.getStyleClass().add("total-big");
+        Label pointsBack = new Label("Khách được trả lại 0 điểm đã đổi.");
+        pointsBack.setVisible(order.pointsUsed() > 0);
+        pointsBack.setManaged(order.pointsUsed() > 0);
         VBox box = new VBox(10);
         ButtonType ok = new ButtonType("Trả hàng và hoàn tiền", ButtonBar.ButtonData.OK_DONE);
         Dialog<ReturnRequest> dialog = dialog("Trả hàng " + order.code(), box);
@@ -76,6 +84,7 @@ final class PaymentDialogs {
                 if (n == 0) quantities.remove(i.productId());
                 else quantities.put(i.productId(), n);
                 refund.setText(FormatUtil.money(order.refundFor(quantities)));
+                pointsBack.setText("Khách được trả lại " + order.pointsBackFor(quantities) + " điểm đã đổi.");
                 dialog.getDialogPane().lookupButton(ok).setDisable(quantities.isEmpty());
             });
             Label name = new Label(i.productName() + "\n" + FormatUtil.money(i.unitPrice()) + " · còn " + left + " món chưa trả");
@@ -98,12 +107,40 @@ final class PaymentDialogs {
         hint.setWrapText(true);
         hint.setPrefWidth(420);
         hint.setMinHeight(Region.USE_PREF_SIZE);
-        box.getChildren().addAll(UiHelper.field("Hoàn tiền bằng", method), UiHelper.field("Lý do", reason), total, hint);
+        box.getChildren().addAll(UiHelper.field("Hoàn tiền bằng", method), UiHelper.field("Lý do", reason), total, pointsBack, hint);
 
         dialog.setResultConverter(b -> b != ok ? null : new ReturnRequest(
                 quantities.entrySet().stream().map(e -> new CheckoutRequest.Line(e.getKey(), e.getValue())).toList(),
                 method.getValue(), reason.getText().isBlank() ? null : reason.getText().trim(), UUID.randomUUID().toString()));
         return dialog.showAndWait();
+    }
+
+    /** Hạng, hóa đơn và lịch sử điểm của một khách. */
+    static void showHistory(Customer c, CustomerHistory history) {
+        Label summary = new Label("Hạng " + c.tier() + ", đã mua " + FormatUtil.money(c.totalSpent()) + ", còn " + c.loyaltyPoints() + " điểm.");
+
+        TableView<Order> orders = new TableView<>();
+        orders.setPlaceholder(new Label("Chưa mua lần nào"));
+        orders.getColumns().add(UiHelper.textCol("Mã HĐ", Order::code, 170));
+        orders.getColumns().add(UiHelper.textCol("Thời gian", o -> FormatUtil.dateTime(o.createdAt()), 140));
+        orders.getColumns().add(UiHelper.numCol("Thành tiền", o -> FormatUtil.money(o.finalAmount().subtract(o.refundedAmount())), 120));
+        orders.getColumns().add(UiHelper.textCol("Trạng thái", o -> OrderStatus.labelOf(o.status()), 130));
+        orders.getItems().setAll(history.orders());
+
+        TableView<PointEntry> points = new TableView<>();
+        points.setPlaceholder(new Label("Điểm chưa thay đổi lần nào"));
+        points.getColumns().add(UiHelper.textCol("Thời gian", p -> FormatUtil.dateTime(p.at()), 140));
+        points.getColumns().add(UiHelper.textCol("Lý do", p -> p.reason() + (p.orderCode() == null ? "" : " (" + p.orderCode() + ")"), 330));
+        points.getColumns().add(UiHelper.numCol("Thay đổi", p -> (p.change() > 0 ? "+" : "") + p.change(), 80));
+        points.getColumns().add(UiHelper.numCol("Còn", p -> String.valueOf(p.balance()), 70));
+        points.getItems().setAll(history.points());
+
+        orders.setPrefHeight(210);
+        points.setPrefHeight(210);
+        Dialog<Void> dialog = dialog(c.fullName(), new VBox(10, summary, UiHelper.sectionTitle("Hóa đơn"), orders, UiHelper.sectionTitle("Điểm"), points));
+        dialog.getDialogPane().setPrefWidth(680);
+        dialog.getDialogPane().getButtonTypes().add(new ButtonType("Đóng", ButtonBar.ButtonData.CANCEL_CLOSE));
+        dialog.showAndWait();
     }
 
     static Optional<CloseShiftRequest> askClose(CashShift shift) {

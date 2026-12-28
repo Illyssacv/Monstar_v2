@@ -21,7 +21,13 @@ export interface Product {
   categoryName: string
   name: string
   barcode: string | null
+  /** Giá gốc. */
   price: number
+  /** Giá giảm đã cài, có thể đã hết hạn. */
+  salePrice: number | null
+  saleEndsOn: string | null
+  /** Giá bán lúc này. */
+  sellingPrice: number
   stockQuantity: number
   unit: string
   description: string | null
@@ -42,6 +48,48 @@ export interface Customer {
   email: string | null
   address: string | null
   loyaltyPoints: number
+  /** Tiền hàng đã thực trả, là số dùng để xét hạng. */
+  totalSpent: number
+  tier: string
+}
+
+export interface PointEntry {
+  id: number
+  at: string
+  orderCode: string | null
+  change: number
+  balance: number
+  reason: string
+}
+
+export interface CustomerHistory {
+  orders: Order[]
+  points: PointEntry[]
+}
+
+export interface LoyaltyPolicy {
+  /** Một điểm đổi được bao nhiêu đồng, 0 là không cho đổi. */
+  pointValue: number
+  /** Số điểm đổi phải là bội số của số này. */
+  redeemStep: number
+  /** Từ hạng thấp lên cao. */
+  tiers: { name: string; minSpent: number; rate: number }[]
+}
+
+export interface Voucher {
+  id: number
+  code: string
+  name: string
+  kind: 'PERCENT' | 'AMOUNT'
+  value: number
+  maxDiscount: number | null
+  minOrder: number
+  startsOn: string | null
+  endsOn: string | null
+  maxUses: number | null
+  maxUsesPerCustomer: number | null
+  active: boolean
+  used: number
 }
 
 export interface Employee {
@@ -84,7 +132,13 @@ export interface Order {
   employeeId: number
   employeeName: string
   totalAmount: number
+  /** Tổng các khoản giảm, gồm cả mã khuyến mãi và điểm. */
   discount: number
+  voucherCode: string | null
+  voucherDiscount: number
+  pointsUsed: number
+  pointsDiscount: number
+  pointsEarned: number
   shippingFee: number
   /** Không đổi khi khách trả hàng, phần đã hoàn nằm ở `refundedAmount`. */
   finalAmount: number
@@ -158,6 +212,8 @@ export interface OnlineOrder {
   address: string
   note: string | null
   paymentMethod: PaymentMethod
+  voucherCode: string | null
+  discount: number
   shippingFee: number
   finalAmount: number
   createdAt: string

@@ -23,10 +23,12 @@ public class OnlineOrderDao {
     private static final String SELECT = """
             SELECT o.id, oo.tracking_token, o.code, o.status, oo.recipient_name, oo.phone, oo.address,
                    o.note, o.payment_method, o.final_amount - o.total_amount + o.discount AS shipping_fee,
+                   o.discount, v.code AS voucher_code,
                    o.final_amount, o.created_at, h.note AS cancel_reason,
                    oo.carrier, oo.carrier_phone, oo.tracking_code, oo.tracking_url, oo.attention
             FROM online_orders oo
             JOIN orders o ON o.id = oo.order_id
+            LEFT JOIN vouchers v ON v.id = o.voucher_id
             LEFT JOIN online_order_history h ON h.order_id = o.id AND h.status = 'CANCELLED'
             WHERE o.deleted = FALSE
             """;
@@ -298,6 +300,8 @@ public class OnlineOrderDao {
                 rs.getString("address"),
                 rs.getString("note"),
                 rs.getString("payment_method"),
+                rs.getString("voucher_code"),
+                rs.getBigDecimal("discount"),
                 rs.getBigDecimal("shipping_fee"),
                 rs.getBigDecimal("final_amount"),
                 rs.getObject("created_at", OffsetDateTime.class),

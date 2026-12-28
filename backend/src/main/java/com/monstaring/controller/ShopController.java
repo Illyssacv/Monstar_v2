@@ -5,12 +5,14 @@ import com.monstaring.http.RateLimits;
 import com.monstaring.model.OnlineOrder;
 import com.monstaring.model.ShippingPolicy;
 import com.monstaring.model.ShopProduct;
+import com.monstaring.model.Voucher;
 import com.monstaring.service.ShopService;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -40,6 +42,11 @@ public class ShopController {
     @GetMapping("/shipping")
     public ShippingPolicy shipping() {
         return service.shipping();
+    }
+
+    @GetMapping("/voucher")
+    public Voucher voucher(@RequestParam(required = false) String code) throws SQLException {
+        return service.voucher(code);
     }
 
     @PostMapping("/orders")

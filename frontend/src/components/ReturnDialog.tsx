@@ -1,8 +1,8 @@
 import { useRef, useState } from 'react'
 import { api, newRequestId } from '../api/client'
 import type { Order } from '../api/types'
-import { money, trimToNull } from '../lib/format'
-import { refundFor } from '../lib/refund'
+import { money, number, trimToNull } from '../lib/format'
+import { pointsBackFor, refundFor } from '../lib/refund'
 import { FormDialog } from './Dialog'
 import { Field } from './ui'
 
@@ -63,6 +63,12 @@ export function ReturnDialog({ order, onDone, onClose }: { order: Order; onDone:
       <dl className="totals field-wide">
         <dt className="total-big">Hoàn khách</dt>
         <dd className="total-big">{money(refund)}</dd>
+        {order.pointsUsed > 0 && (
+          <>
+            <dt>Trả lại điểm đã đổi</dt>
+            <dd>{number(pointsBackFor(order, quantities))} điểm</dd>
+          </>
+        )}
       </dl>
       <p className="muted small field-wide">
         Hàng được cộng lại vào kho. Món hỏng không bán tiếp được thì xuất kho ở màn hình Kho hàng.

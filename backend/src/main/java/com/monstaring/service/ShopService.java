@@ -3,6 +3,7 @@ package com.monstaring.service;
 import com.monstaring.dao.CustomerDao;
 import com.monstaring.dao.OnlineOrderDao;
 import com.monstaring.dao.OrderDao;
+import com.monstaring.dao.OrderDao.Discounts;
 import com.monstaring.dao.ProductDao;
 import com.monstaring.db.Database;
 import com.monstaring.dto.CheckoutRequest;
@@ -17,6 +18,7 @@ import com.monstaring.model.OrderItem;
 import com.monstaring.model.Shipment;
 import com.monstaring.model.ShippingPolicy;
 import com.monstaring.model.ShopProduct;
+import com.monstaring.model.Voucher;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -56,13 +58,14 @@ public class ShopService {
     private final ProductDao productDao;
     private final CustomerDao customerDao;
     private final OrderService orderService;
+    private final VoucherService vouchers;
 
     /**
      * @param pendingHours đơn chờ xác nhận quá số giờ này thì tự hủy, 0 là không tự hủy
      * @param freeFrom     tiền hàng từ mức này được miễn phí giao, 0 là không miễn
      */
     public ShopService(Database db, LiveUpdates live, OnlineOrderDao dao, OrderDao orderDao, ProductDao productDao,
-                       CustomerDao customerDao, OrderService orderService,
+                       CustomerDao customerDao, OrderService orderService, VoucherService vouchers,
                        @Value("${orders.pending-expire-hours}") long pendingHours,
                        @Value("${shop.shipping-fee}") BigDecimal shippingFee,
                        @Value("${shop.free-shipping-from}") BigDecimal freeFrom) {
@@ -75,19 +78,26 @@ public class ShopService {
         this.productDao = productDao;
         this.customerDao = customerDao;
         this.orderService = orderService;
+        this.vouchers = vouchers;
     }
 
     public List<ShopProduct> products() throws SQLException {
         return db.run(c -> {
             Set<Integer> best = orderDao.findBestSellers(c);
             return productDao.search(c, null, null).stream()
-                    .map(p -> new ShopProduct(p.id(), p.categoryId(), p.categoryName(), p.name(), p.price(),
+                    .map(p -> new ShopProduct(p.id(), p.categoryId(), p.categoryName(), p.name(),
+                            p.sellingPrice(), p.sellingPrice().compareTo(p.price()) < 0 ? p.price() : null,
                             Math.min(p.stockQuantity(), MAX_QUANTITY), p.unit(), p.description(), p.imageUrl(), best.contains(p.id())))
                     .toList();
         });
     }
 
     public ShippingPolicy shipping() { return shipping; }
+
+    /** Xem trước mã khuyến mãi. Lượt dùng của từng khách chỉ kiểm tra được khi đặt hàng, lúc đã có số điện thoại. */
+    public Voucher voucher(String code) throws SQLException {
+        return vouchers.check(code, null).forShop();
+    }
 
     /**
      * Đặt hàng trong một transaction: trừ kho để giữ hàng, tạo đơn PENDING, lưu thông tin giao hàng.
@@ -112,13 +122,15 @@ public class ShopService {
             int employeeId = systemEmployeeId(c);
             List<OrderItem> items = orderService.takeStock(c, lines);
             BigDecimal goods = OrderService.totalOf(items);
-            BigDecimal total = goods.add(shipping.feeFor(goods));
+            Integer customerId = customerDao.findOrCreateByPhone(c, new Customer(name, phone, null, address));
+            Voucher voucher = vouchers.use(c, r.voucherCode(), customerId, goods);
+            BigDecimal discount = voucher == null ? BigDecimal.ZERO : voucher.discountFor(goods);
+            BigDecimal total = goods.subtract(discount).add(shipping.feeFor(goods));   // miễn phí giao xét trên giá trị hàng
             if (r.expectedTotal() != null && r.expectedTotal().compareTo(total) != 0) {
-                throw ApiException.conflict("Giá sản phẩm hoặc phí giao hàng vừa thay đổi, vui lòng kiểm tra lại giỏ hàng");
+                throw ApiException.conflict("Giá sản phẩm, khuyến mãi hoặc phí giao hàng vừa thay đổi, vui lòng kiểm tra lại giỏ hàng");
             }
-            Integer customerId = customerDao.findOrCreateByPhone(c, new Customer(null, name, phone, null, address, 0));
-            int id = orderDao.insertOrder(c, OrderService.newCode(), customerId, employeeId, goods, BigDecimal.ZERO,
-                    total, payment, "PENDING", note);
+            int id = orderDao.insertOrder(c, OrderService.newCode(), customerId, employeeId, goods,
+                    new Discounts(discount, voucher == null ? null : voucher.id(), discount, 0, BigDecimal.ZERO), BigDecimal.ONE, total, payment, "PENDING", note);
             orderDao.insertItems(c, id, items);
             orderService.recordSale(c, id, items, employeeId);
             dao.insert(c, id, token, name, phone, address);

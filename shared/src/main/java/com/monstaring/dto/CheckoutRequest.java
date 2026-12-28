@@ -7,12 +7,14 @@ import java.util.List;
 public record CheckoutRequest(
         Integer customerId,          // null = khách lẻ
         List<Line> items,
-        BigDecimal discount,
+        BigDecimal discount,         // thu ngân tự nhập, chưa gồm mã khuyến mãi và điểm
         String paymentMethod,        // CASH | QR | CARD
         String note,
         String requestId,            // mã do client sinh cho mỗi lần thanh toán; gửi lại cùng mã thì không bán hai lần
         String code,                 // mã hóa đơn đã cấp cùng mã VietQR (POST /api/orders/qr); null = tự sinh
-        BigDecimal expectedTotal     // số tiền khách vừa chuyển; khác tổng tiền hiện tại thì từ chối. null = không kiểm tra
+        BigDecimal expectedTotal,    // số tiền đã báo khách; khác tổng tiền hiện tại thì từ chối. null = không kiểm tra
+        String voucherCode,          // mã khuyến mãi, null = không dùng
+        Integer pointsUsed           // số điểm khách đổi lấy giảm giá, null = không dùng
 ) {
     public record Line(Integer productId, Integer quantity) {}
 }

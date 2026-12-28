@@ -13,6 +13,7 @@ import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 import java.sql.SQLException;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -96,6 +97,7 @@ public class ProductService {
     private static String describeChanges(Product a, Product b) {
         List<String> changes = new ArrayList<>();
         if (a.price().compareTo(b.price()) != 0) changes.add("giá " + Audit.vnd(a.price()) + " → " + Audit.vnd(b.price()));
+        addChange(changes, "giá giảm", describeSale(a), describeSale(b));
         addChange(changes, "tên", a.name(), b.name());
         addChange(changes, "danh mục", a.categoryName(), b.categoryName());
         addChange(changes, "barcode", a.barcode(), b.barcode());
@@ -105,6 +107,11 @@ public class ProductService {
         return String.join(", ", changes);
     }
 
+    private static String describeSale(Product p) {
+        if (p.salePrice() == null) return null;
+        return Audit.vnd(p.salePrice()) + (p.saleEndsOn() == null ? "" : " tới " + p.saleEndsOn().format(DateTimeFormatter.ofPattern("dd/MM/yyyy")));
+    }
+
     private static void addChange(List<String> changes, String field, String from, String to) {
         if (!Objects.equals(from, to)) changes.add(field + " " + Objects.toString(from, "(trống)") + " → " + Objects.toString(to, "(trống)"));
     }
@@ -112,6 +119,10 @@ public class ProductService {
     private void validate(ProductRequest r) throws SQLException {
         Validate.required(r.name(), "Tên sản phẩm");
         Validate.nonNegative(r.price(), "Giá bán");
+        if (r.salePrice() != null && (r.salePrice().signum() <= 0 || r.salePrice().compareTo(r.price()) >= 0)) {
+            throw ApiException.badRequest("Giá giảm phải lớn hơn 0 và thấp hơn giá bán");
+        }
+        if (r.salePrice() == null && r.saleEndsOn() != null) throw ApiException.badRequest("Chưa nhập giá giảm");
         Integer catId = Validate.required(r.categoryId(), "Danh mục");
         if (db.run(c -> categoryDao.findById(c, catId)).isEmpty()) {
             throw ApiException.badRequest("Danh mục #" + catId + " không tồn tại");

@@ -80,6 +80,7 @@ public final class ReceiptPrinter {
         if (delivery == null) {
             box.getChildren().add(text("Thu ngân: " + o.employeeName()));
             if (o.customerName() != null) box.getChildren().add(text("Khách hàng: " + o.customerName()));
+            if (o.pointsEarned() > 0) box.getChildren().add(text("Điểm tích được: " + o.pointsEarned()));
         } else {
             box.getChildren().addAll(text("Người nhận: " + delivery.recipientName()), text("SĐT: " + delivery.phone()),
                     text("Địa chỉ: " + delivery.address()));
@@ -92,7 +93,7 @@ public final class ReceiptPrinter {
             if (i.returnedQuantity() > 0) box.getChildren().add(text("Đã trả lại " + i.returnedQuantity()));
         }
         box.getChildren().addAll(line(width), row("Tiền hàng", FormatUtil.money(o.totalAmount())));
-        if (o.discount().signum() > 0) box.getChildren().add(row("Giảm giá", "-" + FormatUtil.money(o.discount())));
+        FormatUtil.discounts(o).forEach((label, amount) -> box.getChildren().add(row(label, "-" + FormatUtil.money(amount))));
         if (o.shippingFee().signum() > 0) box.getChildren().add(row("Phí giao hàng", FormatUtil.money(o.shippingFee())));
         if (o.refundedAmount().signum() > 0) box.getChildren().add(row("Đã hoàn trả", "-" + FormatUtil.money(o.refundedAmount())));
         BigDecimal total = o.finalAmount().subtract(o.refundedAmount());

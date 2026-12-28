@@ -47,6 +47,8 @@ public class ProductsView extends VBox {
     private final ComboBox<Category> categoryCombo = new ComboBox<>();
     private final TextField barcodeField = new TextField();
     private final TextField priceField = new TextField();
+    private final TextField salePriceField = new TextField();
+    private final DatePicker saleEndPicker = new DatePicker();
     private final TextField stockField = new TextField("0");
     private final VBox stockBox;
     private final TextField unitField = new TextField("cái");
@@ -121,7 +123,9 @@ public class ProductsView extends VBox {
         grid.add(UiHelper.field("Giá bán (đ) *", priceField), 0, 1);
         grid.add(stockBox, 1, 1);
         grid.add(UiHelper.field("Đơn vị", unitField), 2, 1);
-        grid.add(UiHelper.field("Mô tả", descField), 0, 2, 3, 1);
+        grid.add(UiHelper.field("Giá giảm (đ), trống = không giảm", salePriceField), 0, 2);
+        grid.add(UiHelper.field("Giảm tới hết ngày", saleEndPicker), 1, 2);
+        grid.add(UiHelper.field("Mô tả", descField), 0, 3, 3, 1);
 
         Button saveBtn = UiHelper.primaryBtn("Lưu");
         saveBtn.setOnAction(e -> saveProduct());
@@ -149,7 +153,8 @@ public class ProductsView extends VBox {
         table.getColumns().add(UiHelper.textCol("Tên sản phẩm", Product::name, 260));
         table.getColumns().add(UiHelper.textCol("Danh mục", Product::categoryName, 160));
         table.getColumns().add(UiHelper.textCol("Barcode", Product::barcode, 140));
-        table.getColumns().add(UiHelper.numCol("Giá bán", p -> FormatUtil.money(p.price()), 120));
+        table.getColumns().add(UiHelper.numCol("Giá bán", p -> FormatUtil.money(p.sellingPrice())
+                + (p.sellingPrice().compareTo(p.price()) < 0 ? " (giảm)" : ""), 150));
         table.getColumns().add(UiHelper.numCol("Tồn kho", p -> p.stockQuantity() + " " + (p.unit() == null ? "" : p.unit()), 110));
 
         if (isManager) {
@@ -185,6 +190,8 @@ public class ProductsView extends VBox {
             categoryCombo.setValue(categories.isEmpty() ? null : categories.get(0));
             barcodeField.clear();
             priceField.clear();
+            salePriceField.clear();
+            saleEndPicker.setValue(null);
             stockField.setText("0");
             stockBox.setVisible(true);
             stockBox.setManaged(true);
@@ -197,6 +204,8 @@ public class ProductsView extends VBox {
             categoryCombo.setValue(matched);
             barcodeField.setText(p.barcode() == null ? "" : p.barcode());
             priceField.setText(p.price() == null ? "" : p.price().toPlainString());
+            salePriceField.setText(p.salePrice() == null ? "" : p.salePrice().toPlainString());
+            saleEndPicker.setValue(p.saleEndsOn());
             stockBox.setVisible(false);
             stockBox.setManaged(false);
             unitField.setText(p.unit() == null ? "cái" : p.unit());
@@ -224,6 +233,11 @@ public class ProductsView extends VBox {
             UiHelper.showError(banner, "Giá bán phải là số tiền, ví dụ 50.000.");
             return;
         }
+        BigDecimal salePrice = salePriceField.getText().isBlank() ? null : FormatUtil.parseMoney(salePriceField.getText());
+        if (salePrice == null && !salePriceField.getText().isBlank()) {
+            UiHelper.showError(banner, "Giá giảm phải là số tiền, ví dụ 50.000.");
+            return;
+        }
         int stock = 0;
         try {
             if (editingProduct == null) {
@@ -239,6 +253,8 @@ public class ProductsView extends VBox {
                 nameField.getText().trim(),
                 barcodeField.getText().trim().isEmpty() ? null : barcodeField.getText().trim(),
                 price,
+                salePrice,
+                saleEndPicker.getValue(),
                 editingProduct == null ? stock : editingProduct.stockQuantity(),
                 unitField.getText().trim().isEmpty() ? "cái" : unitField.getText().trim(),
                 descField.getText().trim().isEmpty() ? null : descField.getText().trim(),

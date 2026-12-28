@@ -1,4 +1,4 @@
-import { useState, type SubmitEvent } from 'react'
+import { Fragment, useState, type SubmitEvent } from 'react'
 import { Link } from 'react-router'
 import { api, errorMessage, qs } from '../api/client'
 import type { Order, ShopInfo } from '../api/types'
@@ -10,8 +10,9 @@ import { useFeedback } from '../components/FeedbackContext'
 import { PrintReceipt } from '../components/PrintReceipt'
 import { ReturnDialog } from '../components/ReturnDialog'
 import { Badge, Card, LoadError, PageHeader } from '../components/ui'
+import { discountRows } from '../lib/discount'
 import type { InputChange } from '../lib/form'
-import { dateTime, firstDayOfMonth, money, today } from '../lib/format'
+import { dateTime, firstDayOfMonth, money, number, today } from '../lib/format'
 import { isOpen, ORDER_STATUS, PAYMENT_LABELS } from '../lib/labels'
 import { orderReceipt } from '../lib/receipt'
 import { canReturn } from '../lib/refund'
@@ -179,8 +180,12 @@ export default function OrdersPage() {
               <dl className="totals">
                 <dt>Tổng</dt>
                 <dd>{money(order.totalAmount)}</dd>
-                <dt>Giảm giá</dt>
-                <dd>{order.discount > 0 ? `-${money(order.discount)}` : money(0)}</dd>
+                {discountRows(order).map(([label, amount]) => (
+                  <Fragment key={label}>
+                    <dt>{label}</dt>
+                    <dd>-{money(amount)}</dd>
+                  </Fragment>
+                ))}
                 {order.shippingFee > 0 && (
                   <>
                     <dt>Phí giao hàng</dt>
@@ -193,6 +198,12 @@ export default function OrdersPage() {
                   <>
                     <dt>Đã hoàn khách</dt>
                     <dd>-{money(order.refundedAmount)}</dd>
+                  </>
+                )}
+                {order.pointsEarned > 0 && (
+                  <>
+                    <dt>Điểm khách tích được</dt>
+                    <dd>{number(order.pointsEarned)}</dd>
                   </>
                 )}
               </dl>

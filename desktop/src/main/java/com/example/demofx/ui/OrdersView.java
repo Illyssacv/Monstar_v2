@@ -193,7 +193,9 @@ public class OrdersView extends VBox {
         }
 
         HBox rowTotal = new HBox(new Label("Tổng"), UiHelper.spacer(), new Label(FormatUtil.money(d.totalAmount())));
-        HBox rowDiscount = new HBox(new Label("Giảm giá"), UiHelper.spacer(), new Label(d.discount().signum() > 0 ? "-" + FormatUtil.money(d.discount()) : FormatUtil.money(0)));
+        VBox rowDiscount = new VBox(4);
+        FormatUtil.discounts(d).forEach((label, amount) -> rowDiscount.getChildren().add(
+                new HBox(new Label(label), UiHelper.spacer(), new Label("-" + FormatUtil.money(amount)))));
         HBox rowShipping = new HBox(new Label("Phí giao hàng"), UiHelper.spacer(), new Label(FormatUtil.money(d.shippingFee())));
         rowShipping.setVisible(d.online());
         rowShipping.setManaged(d.online());
@@ -204,6 +206,9 @@ public class OrdersView extends VBox {
         HBox rowFinal = new HBox(finTitle, UiHelper.spacer(), finVal);
 
         VBox returns = new VBox(4);
+        if (d.pointsEarned() > 0) {
+            returns.getChildren().add(new HBox(new Label("Điểm khách tích được"), UiHelper.spacer(), new Label(String.valueOf(d.pointsEarned()))));
+        }
         if (d.refundedAmount().signum() > 0) {
             returns.getChildren().add(new HBox(new Label("Đã hoàn khách"), UiHelper.spacer(), new Label("-" + FormatUtil.money(d.refundedAmount()))));
         }

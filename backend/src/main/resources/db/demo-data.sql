@@ -46,3 +46,10 @@ WHERE o.code = 'HD-SAMPLE-0001' AND p.barcode IN ('8935000000011', '893500000002
 UPDATE employees e SET barcode_hash = encode(sha256(convert_to(d.card, 'UTF8')), 'hex')
 FROM (VALUES ('manager01', 'NV001'), ('cashier01', 'NV002'), ('assistant01', 'NV003')) AS d(username, card)
 WHERE e.username = d.username;
+
+INSERT INTO point_entries (customer_id, change, balance, reason)
+SELECT id, loyalty_points, loyalty_points, 'Số dư ban đầu' FROM customers WHERE loyalty_points > 0;
+
+INSERT INTO vouchers (code, name, kind, value, max_discount, min_order, ends_on, max_uses, max_uses_per_customer) VALUES
+('CHAOMON', 'Giảm 10% cho khách mới', 'PERCENT', 10, 50000, 100000, CURRENT_DATE + 30, NULL, 1),
+('GIAM20K', 'Giảm 20.000 đ cho đơn từ 200.000 đ', 'AMOUNT', 20000, NULL, 200000, NULL, 100, NULL);

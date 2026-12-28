@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react'
-import type { PaymentMethod, Product } from './types'
+import type { PaymentMethod, Product, Voucher } from './types'
 
 export interface CartLine {
   product: Product
@@ -33,6 +33,13 @@ export function useShop() {
   const shop = useContext(ShopContext)
   if (!shop) throw new Error('useShop phải nằm trong ShopProvider')
   return shop
+}
+
+/** Số tiền mã giảm cho tiền hàng `goods`, cùng công thức với Voucher.discountFor trong module shared. Backend luôn tính lại. */
+export function voucherDiscount(v: Voucher, goods: number) {
+  if (goods < v.minOrder) return 0
+  if (v.kind === 'AMOUNT') return Math.min(v.value, goods)
+  return Math.min(Math.floor((goods * v.value) / 100_000) * 1000, v.maxDiscount ?? Infinity)
 }
 
 export const PAYMENTS: Record<PaymentMethod, string> = { CASH: 'Tiền mặt khi nhận hàng', QR: 'Chuyển khoản khi nhận hàng' }

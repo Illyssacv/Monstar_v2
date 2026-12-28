@@ -1,6 +1,9 @@
 package com.monstaring.controller;
 
+import com.monstaring.loyalty.Loyalty;
 import com.monstaring.model.Customer;
+import com.monstaring.model.CustomerHistory;
+import com.monstaring.model.LoyaltyPolicy;
 import com.monstaring.service.CustomerService;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -25,8 +28,12 @@ import java.util.List;
 public class CustomerController {
 
     private final CustomerService service;
+    private final Loyalty loyalty;
 
-    public CustomerController(CustomerService service) { this.service = service; }
+    public CustomerController(CustomerService service, Loyalty loyalty) {
+        this.service = service;
+        this.loyalty = loyalty;
+    }
 
     @GetMapping
     public List<Customer> search(@RequestParam(required = false) String q) throws SQLException {
@@ -36,6 +43,18 @@ public class CustomerController {
     @GetMapping("/{id}")
     public Customer get(@PathVariable int id) throws SQLException {
         return service.get(id);
+    }
+
+    /** Hóa đơn và lịch sử điểm của khách, mỗi loại tối đa 100 dòng mới nhất. */
+    @GetMapping("/{id}/history")
+    public CustomerHistory history(@PathVariable int id) throws SQLException {
+        return service.history(id);
+    }
+
+    /** Luật tích điểm, đổi điểm và các hạng thành viên. */
+    @GetMapping("/loyalty")
+    public LoyaltyPolicy loyalty() {
+        return loyalty.policy();
     }
 
     @PostMapping

@@ -37,6 +37,7 @@ export default function ProductPage() {
         <div className="detail-info">
           <h1>{product.name}</h1>
           <p className="price price-large">
+            {product.originalPrice !== null && <s>{money(product.originalPrice)}</s>}
             {money(product.price)}
             {product.unit && <small> / {product.unit}</small>}
           </p>

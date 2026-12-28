@@ -1,16 +1,19 @@
 package com.example.demofx.ui;
 
 import com.example.demofx.api.ApiClient;
+import com.example.demofx.api.FormatUtil;
 import com.example.demofx.api.FxAsync;
 import com.example.demofx.api.SessionContext;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.monstaring.model.Customer;
+import com.monstaring.model.CustomerHistory;
 import javafx.collections.FXCollections;
 import javafx.geometry.Pos;
 import javafx.scene.control.*;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 
 import java.util.List;
@@ -82,19 +85,24 @@ public class CustomersView extends VBox {
         table.setPlaceholder(new Label("Chưa có khách hàng"));
         table.getColumns().add(UiHelper.textCol("Họ tên", Customer::fullName, 180));
         table.getColumns().add(UiHelper.textCol("SĐT", Customer::phone, 120));
-        table.getColumns().add(UiHelper.textCol("Email", Customer::email, 180));
-        table.getColumns().add(UiHelper.textCol("Địa chỉ", Customer::address, 220));
-        table.getColumns().add(UiHelper.numCol("Điểm", c -> String.valueOf(c.loyaltyPoints()), 80));
+        table.getColumns().add(UiHelper.textCol("Email", Customer::email, 150));
+        table.getColumns().add(UiHelper.textCol("Địa chỉ", Customer::address, 170));
+        table.getColumns().add(UiHelper.textCol("Hạng", Customer::tier, 100));
+        table.getColumns().add(UiHelper.numCol("Đã mua", c -> FormatUtil.money(c.totalSpent()), 110));
+        table.getColumns().add(UiHelper.numCol("Điểm", c -> String.valueOf(c.loyaltyPoints()), 60));
 
         TableColumn<Customer, Void> actionCol = new TableColumn<>("Thao tác");
-        actionCol.setPrefWidth(130);
+        actionCol.setMinWidth(200);
         actionCol.setCellFactory(col -> new TableCell<>() {
             private final Button editBtn = UiHelper.smallGhostBtn("Sửa");
             private final Button delBtn = UiHelper.smallDangerBtn("Xóa");
-            private final HBox box = new HBox(6, editBtn, delBtn);
+            private final Button historyBtn = UiHelper.smallGhostBtn("Lịch sử");
+            private final HBox box = new HBox(6, historyBtn, editBtn, delBtn);
 
             {
                 box.setAlignment(Pos.CENTER_RIGHT);
+                for (Button b : List.of(historyBtn, editBtn, delBtn)) b.setMinWidth(Region.USE_PREF_SIZE);
+                historyBtn.setOnAction(e -> showHistory(getTableView().getItems().get(getIndex())));
                 editBtn.setOnAction(e -> openForm(getTableView().getItems().get(getIndex())));
                 delBtn.setOnAction(e -> delete(getTableView().getItems().get(getIndex())));
             }
@@ -106,6 +114,15 @@ public class CustomersView extends VBox {
             }
         });
         table.getColumns().add(actionCol);
+    }
+
+    private void showHistory(Customer c) {
+        UiHelper.hideBanner(banner);
+        FxAsync.run(
+                () -> session.api().get("/customers/" + c.id() + "/history", CustomerHistory.class),
+                history -> PaymentDialogs.showHistory(c, history),
+                err -> UiHelper.showError(banner, err)
+        );
     }
 
     private void openForm(Customer c) {
@@ -137,12 +154,10 @@ public class CustomersView extends VBox {
     private void save() {
         UiHelper.hideBanner(banner);
         Customer payload = new Customer(
-                editing == null ? null : editing.id(),
                 nameField.getText().trim(),
                 phoneField.getText().trim(),
                 emailField.getText().trim().isEmpty() ? null : emailField.getText().trim(),
-                addressField.getText().trim().isEmpty() ? null : addressField.getText().trim(),
-                editing == null ? 0 : editing.loyaltyPoints()
+                addressField.getText().trim().isEmpty() ? null : addressField.getText().trim()
         );
         FxAsync.run(
                 () -> editing == null

@@ -2,18 +2,22 @@ import { useRef, useState, type SubmitEvent } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router'
 import { api, ApiError, errorMessage } from '../lib/api'
 import { Totals } from '../components/Totals'
+import { VoucherBox } from '../components/VoucherBox'
 import { money } from '../lib/format'
 import { useOrders } from '../lib/orders'
-import { PAYMENTS, useShop } from '../lib/shop'
+import { PAYMENTS, useShop, voucherDiscount } from '../lib/shop'
 import { newTrackingToken } from '../lib/token'
-import type { Order } from '../lib/types'
+import type { Order, Voucher } from '../lib/types'
 
 export default function CheckoutPage() {
-  const { products, cart, total, shipping, payable, error: loadError, clearCart, reload } = useShop()
+  const { products, cart, total, shipping, payable: fullPrice, error: loadError, clearCart, reload } = useShop()
   const { remember } = useOrders()
   const navigate = useNavigate()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<{ message: string; changed: boolean } | null>(null)
+  const [voucher, setVoucher] = useState<Voucher | null>(null)
+  const discount = voucher ? voucherDiscount(voucher, total) : 0
+  const payable = fullPrice - discount
   const attempt = useRef<{ content: string; trackingToken: string } | null>(null) // lần gửi chưa rõ kết quả
 
   if (!products) return loadError ? null : <p className="empty">Đang tải giỏ hàng...</p>
@@ -29,6 +33,7 @@ export default function CheckoutPage() {
         ...form,
         phone: form.phone.replace(/[\s.-]/g, ''),
         expectedTotal: payable,
+        voucherCode: discount > 0 ? voucher?.code : null,
         items: cart.map((l) => ({ productId: l.product.id, quantity: l.quantity })),
       }
       // Mạng rớt rồi bấm gửi lại đúng đơn đó: dùng lại mã cũ để cửa hàng không nhận hai đơn
@@ -40,7 +45,7 @@ export default function CheckoutPage() {
       clearCart()
       reload()
     } catch (err) {
-      const changed = err instanceof ApiError && err.status === 409 // giá hoặc tồn kho vừa đổi
+      const changed = err instanceof ApiError && err.status === 409 // giá, tồn kho hoặc khuyến mãi vừa đổi
       setError({ message: errorMessage(err), changed })
       setBusy(false)
       if (changed) reload()
@@ -100,7 +105,8 @@ export default function CheckoutPage() {
               </li>
             ))}
           </ul>
-          <Totals goods={total} shipping={shipping} total={payable} />
+          <VoucherBox goods={total} voucher={voucher} onChange={setVoucher} />
+          <Totals goods={total} shipping={shipping} total={payable} voucherCode={voucher?.code} discount={discount} />
           {error && (
             <div className="notice notice-error" role="alert">
               <span>

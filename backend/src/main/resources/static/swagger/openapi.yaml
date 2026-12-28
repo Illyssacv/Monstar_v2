@@ -22,6 +22,7 @@ tags:
   - name: Inventory
   - name: Orders
   - name: Customers
+  - name: Vouchers
   - name: Employees
   - name: Attendance
   - name: Schedules
@@ -490,6 +491,101 @@ paths:
       responses:
         '204': { description: Đã xóa }
         '404': { $ref: '#/components/responses/NotFound' }
+  /customers/{id}/history:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    get:
+      tags: [Customers]
+      summary: Hóa đơn và lịch sử điểm của khách – CASHIER
+      responses:
+        '200':
+          description: Mỗi loại tối đa 100 dòng, mới nhất trước
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  orders: { type: array, items: { $ref: '#/components/schemas/Order' } }
+                  points:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: integer }
+                        at: { type: string, format: date-time }
+                        orderCode: { type: string, nullable: true }
+                        change: { type: integer }
+                        balance: { type: integer, description: Số điểm sau khi đổi }
+                        reason: { type: string }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /customers/loyalty:
+    get:
+      tags: [Customers]
+      summary: Luật tích điểm, đổi điểm và các hạng – CASHIER
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  vndPerPoint: { type: number, example: 10000 }
+                  pointValue: { type: number, example: 100, description: Một điểm đổi được bao nhiêu đồng }
+                  redeemStep: { type: integer, example: 10, description: Số điểm đổi phải là bội số của số này }
+                  tiers:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        name: { type: string }
+                        minSpent: { type: number }
+                        rate: { type: number }
+
+  # ---------------- Vouchers ----------------
+  /vouchers:
+    get:
+      tags: [Vouchers]
+      summary: Danh sách mã khuyến mãi – MANAGER
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Voucher' } }
+    post:
+      tags: [Vouchers]
+      summary: Thêm mã khuyến mãi – MANAGER
+      requestBody: { $ref: '#/components/requestBodies/Voucher' }
+      responses:
+        '201': { $ref: '#/components/responses/VoucherOk' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /vouchers/{id}:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    put:
+      tags: [Vouchers]
+      summary: Sửa mã khuyến mãi – MANAGER
+      requestBody: { $ref: '#/components/requestBodies/Voucher' }
+      responses:
+        '200': { $ref: '#/components/responses/VoucherOk' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [Vouchers]
+      summary: Xóa mã khuyến mãi – MANAGER
+      responses:
+        '204': { description: Đã xóa }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /vouchers/check:
+    get:
+      tags: [Vouchers]
+      summary: Kiểm tra mã lúc bán hàng – CASHIER
+      parameters:
+        - { name: code, in: query, required: true, schema: { type: string } }
+        - { name: customerId, in: query, schema: { type: integer } }
+      responses:
+        '200': { $ref: '#/components/responses/VoucherOk' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
 
   # ---------------- Employees ----------------
   /employees:
@@ -667,6 +763,17 @@ paths:
           content:
             application/json:
               schema: { type: array, items: { $ref: '#/components/schemas/ShopProduct' } }
+  /shop/voucher:
+    get:
+      tags: [Shop]
+      summary: Xem trước mã khuyến mãi (công khai)
+      security: []
+      parameters:
+        - { name: code, in: query, required: true, schema: { type: string } }
+      responses:
+        '200': { $ref: '#/components/responses/VoucherOk' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
   /shop/shipping:
     get:
       tags: [Shop]
@@ -857,6 +964,11 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/Customer' }
           example: { fullName: Nguyễn Văn A, phone: '0901234567', email: null, address: null }
+    Voucher:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Voucher' }
     Employee:
       required: true
       content:
@@ -910,6 +1022,9 @@ components:
     CustomerOk:
       description: OK
       content: { application/json: { schema: { $ref: '#/components/schemas/Customer' } } }
+    VoucherOk:
+      description: OK
+      content: { application/json: { schema: { $ref: '#/components/schemas/Voucher' } } }
     OnlineOrderOk:
       description: OK
       content: { application/json: { schema: { $ref: '#/components/schemas/OnlineOrder' } } }
@@ -918,6 +1033,23 @@ components:
       content: { application/json: { schema: { $ref: '#/components/schemas/Employee' } } }
 
   schemas:
+    Voucher:
+      type: object
+      required: [code, name, kind, value]
+      properties:
+        id: { type: integer, readOnly: true }
+        code: { type: string, example: TET15 }
+        name: { type: string }
+        kind: { type: string, enum: [PERCENT, AMOUNT] }
+        value: { type: number, example: 15 }
+        maxDiscount: { type: number, nullable: true }
+        minOrder: { type: number, default: 0 }
+        startsOn: { type: string, format: date, nullable: true }
+        endsOn: { type: string, format: date, nullable: true, description: Ngày cuối còn dùng được }
+        maxUses: { type: integer, nullable: true }
+        maxUsesPerCustomer: { type: integer, nullable: true }
+        active: { type: boolean, default: true }
+        used: { type: integer, readOnly: true, description: Số đơn chưa hủy đang dùng mã }
     ShopProduct:
       type: object
       properties:
@@ -925,7 +1057,8 @@ components:
         categoryId: { type: integer }
         categoryName: { type: string }
         name: { type: string }
-        price: { type: number }
+        price: { type: number, description: Giá bán lúc này }
+        originalPrice: { type: number, nullable: true, description: Giá gốc, chỉ có khi đang giảm }
         available: { type: integer, description: Số lượng đặt được, tối đa 20 }
         unit: { type: string }
         description: { type: string, nullable: true }
@@ -941,6 +1074,7 @@ components:
         note: { type: string, nullable: true }
         paymentMethod: { type: string, enum: [CASH, QR] }
         expectedTotal: { type: number, nullable: true, description: Tổng tiền khách đang thấy }
+        voucherCode: { type: string, nullable: true }
         trackingToken: { type: string, nullable: true, pattern: '^[A-Za-z0-9_-]{32}$', description: Mã client sinh; gửi lại cùng mã thì nhận lại đơn cũ }
         items:
           type: array
@@ -971,6 +1105,8 @@ components:
         address: { type: string }
         note: { type: string, nullable: true }
         paymentMethod: { type: string }
+        voucherCode: { type: string, nullable: true }
+        discount: { type: number }
         shippingFee: { type: number }
         finalAmount: { type: number }
         createdAt: { type: string, format: date-time }
@@ -1040,7 +1176,10 @@ components:
         categoryName: { type: string }
         name: { type: string }
         barcode: { type: string, nullable: true }
-        price: { type: number }
+        price: { type: number, description: Giá gốc }
+        salePrice: { type: number, nullable: true }
+        saleEndsOn: { type: string, format: date, nullable: true }
+        sellingPrice: { type: number, description: Giá bán lúc này }
         stockQuantity: { type: integer }
         unit: { type: string, nullable: true }
         description: { type: string, nullable: true }
@@ -1054,6 +1193,8 @@ components:
         name: { type: string }
         barcode: { type: string, nullable: true }
         price: { type: number }
+        salePrice: { type: number, nullable: true, description: Thấp hơn price; null = không giảm }
+        saleEndsOn: { type: string, format: date, nullable: true, description: Ngày cuối còn giảm }
         stockQuantity: { type: integer }
         unit: { type: string, nullable: true }
         description: { type: string, nullable: true }
@@ -1095,12 +1236,14 @@ components:
             properties:
               productId: { type: integer }
               quantity: { type: integer, minimum: 1 }
-        discount: { type: number, default: 0 }
+        discount: { type: number, default: 0, description: Thu ngân tự giảm }
+        voucherCode: { type: string, nullable: true }
+        pointsUsed: { type: integer, nullable: true }
         paymentMethod: { type: string, enum: [CASH, QR, CARD] }
         note: { type: string, nullable: true }
         requestId: { type: string, nullable: true, maxLength: 64, description: Mã client sinh; gửi lại cùng mã thì không bán hai lần }
         code: { type: string, nullable: true, description: Mã nhận từ /orders/qr }
-        expectedTotal: { type: number, nullable: true, description: Số tiền trong mã QR; khác tổng hiện tại thì trả 409 }
+        expectedTotal: { type: number, nullable: true, description: Số tiền đã báo khách; khác tổng hiện tại thì trả 409 }
     Order:
       type: object
       properties:
@@ -1111,7 +1254,13 @@ components:
         employeeId: { type: integer }
         employeeName: { type: string }
         totalAmount: { type: number }
-        discount: { type: number }
+        discount: { type: number, description: Tổng các khoản giảm }
+        voucherCode: { type: string, nullable: true }
+        voucherDiscount: { type: number }
+        pointsUsed: { type: integer }
+        pointsDiscount: { type: number }
+        pointRate: { type: number, description: Hệ số tích điểm theo hạng lúc bán }
+        pointsEarned: { type: integer }
         shippingFee: { type: number, description: Chỉ có ở đơn online }
         finalAmount: { type: number }
         refundedAmount: { type: number, description: Đã hoàn khách do trả hàng }
@@ -1189,6 +1338,8 @@ components:
         email: { type: string, nullable: true }
         address: { type: string, nullable: true }
         loyaltyPoints: { type: integer, readOnly: true }
+        totalSpent: { type: number, readOnly: true }
+        tier: { type: string, readOnly: true, example: Bạc }
 
     Employee:
       type: object

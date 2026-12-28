@@ -1,5 +1,7 @@
 package com.example.demofx.api;
 
+import com.monstaring.model.Order;
+
 import java.math.BigDecimal;
 import java.text.NumberFormat;
 import java.time.Instant;
@@ -8,7 +10,9 @@ import java.time.LocalTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.LinkedHashMap;
 import java.util.Locale;
+import java.util.Map;
 
 /**
  * Tiện ích định dạng tiền tệ VND và ngày giờ theo chuẩn hiển thị tiếng Việt cho giao diện JavaFX.
@@ -53,6 +57,16 @@ public final class FormatUtil {
             case "CARD" -> "Thẻ";
             default -> method;
         };
+    }
+
+    /** Các khoản giảm của hóa đơn theo tên, bỏ khoản bằng 0. */
+    public static Map<String, BigDecimal> discounts(Order o) {
+        Map<String, BigDecimal> rows = new LinkedHashMap<>();
+        rows.put("Mã " + o.voucherCode(), o.voucherDiscount());
+        rows.put("Đổi " + o.pointsUsed() + " điểm", o.pointsDiscount());
+        rows.put("Giảm giá", o.manualDiscount());
+        rows.values().removeIf(amount -> amount.signum() == 0);
+        return rows;
     }
 
     public static String refundLabel(String method) { return "CASH".equals(method) ? "Tiền mặt" : "Chuyển khoản"; }

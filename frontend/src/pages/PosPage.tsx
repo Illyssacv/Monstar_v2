@@ -2,12 +2,13 @@ import { useMemo, useRef, useState, type SubmitEvent } from 'react'
 import { Link } from 'react-router'
 import { Minus, Plus, Printer, X } from 'lucide-react'
 import { api, errorMessage, newRequestId, qs } from '../api/client'
-import type { CashShift, Customer, Order, PaymentQr, Product, ShopInfo } from '../api/types'
+import type { CashShift, Customer, LoyaltyPolicy, Order, PaymentQr, Product, ShopInfo, Voucher } from '../api/types'
 import { useApi } from '../api/useApi'
 import { useFeedback } from '../components/FeedbackContext'
 import { PrintReceipt } from '../components/PrintReceipt'
 import { QrDialog } from '../components/QrDialog'
 import { Banner, Card, Field, LoadError, MoneyInput, PageHeader } from '../components/ui'
+import { maxPoints, voucherDiscount } from '../lib/discount'
 import type { InputChange } from '../lib/form'
 import { money, number, parseMoney, trimToNull } from '../lib/format'
 import { PAYMENT_LABELS } from '../lib/labels'
@@ -18,12 +19,18 @@ interface Line {
   quantity: number
 }
 
-const EMPTY_PAYMENT = { customerId: '', discount: '0', paymentMethod: 'CASH', note: '' }
+const EMPTY_PAYMENT = { customerId: '', voucher: '', points: '', discount: '0', paymentMethod: 'CASH', note: '' }
+
+function voucherHint(voucher: Voucher | null, off: number) {
+  if (!voucher) return undefined
+  return off > 0 ? `Giảm ${money(off)}` : `Chỉ dùng cho đơn từ ${money(voucher.minOrder)}`
+}
 
 /** UC-05 Bán hàng: quét barcode / chọn sản phẩm -> giỏ hàng -> thanh toán. */
 export default function PosPage() {
   const feedback = useFeedback()
-  const customers = useApi<Customer[]>('/customers')
+  const customers = useApi<Customer[]>('/customers', { live: ['orders'] })
+  const loyalty = useApi<LoyaltyPolicy>('/customers/loyalty').data
   const shop = useApi<ShopInfo>('/shop-info').data
   const shift = useApi<CashShift | null>('/cash-shifts/current')
 
@@ -34,6 +41,7 @@ export default function PosPage() {
 
   const [lines, setLines] = useState<Line[]>([])
   const [payment, setPayment] = useState(EMPTY_PAYMENT)
+  const [checked, setChecked] = useState<Voucher | null>(null) // mã khuyến mãi backend vừa xác nhận dùng được
   const [error, setError] = useState<string | null>(null)
   const [sold, setSold] = useState<Order | null>(null) // hóa đơn vừa thanh toán
   const [printing, setPrinting] = useState(false)
@@ -100,17 +108,41 @@ export default function PosPage() {
     onChange: (e: InputChange) => setPayment((p) => ({ ...p, [name]: e.target.value })),
   })
 
-  const total = cart.reduce((sum, l) => sum + l.product.price * l.quantity, 0)
+  const total = cart.reduce((sum, l) => sum + l.product.sellingPrice * l.quantity, 0)
   const discount = payment.discount.trim() ? parseMoney(payment.discount) : 0 // NaN khi đang gõ dở
-  const discountTooBig = cart.length > 0 && discount > total
+  const voucherCode = payment.voucher.trim().toUpperCase()
+  const voucher = checked?.code === voucherCode ? checked : null
+  const voucherOff = voucher ? voucherDiscount(voucher, total) : 0
+  const customer = customers.data?.find((c) => String(c.id) === payment.customerId)
+  const points = Number(payment.points)
+  const pointsOff = points * (loyalty?.pointValue ?? 0)
+  const pointsMax = loyalty && customer ? maxPoints(loyalty, customer.loyaltyPoints, total - discount - voucherOff) : 0
+  const payable = total - discount - voucherOff - pointsOff // NaN khi đang gõ dở
+  const discountTooBig = cart.length > 0 && payable < 0
+
+  async function checkVoucher() {
+    setError(null)
+    try {
+      setChecked(await api.get<Voucher>('/vouchers/check' + qs({ code: voucherCode, customerId: payment.customerId })))
+    } catch (err) {
+      setChecked(null)
+      setError(errorMessage(err))
+    }
+  }
 
   async function checkout(e: SubmitEvent<HTMLFormElement>) {
     e.preventDefault()
     setBusy(true)
     setError(null)
     setSold(null)
+    // Mã vừa gõ chưa áp dụng: áp dụng rồi dừng để thu ngân báo khách số tiền mới
+    if (voucherCode && !voucher) {
+      await checkVoucher()
+      setBusy(false)
+      return
+    }
     try {
-      if (payment.paymentMethod === 'QR' && shop?.qrEnabled && total > discount) await showQr(total - discount)
+      if (payment.paymentMethod === 'QR' && shop?.qrEnabled && payable > 0) await showQr(payable)
       else await pay()
     } catch (err) {
       setError(errorMessage(err))
@@ -133,7 +165,9 @@ export default function PosPage() {
       paymentMethod: payment.paymentMethod,
       note: trimToNull(payment.note),
       code: paidBy?.code ?? null,
-      expectedTotal: paidBy?.amount ?? null,
+      expectedTotal: paidBy?.amount ?? payable,
+      voucherCode: voucherCode || null,
+      pointsUsed: points,
     }
     // Mạng rớt rồi bấm lại đúng giỏ đó: gửi cùng mã để backend không bán hai lần
     const sale = JSON.stringify(body)
@@ -142,12 +176,14 @@ export default function PosPage() {
       setSold(await api.post<Order>('/orders/checkout', { ...body, requestId: attempt.current.requestId }))
     } finally {
       products.reload()
+      customers.reload()
     }
     attempt.current = null
     lastQr.current = null
     setQr(null)
     setLines([])
     setPayment(EMPTY_PAYMENT)
+    setChecked(null)
   }
 
   return (
@@ -189,9 +225,17 @@ export default function PosPage() {
               onClick={() => addToCart(p)}
             >
               <span className="strong">{p.name}</span>
-              <span className="tile-price">{money(p.price)}</span>
+              <span className="tile-price">
+                {money(p.sellingPrice)}
+              </span>
               <span className="muted small">
                 {p.stockQuantity > 0 ? `Còn ${number(p.stockQuantity)} ${p.unit}` : 'Hết hàng'}
+                {p.sellingPrice < p.price && (
+                  <>
+                    {' · '}
+                    <s>{money(p.price)}</s>
+                  </>
+                )}
               </span>
             </button>
           ))}
@@ -244,7 +288,7 @@ export default function PosPage() {
                       <Plus size={14} />
                     </button>
                   </div>
-                  <span className="cart-sub">{money(p.price * quantity)}</span>
+                  <span className="cart-sub">{money(p.sellingPrice * quantity)}</span>
                 </li>
               ))}
             </ul>
@@ -252,8 +296,14 @@ export default function PosPage() {
 
           <hr />
           <LoadError of={customers} />
-          <Field label="Khách hàng">
-            <select {...bind('customerId')}>
+          <Field
+            label="Khách hàng"
+            hint={customer && `Hạng ${customer.tier}, có ${number(customer.loyaltyPoints)} điểm`}
+          >
+            <select
+              {...bind('customerId')}
+              onChange={(e) => setPayment((p) => ({ ...p, customerId: e.target.value, points: '' }))}
+            >
               <option value="">Khách lẻ</option>
               {customers.data?.map((c) => (
                 <option key={c.id} value={c.id}>
@@ -280,6 +330,51 @@ export default function PosPage() {
             </div>
           </fieldset>
           <div className="form-grid">
+            <Field label="Mã khuyến mãi" hint={voucherHint(voucher, voucherOff)}>
+              <span className="input-action">
+                <input
+                  {...bind('voucher')}
+                  className="code-input"
+                  autoComplete="off"
+                  onKeyDown={(e) => {
+                    if (e.key !== 'Enter') return
+                    e.preventDefault() // Enter ở ô này là áp dụng mã, không phải thanh toán
+                    if (voucherCode) checkVoucher()
+                  }}
+                />
+                {voucherCode && !voucher && (
+                  <button type="button" className="link" onClick={checkVoucher}>
+                    Áp dụng
+                  </button>
+                )}
+              </span>
+            </Field>
+            {loyalty && loyalty.pointValue > 0 && (
+              <Field
+                label="Dùng điểm"
+                hint={points > 0 ? `Giảm ${money(pointsOff)}` : `${number(loyalty.redeemStep)} điểm = ${money(loyalty.redeemStep * loyalty.pointValue)}`}
+              >
+                <span className="input-action">
+                  <input
+                    {...bind('points')}
+                    type="number"
+                    min={0}
+                    max={pointsMax}
+                    step={loyalty.redeemStep}
+                    disabled={!customer}
+                  />
+                  {pointsMax > 0 && points === 0 && (
+                    <button
+                      type="button"
+                      className="link"
+                      onClick={() => setPayment((p) => ({ ...p, points: String(pointsMax) }))}
+                    >
+                      Tối đa
+                    </button>
+                  )}
+                </span>
+              </Field>
+            )}
             <Field label="Giảm giá (đ)">
               <MoneyInput {...bind('discount')} />
             </Field>
@@ -291,8 +386,14 @@ export default function PosPage() {
           <dl className="totals">
             <dt>Tổng</dt>
             <dd>{money(total)}</dd>
+            {voucherOff + pointsOff > 0 && (
+              <>
+                <dt>Khuyến mãi và điểm</dt>
+                <dd>-{money(voucherOff + pointsOff)}</dd>
+              </>
+            )}
             <dt className="total-big">Khách trả</dt>
-            <dd className="total-big">{Number.isNaN(discount) ? '—' : money(Math.max(0, total - discount))}</dd>
+            <dd className="total-big">{Number.isNaN(payable) ? '—' : money(Math.max(0, payable))}</dd>
           </dl>
           {discountTooBig && <Banner tone="error">Giảm giá lớn hơn tổng tiền</Banner>}
           {error && <Banner tone="error">{error}</Banner>}
@@ -300,6 +401,7 @@ export default function PosPage() {
             <Banner tone="success">
               <span>
                 Đã thanh toán hóa đơn {sold.code} – {money(sold.finalAmount)}
+                {sold.pointsEarned > 0 && `, khách được ${number(sold.pointsEarned)} điểm`}
               </span>
               <button type="button" className="btn btn-ghost btn-small" disabled={!shop} onClick={() => setPrinting(true)}>
                 <Printer size={15} aria-hidden="true" />

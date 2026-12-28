@@ -156,7 +156,9 @@ function OrderView({ token }: { token: string }) {
             ))}
           </ul>
           <Totals
-            goods={order.finalAmount - order.shippingFee}
+            goods={order.finalAmount - order.shippingFee + order.discount}
+            voucherCode={order.voucherCode}
+            discount={order.discount}
             shipping={order.shippingFee}
             total={order.finalAmount}
           />

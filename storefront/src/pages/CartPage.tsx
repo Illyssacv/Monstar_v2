@@ -45,6 +45,11 @@ export default function CartPage() {
               <div className="line-info">
                 <Link to={`/products/${p.id}`}>{p.name}</Link>
                 <span className="muted">
+                  {p.originalPrice !== null && (
+                    <>
+                      <s>{money(p.originalPrice)}</s>{' '}
+                    </>
+                  )}
                   {money(p.price)}
                   {p.unit && ` / ${p.unit}`}
                 </span>

@@ -3,11 +3,12 @@ import { Plus } from 'lucide-react'
 import { api, errorMessage, qs } from '../api/client'
 import type { Customer } from '../api/types'
 import { useApi } from '../api/useApi'
+import { CustomerHistoryDialog } from '../components/CustomerHistoryDialog'
 import { DataTable } from '../components/DataTable'
 import { FormDialog } from '../components/Dialog'
 import { useFeedback } from '../components/FeedbackContext'
 import { Field, LoadError, PageHeader, RowActions } from '../components/ui'
-import { number, trimToNull } from '../lib/format'
+import { money, number, trimToNull } from '../lib/format'
 
 /** UC-06 Quản lý khách hàng (Cashier+). */
 export default function CustomersPage() {
@@ -15,7 +16,8 @@ export default function CustomersPage() {
   const [keyword, setKeyword] = useState('')
   const [q, setQ] = useState('')
   const [editing, setEditing] = useState<Partial<Customer> | null>(null)
-  const customers = useApi<Customer[]>('/customers' + qs({ q }))
+  const [viewing, setViewing] = useState<Customer | null>(null)
+  const customers = useApi<Customer[]>('/customers' + qs({ q }), { live: ['orders'] })
 
   function search(e: SubmitEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -87,15 +89,24 @@ export default function CustomersPage() {
           { header: 'SĐT', cell: (c) => c.phone, nowrap: true },
           { header: 'Email', cell: (c) => c.email },
           { header: 'Địa chỉ', cell: (c) => c.address },
+          { header: 'Hạng', cell: (c) => c.tier },
+          { header: 'Đã mua', cell: (c) => money(c.totalSpent), numeric: true, nowrap: true },
           { header: 'Điểm', cell: (c) => number(c.loyaltyPoints), numeric: true },
           {
             header: 'Thao tác',
             numeric: true,
-            cell: (c) => <RowActions onEdit={() => setEditing(c)} onDelete={() => remove(c)} />,
+            cell: (c) => (
+              <RowActions onEdit={() => setEditing(c)} onDelete={() => remove(c)}>
+                <button type="button" className="btn btn-ghost btn-small" onClick={() => setViewing(c)}>
+                  Lịch sử
+                </button>
+              </RowActions>
+            ),
           },
         ]}
       />
 
+      {viewing && <CustomerHistoryDialog customer={viewing} onClose={() => setViewing(null)} />}
       {editing && (
         <FormDialog
           title={editing.id ? `Sửa khách hàng #${editing.id}` : 'Thêm khách hàng'}
