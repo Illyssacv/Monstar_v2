@@ -8,7 +8,9 @@ App JavaFX (desktop/)      ──HTTP + Bearer──────┼──►  Sp
 Web khách (storefront/)    ──HTTP, công khai────┘      (backend/)
 ```
 
-Web nhân viên có đủ mọi màn hình của app JavaFX và thêm **Đơn online**, nên chỉ dùng web cũng được.
+Web nhân viên có đủ mọi màn hình của app JavaFX, thêm **Đơn online**, **Khuyến mãi**, **Nhật ký**, phiếu nhập kho và xuất Excel, nên chỉ dùng web cũng được.
+
+**Tài liệu:** [API](docs/API.md) · [Database](docs/DATABASE.md)
 
 Cả ba giao diện có chế độ sáng và tối, đổi bằng nút mặt trời / mặt trăng. Web theo cài đặt của máy cho tới khi bạn chọn; app JavaFX mặc định sáng.
 
@@ -80,7 +82,7 @@ Mở <http://localhost:5173>, đăng nhập. Vite tự chuyển tiếp `/api` sa
 
 Hoặc trong IntelliJ: Run `Launcher`. App chỉ là client, không còn tự bật server. Backend ở máy khác thì sửa `api.base-url` trong `desktop/src/main/resources/application.properties`, đặt biến môi trường `API_BASE_URL`, hoặc đổi ngay trên màn đăng nhập.
 
-### Tài khoản nhận tiền và máy in hóa đơn
+### Cài đặt cửa hàng: tài khoản nhận tiền, máy in, điểm thưởng
 
 Đặt trong `.env` (Docker) hoặc biến môi trường, rồi khởi động lại backend:
 
@@ -89,6 +91,8 @@ Hoặc trong IntelliJ: Run `Launcher`. App chỉ là client, không còn tự b�
 | `VIETQR_BANK`, `VIETQR_ACCOUNT_NUMBER`, `VIETQR_ACCOUNT_NAME` | Tài khoản nhận tiền. Ngân hàng ghi tên (`Vietcombank`, `MBBank`...) hoặc 6 số BIN. Để trống thì không hiện mã QR |
 | `SHOP_NAME`, `SHOP_ADDRESS`, `SHOP_PHONE` | In ở đầu hóa đơn |
 | `RECEIPT_WIDTH_MM` | Khổ giấy máy in nhiệt: `80` (mặc định) hoặc `58` |
+| `SHOP_SHIPPING_FEE`, `SHOP_FREE_SHIPPING_FROM` | Phí giao đồng giá, và tiền hàng được miễn phí giao |
+| `LOYALTY_POINT_VALUE`, `LOYALTY_TIERS` | Một điểm đổi được bao nhiêu đồng, và các hạng thành viên. Xem [Khách hàng thân thiết](#khách-hàng-thân-thiết) |
 
 **Cài xong hãy tự quét thử một mã với số tiền nhỏ** để chắc tiền vào đúng tài khoản.
 
@@ -123,12 +127,6 @@ Backend giới hạn số lượt theo IP bằng cửa sổ trượt (sliding wi
 
 Triển khai bằng Docker thì Caddy đã lo sẵn phần này. Tự dựng reverse proxy khác thì phải dùng HTTPS và gửi `X-Forwarded-For` (nginx: `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`), nếu không mọi khách bị tính chung một IP. Proxy ở máy khác thì thêm IP của nó vào `rate-limit.trusted-proxies`.
 
-## 4. Tài liệu API
-
-- Tài liệu REST API chi tiết (kèm JSON request/response và ví dụ PowerShell): [docs/API.md](docs/API.md)
-- Đặc tả OpenAPI 3.0: [backend/src/main/resources/static/swagger/openapi.yaml](backend/src/main/resources/static/swagger/openapi.yaml) — xem trực tiếp tại <http://localhost:8080/swagger/>, hoặc import link `http://localhost:8080/swagger/openapi.yaml` vào Postman / Insomnia
-
-
 ## 2. Cấu trúc code
 
 ```
@@ -136,12 +134,13 @@ pom.xml              project Maven gồm 3 module: shared, backend, desktop
 compose.yaml         chạy cả hệ thống bằng Docker; compose.prod.yaml thêm tên miền và HTTPS
 deploy/              Caddyfile, Dockerfile của web, sao lưu / khôi phục, kiểm tra cả hệ thống
 .github/workflows/   CI: test, lint, build và chạy thử Docker cho mỗi pull request
-docs/                ERD (png/svg/drawio), API.md
+docs/                API.md, DATABASE.md (các bảng và sơ đồ quan hệ)
 shared/              ── model/ (dữ liệu trả về) và dto/ (body request), backend và app JavaFX cùng dùng
 backend/             ── REST API (Spring Boot), package com.monstaring
   BackendApplication   điểm khởi động
   config/              SecurityConfig (endpoint nào công khai, CORS), WebConfig
   carrier/             kết nối GHTK, TrackingMore (Shopee Express)
+  loyalty/ payment/    luật điểm và hạng thành viên, mã VietQR
   controller/          @RestController: nhận request, kiểm tra quyền, gọi service
   service/             nghiệp vụ + validate + transaction
   dao/                 SQL thuần qua JDBC
@@ -153,13 +152,14 @@ backend/             ── REST API (Spring Boot), package com.monstaring
 desktop/             ── APP JAVAFX, package com.example.demofx
   Launcher, HelloApplication   khởi động app, đổi màn Login ↔ MainShell
   api/                 ApiClient (HttpClient + Bearer), FxAsync (chạy nền), LiveUpdates (nhận SSE), SessionContext
-  ui/                  LoginView, MainShell (sidebar theo quyền) + 9 màn hình *View
+  ui/                  LoginView, MainShell (sidebar theo quyền), các màn hình *View, in hóa đơn
 frontend/src/        ── WEB NHÂN VIÊN (React + TypeScript + Vite)
   screens.ts           khai báo màn hình: đường dẫn, nhãn menu, quyền tối thiểu
   api/                 types.ts (kiểu dữ liệu API), client.ts (fetch + Bearer, xử lý 401), useApi.ts (GET + tải lại), live.ts (nhận SSE)
   auth/                phiên đăng nhập, thứ bậc vai trò
   components/          AppShell (sidebar theo quyền), DataTable, Dialog, thông báo, biểu đồ
-  pages/               LoginPage + 9 màn hình *Page (tương ứng *View bên JavaFX) + OnlineOrdersPage, VouchersPage
+  pages/               các màn hình *Page, tương ứng *View bên JavaFX
+  lib/                 định dạng tiền, ngày; công thức xem trước giảm giá, hoàn tiền (backend luôn tính lại)
 storefront/src/      ── WEB KHÁCH HÀNG (React + TypeScript + Vite): sản phẩm, giỏ hàng, đặt hàng, theo dõi đơn
 ```
 
@@ -189,7 +189,7 @@ Hai web dùng được từ khổ 320px. Trên web nhân viên, bảng tự thà
 
 ### Nhật ký thao tác
 
-Hủy / xóa hóa đơn, thêm / sửa / xóa sản phẩm (kèm giá cũ → mới), chỉnh kho và thay đổi tài khoản được ghi vào `audit_log` trong cùng transaction với thao tác đó. Quản lý xem ở **Nhật ký** trên web nhân viên; API không có cách sửa hay xóa.
+Hủy / xóa hóa đơn, trả hàng, thêm / sửa / xóa sản phẩm (kèm giá cũ → mới), nhập và chỉnh kho, sửa lô hàng, mã khuyến mãi và thay đổi tài khoản được ghi vào `audit_log` trong cùng transaction với thao tác đó. Quản lý xem ở **Nhật ký** trên web nhân viên; API không có cách sửa hay xóa.
 
 ### Bán hàng (POS checkout) – một transaction
 
@@ -333,6 +333,8 @@ Quản lý xem ở **Báo cáo** và tải về file Excel gồm ba trang: tổn
 
 Spec nằm ở `backend/src/main/resources/static/swagger/openapi.yaml` (viết tay, OpenAPI 3.0). **Thêm/sửa route thì nhớ sửa file này.**
 
+Chi tiết request, response và ví dụ PowerShell: [docs/API.md](docs/API.md). Import vào Postman / Insomnia: `http://localhost:8080/swagger/openapi.yaml`.
+
 Tiền tố `/api`. Cột quyền là vai trò tối thiểu.
 
 | Nhóm | Endpoint | Quyền |
@@ -372,7 +374,7 @@ Lỗi luôn trả `{"error": "..."}`. Lỗi ràng buộc DB: trùng → `409`, s
 
 ## 5. Màn hình
 
-Bản web nhân viên có đủ các màn hình này với tên `*Page` thay cho `*View`, thêm `OnlineOrdersPage` để xử lý đơn khách đặt trên web và `VouchersPage` để quản lý mã khuyến mãi.
+Bản web nhân viên có đủ các màn hình này với tên `*Page` thay cho `*View`, thêm `OnlineOrdersPage` (đơn khách đặt trên web), `VouchersPage` (mã khuyến mãi) và `AuditPage` (nhật ký).
 
 | Màn hình | Use case | Chức năng |
 |---|---|---|
@@ -380,7 +382,8 @@ Bản web nhân viên có đủ các màn hình này với tên `*Page` thay cho
 | `CategoriesView` | UC-03 | CRUD danh mục (Manager) |
 | `InventoryView` | UC-08 | Nhập/xuất/kiểm kê, hàng sắp hết, sắp hết hạn, lịch sử kho. Phiếu nhập nhiều sản phẩm, lô hàng và nhà cung cấp chỉ có trên web |
 | `PosView` | UC-05 | Quét barcode, giỏ hàng, khách hàng, mã khuyến mãi, đổi điểm, giảm giá, thanh toán |
-| `OrdersView` | UC-07 | Lọc, xem chi tiết, hoàn tất / hủy đơn online, hủy (hoàn kho), xóa mềm |
+| `CashShiftView` | – | Mở ca, chốt ca, chênh lệch tiền mặt |
+| `OrdersView` | UC-07 | Lọc, xem chi tiết, in, trả hàng, hoàn tất / hủy đơn online, hủy (hoàn kho), xóa mềm |
 | `CustomersView` | UC-06 | CRUD, hạng, điểm, lịch sử mua hàng và lịch sử điểm |
 | `AttendanceView` | – | Quét thẻ, lịch 7 ngày, phân ca, bảng chấm công |
 | `EmployeesView` | UC-04 | Tài khoản, đổi mật khẩu/mã thẻ, khóa tài khoản |
@@ -406,7 +409,7 @@ GitHub Actions chạy toàn bộ test này cho mỗi pull request, kèm một l�
 
 ## 7. Thêm một chức năng mới (quy trình)
 
-1. **DB:** thêm file `backend/src/main/resources/db/migration/V<số tiếp theo>__ten.sql`. Không sửa file đã phát hành: máy đã chạy rồi sẽ báo lỗi.
+1. **DB:** thêm file `backend/src/main/resources/db/migration/V<số tiếp theo>__ten.sql`. Không sửa file đã phát hành: máy đã chạy rồi sẽ báo lỗi. Thêm bảng thì cập nhật `docs/DATABASE.md`.
 2. **Model/DTO:** `com.monstaring.model` (dữ liệu trả về), `com.monstaring.dto` (body request).
 3. **DAO:** viết SQL trong `dao/XxxDao`.
 4. **Service:** nghiệp vụ + `Validate` + transaction trong `service/XxxService`.
