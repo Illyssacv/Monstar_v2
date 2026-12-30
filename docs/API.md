@@ -37,7 +37,7 @@ Mọi lỗi đều trả về JSON theo cấu trúc:
 | `400 Bad Request` | Dữ liệu đầu vào sai hoặc thiếu trường bắt buộc |
 | `401 Unauthorized` | Thiếu token, token không hợp lệ hoặc đã hết hạn |
 | `403 Forbidden` | Tài khoản không đủ quyền (`Role`) để truy cập endpoint |
-| `404 Not Found` | Không tìm thấy bản ghi theo `id` / `barcode` / `cardCode` |
+| `404 Not Found` | Không tìm thấy bản ghi theo `id` / `barcode` |
 | `409 Conflict` | Trùng dữ liệu UNIQUE, hết hàng / âm kho, xung đột Optimistic Lock (`version`), hoặc đã check-out |
 | `429 Too Many Requests` | Quá giới hạn số lượt theo IP; header `Retry-After` cho biết số giây phải chờ |
 | `500 Internal Server Error` | Lỗi hệ thống hoặc lỗi kết nối PostgreSQL |
@@ -291,34 +291,37 @@ Khách trả về có thêm `loyaltyPoints`, `totalSpent` (tiền hàng đã th�
 
 ---
 
-### 3.7. Chấm công & Phân ca (`/attendance`, `/schedules`, `/shift-types`)
+### 3.7. Chấm công, nghỉ phép & phân ca (`/attendance`, `/timesheet`, `/leaves`, `/schedules`)
 
 | Method | Path | Quyền | Mô tả |
 |---|---|---|---|
-| `POST` | `/api/attendance/scan` | `ASSISTANT` | Quét thẻ (`{"cardCode": "NV001"}`): tự động `CHECK_IN` hoặc `CHECK_OUT` |
-| `GET` | `/api/attendance` | `MANAGER` | Xem bảng chấm công theo `?from=&to=&employeeId=` (mặc định 7 ngày gần nhất) |
+| `GET` | `/api/attendance/today` | `ASSISTANT` | Nhân viên đang làm, giờ vào, ra hôm nay và email đã che bớt |
+| `POST` | `/api/attendance/code` | `ASSISTANT` | Gửi mã 6 số về email của nhân viên: `{ "employeeId": 3 }`. Trả `{ "sentTo", "minutes" }` |
+| `POST` | `/api/attendance/punch` | `ASSISTANT` | Vào ca hoặc ra ca |
+| `GET` | `/api/attendance` | `MANAGER` | Lượt chấm công theo `?from=&to=&employeeId=` (mặc định 7 ngày gần nhất) |
+| `PUT` | `/api/attendance` | `MANAGER` | Sửa giờ, hoặc ghi tay cho ngày chưa có lượt nào. Giờ cũ và lý do vào nhật ký |
+| `GET` | `/api/timesheet?month=2026-12` | `ASSISTANT` | Bảng công tháng, mặc định tháng này. Nhân viên thường chỉ xem của mình |
+| `GET` | `/api/timesheet.xlsx?month=` | `MANAGER` | Bảng công dạng Excel: trang tổng hợp và trang chi tiết từng ngày |
+| `GET` | `/api/leaves` | `ASSISTANT` | 200 đơn nghỉ gần nhất. Nhân viên thường chỉ xem của mình |
+| `POST` | `/api/leaves` | `ASSISTANT` | Gửi đơn cho chính mình (`201 Created`) |
+| `POST` | `/api/leaves/{id}/cancel` | `ASSISTANT` | Rút đơn của mình khi chưa duyệt |
+| `POST` | `/api/leaves/{id}/decision` | `MANAGER` | `{ "approved": false, "note": "Thiếu người" }`. Từ chối phải có `note`; dùng được cả để hủy đơn đã duyệt |
 | `GET` | `/api/shift-types` | `ASSISTANT` | Danh sách các loại ca (`Ca sáng`, `Ca chiều`, `Ca tối`) |
 | `GET` | `/api/schedules` | `ASSISTANT` | Lịch làm theo `?from=&to=&employeeId=` (nhân viên thường chỉ xem lịch của mình; Manager xem tất cả) |
-| `POST` | `/api/schedules` | `MANAGER` | Phân ca mới (`201 Created`) |
+| `POST` | `/api/schedules` | `MANAGER` | Phân ca mới (`201 Created`). Trùng ngày nghỉ đã duyệt trả `428`, gửi lại kèm `"confirmed": true` nếu vẫn muốn |
 | `DELETE` | `/api/schedules/{id}` | `MANAGER` | Xóa phân ca (`204 No Content`) |
 
-- **Request `POST /api/attendance/scan`:**
+- **Request `POST /api/attendance/punch`:** `action` là `CHECK_IN` hoặc `CHECK_OUT`. Không cần `code` khi nhân viên tự ra ca bằng tài khoản của mình.
   ```json
-  { "cardCode": "NV001" }
+  { "employeeId": 3, "action": "CHECK_IN", "code": "123456" }
   ```
-- **Response `200 OK`:**
+- **Request `PUT /api/attendance`:** `checkOut` là `null` nếu chưa ra ca.
   ```json
-  {
-    "action": "CHECK_IN",
-    "record": {
-      "id": 1,
-      "employeeId": 1,
-      "employeeName": "Hoàng Trọng Nghĩa",
-      "workDate": "2026-12-08",
-      "checkIn": "2026-12-08T08:00:00+07:00",
-      "checkOut": null
-    }
-  }
+  { "employeeId": 3, "workDate": "2026-12-08", "checkIn": "07:30", "checkOut": "12:00", "reason": "Quên ra ca" }
+  ```
+- **Request `POST /api/leaves`:**
+  ```json
+  { "startDate": "2026-12-20", "endDate": "2026-12-21", "reason": "Việc nhà" }
   ```
 - **Request `POST /api/schedules`:**
   ```json
@@ -334,7 +337,7 @@ Khách trả về có thêm `loyaltyPoints`, `totalSpent` (tiền hàng đã th�
 | `GET` | `/api/employees` | `MANAGER` | Danh sách nhân viên (`?q=&all=true` để hiện cả tài khoản `INACTIVE`) |
 | `GET` | `/api/employees/{id}` | `MANAGER` | Chi tiết nhân viên |
 | `POST` | `/api/employees` | `MANAGER` | Tạo tài khoản nhân viên (`201 Created`) |
-| `PUT` | `/api/employees/{id}` | `MANAGER` | Cập nhật (`password`, `cardCode` để trống = giữ nguyên). Đổi vai trò, mật khẩu hoặc khóa thì nhân viên đó bị đăng xuất. Tự khóa / tự hạ quyền chính mình trả `400` |
+| `PUT` | `/api/employees/{id}` | `MANAGER` | Cập nhật (`password` để trống = giữ nguyên). Đổi vai trò, mật khẩu hoặc khóa thì nhân viên đó bị đăng xuất. Tự khóa / tự hạ quyền chính mình trả `400` |
 | `DELETE` | `/api/employees/{id}` | `MANAGER` | Khóa tài khoản (`status = INACTIVE`) và thu hồi session (`204 No Content`) |
 
 - **Request body (`POST` / `PUT`):**
@@ -346,7 +349,6 @@ Khách trả về có thêm `loyaltyPoints`, `totalSpent` (tiền hàng đã th�
     "role": "CASHIER",
     "phone": "0901234567",
     "email": "staff02@monstaring.vn",
-    "cardCode": "NV004",
     "status": "ACTIVE"
   }
   ```

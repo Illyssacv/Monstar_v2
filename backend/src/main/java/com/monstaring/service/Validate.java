@@ -33,6 +33,13 @@ final class Validate {
         return v;
     }
 
+    /** Không bắt buộc. Chỉ nhận một địa chỉ, không có khoảng trắng hay xuống dòng. */
+    static String email(String value) {
+        String v = maxLength(trimToNull(value), "Email", 100);
+        if (v != null && !v.matches("[^\\s@,;<>]+@[^\\s@,;<>]+\\.[^\\s@,;<>]+")) throw ApiException.badRequest("Email không hợp lệ");
+        return v;
+    }
+
     static BigDecimal nonNegative(BigDecimal value, String field) {
         required(value, field);
         if (value.signum() < 0) throw ApiException.badRequest(field + " không được âm");

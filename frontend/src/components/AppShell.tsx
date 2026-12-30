@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { NavLink, Outlet } from 'react-router'
 import { KeyRound, LogOut, Menu, X } from 'lucide-react'
 import { connectLive } from '../api/live'
-import type { Batch, OnlineOrder } from '../api/types'
+import type { Batch, Leave, OnlineOrder } from '../api/types'
 import { useApi } from '../api/useApi'
 import { useAuth } from '../auth/AuthContext'
 import { ROLE_LABELS } from '../auth/roles'
@@ -26,9 +26,11 @@ export function AppShell() {
   useEffect(() => connectLive(), [])
   const pending = useApi<OnlineOrder[]>(can('CASHIER') ? '/online-orders?status=PENDING' : null, { live: ['orders'] })
   const expiring = useApi<Batch[]>(`/inventory/expiring?days=${EXPIRY_DAYS}`, { live: ['products'] })
+  const leaves = useApi<Leave[]>(can('MANAGER') ? '/leaves' : null, { live: ['staff'] })
   const badges: Record<string, { count?: number; title: string }> = {
     '/online-orders': { count: pending.data?.length, title: 'đơn chờ xác nhận' },
     '/inventory': { count: expiring.data?.length, title: 'lô hàng hết hạn hoặc sắp hết hạn' },
+    '/attendance': { count: leaves.data?.filter((l) => l.status === 'PENDING').length, title: 'đơn nghỉ phép chờ duyệt' },
   }
 
   if (!user) return null

@@ -53,6 +53,11 @@
             <artifactId>core</artifactId>
             <version>3.5.3</version>
         </dependency>
+        <!-- Gửi mã vào ca qua email -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-mail</artifactId>
+        </dependency>
         <!-- Ghi file Excel -->
         <dependency>
             <groupId>org.dhatim</groupId>

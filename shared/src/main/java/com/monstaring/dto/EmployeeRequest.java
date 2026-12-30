@@ -2,7 +2,7 @@ package com.monstaring.dto;
 
 import com.monstaring.model.Role;
 
-/** Thêm / sửa nhân viên. password và cardCode để trống khi sửa = giữ nguyên. */
+/** Thêm / sửa nhân viên. password để trống khi sửa = giữ nguyên. */
 public record EmployeeRequest(
         String fullName,
         String username,
@@ -10,6 +10,5 @@ public record EmployeeRequest(
         Role role,
         String phone,
         String email,
-        String cardCode,
         String status
 ) {}

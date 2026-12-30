@@ -1,13 +1,14 @@
 package com.example.demofx.ui;
 
 import com.example.demofx.api.ApiClient;
+import com.example.demofx.api.ApiClientException;
 import com.example.demofx.api.FormatUtil;
 import com.example.demofx.api.FxAsync;
-import com.example.demofx.api.JsonUtil;
 import com.example.demofx.api.SessionContext;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
-import com.monstaring.dto.ScanRequest;
+import com.monstaring.dto.CodeRequest;
+import com.monstaring.dto.PunchRequest;
 import com.monstaring.dto.ScheduleRequest;
 import com.monstaring.model.*;
 import javafx.collections.FXCollections;
@@ -23,14 +24,18 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Chấm công (quét thẻ NV001/NV002/NV003) + Lịch làm 7 ngày tới + Phân ca (Manager) + Bảng chấm công (Manager).
+ * Vào ca bằng mã gửi về email, ra ca + Lịch làm 7 ngày tới + Phân ca (Manager) + Bảng chấm công (Manager).
  */
 public class AttendanceView extends VBox {
 
     private final SessionContext session;
     private final boolean isManager;
     private final Label banner = UiHelper.banner();
-    private final TextField cardField = new TextField();
+    private final ComboBox<StaffToday> staffCombo = new ComboBox<>();
+    private final TextField codeField = new TextField();
+    private final Button sendCodeBtn = UiHelper.ghostBtn("Gửi mã");
+    private final Button punchBtn = UiHelper.primaryBtn("Vào ca");
+    private final Label punchState = new Label();
     private final TableView<Schedule> scheduleTable = new TableView<>();
     private final TableView<Attendance> attendanceTable = new TableView<>();
 
@@ -44,14 +49,31 @@ public class AttendanceView extends VBox {
         this.isManager = session.can(Role.MANAGER);
         UiHelper.pad(this);
 
-        // Scan box
-        cardField.setPromptText("Quét mã thẻ nhân viên (mẫu: NV001, NV002, NV003) rồi nhấn Enter...");
-        HBox.setHgrow(cardField, Priority.ALWAYS);
-        cardField.setOnAction(e -> scanCard());
-        Button scanBtn = UiHelper.primaryBtn("Chấm công");
-        scanBtn.setOnAction(e -> scanCard());
+        // Vào ca, ra ca
+        staffCombo.setConverter(new StringConverter<>() {
+            @Override
+            public String toString(StaffToday s) {
+                return s == null ? "-- Chọn nhân viên --" : s.fullName();
+            }
 
-        VBox scanCard = UiHelper.card(new HBox(8, cardField, scanBtn));
+            @Override
+            public StaffToday fromString(String s) {
+                return null;
+            }
+        });
+        staffCombo.setMaxWidth(Double.MAX_VALUE);
+        HBox.setHgrow(staffCombo, Priority.ALWAYS);
+        staffCombo.valueProperty().addListener((obs, o, n) -> {
+            if (n == null || o == null || !n.employeeId().equals(o.employeeId())) codeField.clear();
+            showPunchState();
+        });
+        codeField.setPromptText("Mã 6 số trong email");
+        codeField.setPrefWidth(190);
+        codeField.setOnAction(e -> punch());
+        sendCodeBtn.setOnAction(e -> sendCode());
+        punchBtn.setOnAction(e -> punch());
+        punchState.getStyleClass().add("muted");
+        VBox punchCard = UiHelper.card(new HBox(8, staffCombo, sendCodeBtn, codeField, punchBtn), punchState);
 
         // Schedule table
         scheduleTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
@@ -83,7 +105,7 @@ public class AttendanceView extends VBox {
 
         getChildren().addAll(
                 UiHelper.pageHeader("Chấm công & Lịch làm"),
-                scanCard,
+                punchCard,
                 banner,
                 UiHelper.sectionTitle("Lịch làm 7 ngày tới")
         );
@@ -100,8 +122,8 @@ public class AttendanceView extends VBox {
             attendanceTable.setPlaceholder(new Label("Chưa có bản ghi chấm công"));
             attendanceTable.getColumns().add(UiHelper.textCol("Ngày", r -> FormatUtil.date(r.workDate()), 110));
             attendanceTable.getColumns().add(UiHelper.textCol("Nhân viên", Attendance::employeeName, 200));
-            attendanceTable.getColumns().add(UiHelper.textCol("Check-in", r -> FormatUtil.time(r.checkIn()), 120));
-            attendanceTable.getColumns().add(UiHelper.textCol("Check-out", r -> FormatUtil.time(r.checkOut()), 120));
+            attendanceTable.getColumns().add(UiHelper.textCol("Giờ vào", r -> FormatUtil.time(r.checkIn()), 120));
+            attendanceTable.getColumns().add(UiHelper.textCol("Giờ ra", r -> FormatUtil.time(r.checkOut()), 120));
 
             getChildren().addAll(UiHelper.sectionTitle("Bảng chấm công 7 ngày qua"), attendanceTable);
         }
@@ -140,26 +162,82 @@ public class AttendanceView extends VBox {
         return bar;
     }
 
-    private void scanCard() {
-        UiHelper.hideBanner(banner);
-        String code = cardField.getText() == null ? "" : cardField.getText().trim();
-        if (code.isEmpty()) return;
+    private boolean working() {
+        StaffToday s = staffCombo.getValue();
+        return s != null && s.checkIn() != null && s.checkOut() == null;
+    }
 
+    /** Tự ra ca bằng tài khoản của mình thì không cần mã. */
+    private boolean needsCode() {
+        StaffToday s = staffCombo.getValue();
+        return s != null && (!working() || !s.employeeId().equals(session.user().employeeId()));
+    }
+
+    private void showPunchState() {
+        StaffToday s = staffCombo.getValue();
+        boolean done = s != null && s.checkOut() != null;
+        for (Control c : List.of(sendCodeBtn, codeField)) {
+            c.setVisible(needsCode() && !done);
+            c.setManaged(needsCode() && !done);
+        }
+        punchBtn.setDisable(s == null || done);
+        punchBtn.setText(working() ? "Ra ca" : "Vào ca");
+        if (s == null) punchState.setText("");
+        else if (done) punchState.setText("Đã vào ca " + FormatUtil.time(s.checkIn()) + ", ra ca " + FormatUtil.time(s.checkOut()) + " hôm nay.");
+        else if (working()) punchState.setText("Đang trong ca từ " + FormatUtil.time(s.checkIn()) + ".");
+        else punchState.setText(s.contact() == null ? "Chưa đăng ký email, nhờ quản lý bổ sung ở màn hình Nhân viên." : "Mã gửi tới " + s.contact() + ".");
+    }
+
+    private void sendCode() {
+        UiHelper.hideBanner(banner);
+        StaffToday s = staffCombo.getValue();
+        if (s == null) return;
+        sendCodeBtn.setDisable(true);
         FxAsync.run(
-                () -> session.api().post("/attendance/scan", new ScanRequest(code), JsonNode.class),
+                () -> session.api().post("/attendance/code", new CodeRequest(s.employeeId()), JsonNode.class),
                 res -> {
-                    String action = res.path("action").asText("");
-                    Attendance rec = JsonUtil.MAPPER.convertValue(res.path("record"), Attendance.class);
-                    String verb = "CHECK_IN".equals(action) ? "Check-in" : "Check-out";
-                    String t = "CHECK_IN".equals(action) ? FormatUtil.time(rec.checkIn()) : FormatUtil.time(rec.checkOut());
-                    UiHelper.showSuccess(banner, verb + ": " + rec.employeeName() + " lúc " + t);
-                    cardField.clear();
+                    sendCodeBtn.setDisable(false);
+                    UiHelper.showInfo(banner, "Đã gửi mã tới " + res.path("sentTo").asText() + ", dùng được trong " + res.path("minutes").asInt() + " phút.");
+                    codeField.requestFocus();
+                },
+                err -> {
+                    sendCodeBtn.setDisable(false);
+                    UiHelper.showError(banner, err);
+                }
+        );
+    }
+
+    private void punch() {
+        UiHelper.hideBanner(banner);
+        StaffToday s = staffCombo.getValue();
+        if (s == null || punchBtn.isDisabled()) return;
+        boolean out = working();
+        PunchRequest req = new PunchRequest(s.employeeId(), out ? "CHECK_OUT" : "CHECK_IN", needsCode() ? codeField.getText() : null);
+        punchBtn.setDisable(true);
+        FxAsync.run(
+                () -> session.api().post("/attendance/punch", req, Attendance.class),
+                a -> {
+                    UiHelper.showSuccess(banner, a.employeeName() + (out ? " ra ca lúc " + FormatUtil.time(a.checkOut()) : " vào ca lúc " + FormatUtil.time(a.checkIn())));
+                    codeField.clear();
                     loadAll();
                 },
                 err -> {
+                    punchBtn.setDisable(false);
                     UiHelper.showError(banner, err);
-                    cardField.clear();
                 }
+        );
+    }
+
+    private void loadStaff() {
+        FxAsync.run(
+                () -> session.api().get("/attendance/today", new TypeReference<List<StaffToday>>() {}),
+                list -> {
+                    Integer id = staffCombo.getValue() == null ? session.user().employeeId() : staffCombo.getValue().employeeId();
+                    staffCombo.setItems(FXCollections.observableArrayList(list));
+                    staffCombo.setValue(list.stream().filter(s -> s.employeeId().equals(id)).findFirst().orElse(null));
+                    showPunchState();
+                },
+                err -> UiHelper.showError(banner, err)
         );
     }
 
@@ -172,11 +250,29 @@ public class AttendanceView extends VBox {
         ScheduleRequest req = new ScheduleRequest(
                 empCombo.getValue().id(),
                 shiftCombo.getValue().id(),
-                datePicker.getValue()
+                datePicker.getValue(),
+                false
         );
+        assign(req);
+    }
+
+    private void assign(ScheduleRequest req) {
         FxAsync.run(
-                () -> session.api().post("/schedules", req, Schedule.class),
+                () -> {
+                    try {
+                        return session.api().post("/schedules", req, Schedule.class);
+                    } catch (ApiClientException e) {
+                        if (e.getStatus() != 428) throw e;
+                        return null;        // trùng ngày nghỉ đã duyệt, hỏi lại quản lý
+                    }
+                },
                 created -> {
+                    if (created == null) {
+                        if (UiHelper.confirm("Trùng ngày nghỉ phép", "Nhân viên này đã được duyệt nghỉ phép ngày đó. Vẫn phân ca?")) {
+                            assign(new ScheduleRequest(req.employeeId(), req.shiftTypeId(), req.workDate(), true));
+                        }
+                        return;
+                    }
                     UiHelper.showSuccess(banner, "Đã phân ca " + created.shiftName() + " cho " + created.employeeName());
                     loadSchedules();
                 },
@@ -197,6 +293,7 @@ public class AttendanceView extends VBox {
     }
 
     private void loadAll() {
+        loadStaff();
         loadSchedules();
         if (isManager) {
             FxAsync.run(

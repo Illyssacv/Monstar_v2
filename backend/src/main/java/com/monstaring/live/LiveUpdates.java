@@ -26,7 +26,7 @@ public class LiveUpdates {
 
     private static final Log log = Log.of(LiveUpdates.class);
 
-    public enum Topic { ORDERS, PRODUCTS }
+    public enum Topic { ORDERS, PRODUCTS, STAFF }
 
     private record Client(String token, SseEmitter emitter) {}
 

@@ -6,6 +6,7 @@ import com.monstaring.model.Role;
 import org.springframework.stereotype.Repository;
 
 import java.sql.*;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -14,7 +15,7 @@ import java.util.Optional;
 @Repository
 public class EmployeeDao {
 
-    private static final String COLS =
+    static final String COLS =
             "id, full_name, username, password_hash, role, phone, email, status, must_change_password, created_at";
 
     public Optional<Employee> findByUsername(Connection c, String username) throws SQLException {
@@ -36,13 +37,29 @@ public class EmployeeDao {
         }
     }
 
-    public Optional<Employee> findByBarcodeHash(Connection c, String hash) throws SQLException {
-        String sql = "SELECT " + COLS + " FROM employees WHERE barcode_hash = ? AND status = 'ACTIVE'";
+    /** Nhân viên cần có trong bảng công: đang làm, hoặc đã khóa nhưng tháng đó có lịch hay có chấm công. */
+    public List<Employee> findForMonth(Connection c, LocalDate from, LocalDate to, Integer employeeId) throws SQLException {
+        String sql = "SELECT " + COLS + """
+                 FROM employees e WHERE username <> 'online-shop' AND (status = 'ACTIVE'
+                      OR EXISTS (SELECT 1 FROM attendance a WHERE a.employee_id = e.id AND a.work_date BETWEEN ? AND ?)
+                      OR EXISTS (SELECT 1 FROM schedules s WHERE s.employee_id = e.id AND s.work_date BETWEEN ? AND ?))
+                """ + (employeeId == null ? "" : " AND id = ?") + " ORDER BY full_name, id";
         try (PreparedStatement ps = c.prepareStatement(sql)) {
-            ps.setString(1, hash);
+            for (int i = 0; i < 4; i++) ps.setObject(i + 1, i % 2 == 0 ? from : to);
+            if (employeeId != null) ps.setInt(5, employeeId);
             try (ResultSet rs = ps.executeQuery()) {
-                return rs.next() ? Optional.of(map(rs)) : Optional.empty();
+                List<Employee> list = new ArrayList<>();
+                while (rs.next()) list.add(map(rs));
+                return list;
             }
+        }
+    }
+
+    /** Xếp hàng các thao tác của cùng một nhân viên tới hết transaction. */
+    public void lock(Connection c, int id) throws SQLException {
+        try (PreparedStatement ps = c.prepareStatement("SELECT id FROM employees WHERE id = ? FOR UPDATE")) {
+            ps.setInt(1, id);
+            ps.executeQuery();
         }
     }
 
@@ -68,10 +85,10 @@ public class EmployeeDao {
 
     /** Mật khẩu do quản lý đặt nên nhân viên phải tự đổi ở lần đăng nhập đầu. */
     public int insert(Connection c, String fullName, String username, String passwordHash, Role role,
-                      String phone, String email, String barcodeHash) throws SQLException {
+                      String phone, String email) throws SQLException {
         String sql = """
-                INSERT INTO employees (full_name, username, password_hash, role, phone, email, barcode_hash, must_change_password)
-                VALUES (?, ?, ?, ?, ?, ?, ?, TRUE) RETURNING id
+                INSERT INTO employees (full_name, username, password_hash, role, phone, email, must_change_password)
+                VALUES (?, ?, ?, ?, ?, ?, TRUE) RETURNING id
                 """;
         try (PreparedStatement ps = c.prepareStatement(sql)) {
             ps.setString(1, fullName);
@@ -80,7 +97,6 @@ public class EmployeeDao {
             ps.setString(4, role.name());
             ps.setString(5, phone);
             ps.setString(6, email);
-            ps.setString(7, barcodeHash);
             try (ResultSet rs = ps.executeQuery()) {
                 rs.next();
                 return rs.getInt(1);
@@ -88,14 +104,13 @@ public class EmployeeDao {
         }
     }
 
-    /** passwordHash / barcodeHash = null nghĩa là giữ nguyên. {@code temporary}: mật khẩu tạm, phải đổi khi đăng nhập. */
+    /** passwordHash = null nghĩa là giữ nguyên. {@code temporary}: mật khẩu tạm, phải đổi khi đăng nhập. */
     public boolean update(Connection c, int id, String fullName, Role role, String phone, String email,
-                          String status, String passwordHash, boolean temporary, String barcodeHash) throws SQLException {
+                          String status, String passwordHash, boolean temporary) throws SQLException {
         String sql = """
                 UPDATE employees SET full_name = ?, role = ?, phone = ?, email = ?, status = ?,
                        password_hash = COALESCE(?, password_hash),
-                       must_change_password = CASE WHEN ? THEN ? ELSE must_change_password END,
-                       barcode_hash  = COALESCE(?, barcode_hash)
+                       must_change_password = CASE WHEN ? THEN ? ELSE must_change_password END
                 WHERE id = ?
                 """;
         try (PreparedStatement ps = c.prepareStatement(sql)) {
@@ -107,8 +122,7 @@ public class EmployeeDao {
             ps.setString(6, passwordHash);
             ps.setBoolean(7, passwordHash != null);
             ps.setBoolean(8, temporary);
-            ps.setString(9, barcodeHash);
-            ps.setInt(10, id);
+            ps.setInt(9, id);
             return ps.executeUpdate() == 1;
         }
     }
@@ -131,7 +145,7 @@ public class EmployeeDao {
         }
     }
 
-    private Employee map(ResultSet rs) throws SQLException {
+    static Employee map(ResultSet rs) throws SQLException {
         return new Employee(
                 rs.getInt("id"),
                 rs.getString("full_name"),

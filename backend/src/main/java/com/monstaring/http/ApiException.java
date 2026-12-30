@@ -30,6 +30,9 @@ public class ApiException extends RuntimeException {
     public static ApiException notFound(String msg)     { return new ApiException(404, msg); }
     public static ApiException conflict(String msg)     { return new ApiException(409, msg); }
 
+    /** Làm được nhưng có điều cần xem lại: client hỏi người dùng rồi gửi lại kèm xác nhận. */
+    public static ApiException needsConfirmation(String msg) { return new ApiException(428, msg); }
+
     public static ApiException tooManyRequests(long waitSeconds) {
         String when = waitSeconds < 60 ? waitSeconds + " giây" : (waitSeconds + 59) / 60 + " phút";
         return new ApiException(429, "Bạn thao tác quá nhiều lần, vui lòng thử lại sau " + when, waitSeconds);
