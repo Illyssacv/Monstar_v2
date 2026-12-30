@@ -1,6 +1,10 @@
+import { session } from './account'
 import { logger } from './logger'
 
 const BASE_URL = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/+$/, '')
+
+/** Ảnh tải lên có đường dẫn /api/..., đổi theo địa chỉ API nếu web chạy khác origin. */
+export const imageSrc = (url: string) => (url.startsWith('/api/') ? BASE_URL + url.slice(4) : url)
 
 export class ApiError extends Error {
   readonly status: number
@@ -16,11 +20,15 @@ export class ApiError extends Error {
 export const errorMessage = (err: unknown) => (err instanceof Error ? err.message : String(err))
 
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const token = session.get()
   let res
   try {
     res = await fetch(BASE_URL + path, {
       method,
-      headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
+      headers: {
+        ...(body !== undefined && { 'Content-Type': 'application/json' }),
+        ...(token && { Authorization: `Bearer ${token}` }),
+      },
       body: body === undefined ? undefined : JSON.stringify(body),
     })
   } catch (err) {
@@ -40,4 +48,6 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 export const api = {
   get: <T>(path: string) => request<T>('GET', path),
   post: <T>(path: string, body?: unknown) => request<T>('POST', path, body),
+  put: <T>(path: string, body: unknown) => request<T>('PUT', path, body),
+  delete: <T>(path: string) => request<T>('DELETE', path),
 }

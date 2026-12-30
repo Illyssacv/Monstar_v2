@@ -231,6 +231,39 @@ export interface OnlineOrder {
   shipment: Shipment | null
   /** Việc hãng vận chuyển báo cần cửa hàng xử lý. */
   attention: string | null
+  /** Lúc bộ phận đóng gói gói xong. */
+  packedAt: string | null
+}
+
+export interface Review {
+  id: number
+  productId: number
+  productName: string
+  authorName: string
+  rating: number
+  comment: string | null
+  createdAt: string
+  orderCode: string
+  hidden: boolean
+}
+
+export interface PackingItem {
+  productId: number
+  name: string
+  barcode: string | null
+  unit: string
+  imageUrl: string | null
+  quantity: number
+}
+
+/** Đơn đã xác nhận cho người đóng gói, không có thông tin khách. */
+export interface PackingOrder {
+  orderId: number
+  code: string
+  confirmedAt: string | null
+  packedAt: string | null
+  packedByName: string | null
+  items: PackingItem[]
 }
 
 /** Đơn online khi lấy riêng một đơn. */
@@ -333,7 +366,7 @@ export interface StaffToday {
   checkOut: string | null
 }
 
-export type InboxKind = 'ORDER' | 'LEAVE' | 'SCHEDULE' | 'ATTENDANCE' | 'CASH' | 'REPORT' | 'NOTICE' | 'PACKING' | 'STOCK'
+export type InboxKind = 'ORDER' | 'LEAVE' | 'SCHEDULE' | 'ATTENDANCE' | 'CASH' | 'REPORT' | 'NOTICE' | 'PACKING' | 'STOCK' | 'REVIEW'
 
 export interface InboxMessage {
   id: number
@@ -409,6 +442,24 @@ export interface ShiftType {
   name: string
   startTime: string
   endTime: string
+}
+
+/** Người có thể thay ca. `suited`: đủ quyền, cùng bộ phận và không xin nghỉ hôm đó. */
+export interface CoverCandidate {
+  employeeId: number
+  fullName: string
+  role: Role
+  departments: Department[]
+  suited: boolean
+  otherShifts: string[]
+  weekShifts: number
+  askingLeave: boolean
+}
+
+/** Ca của người được duyệt nghỉ, chưa có ai thay. */
+export interface ShiftCover {
+  shift: Schedule
+  candidates: CoverCandidate[]
 }
 
 export interface Schedule {

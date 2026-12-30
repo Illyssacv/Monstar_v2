@@ -64,8 +64,45 @@ public class ScheduleDao {
                 rs.getObject(6, LocalTime.class), rs.getObject(7, LocalTime.class), rs.getObject(8, LocalDate.class));
     }
 
+    /** Ca từ ngày {@code from} mà người làm được duyệt nghỉ sau khi đã phân ca. */
+    private static final String UNCOVERED = """
+             JOIN employee_leaves l ON l.employee_id = s.employee_id AND l.status = 'APPROVED' AND s.work_date BETWEEN l.start_date AND l.end_date
+                                   AND (l.decided_at IS NULL OR s.created_at < l.decided_at)
+            WHERE s.work_date >= ?
+            """;
+
+    public List<Schedule> findUncovered(Connection c, LocalDate from) throws SQLException {
+        try (PreparedStatement ps = c.prepareStatement(SELECT + UNCOVERED + " ORDER BY s.work_date, st.start_time, s.id")) {
+            ps.setObject(1, from);
+            try (ResultSet rs = ps.executeQuery()) {
+                List<Schedule> list = new ArrayList<>();
+                while (rs.next()) list.add(map(rs));
+                return list;
+            }
+        }
+    }
+
+    /** Khóa ca nếu nó vẫn đang cần người thay. */
+    public Optional<Schedule> lockUncovered(Connection c, int id, LocalDate from) throws SQLException {
+        try (PreparedStatement ps = c.prepareStatement(SELECT + UNCOVERED + " AND s.id = ? FOR UPDATE OF s")) {
+            ps.setObject(1, from);
+            ps.setInt(2, id);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? Optional.of(map(rs)) : Optional.empty();
+            }
+        }
+    }
+
+    public void reassign(Connection c, int id, int employeeId) throws SQLException {
+        try (PreparedStatement ps = c.prepareStatement("UPDATE schedules SET employee_id = ?, created_at = clock_timestamp() WHERE id = ?")) {
+            ps.setInt(1, employeeId);
+            ps.setInt(2, id);
+            ps.executeUpdate();
+        }
+    }
+
     public int insert(Connection c, int employeeId, int shiftTypeId, LocalDate workDate) throws SQLException {
-        String sql = "INSERT INTO schedules (employee_id, shift_type_id, work_date) VALUES (?, ?, ?) RETURNING id";
+        String sql = "INSERT INTO schedules (employee_id, shift_type_id, work_date, created_at) VALUES (?, ?, ?, clock_timestamp()) RETURNING id";
         try (PreparedStatement ps = c.prepareStatement(sql)) {
             ps.setInt(1, employeeId);
             ps.setInt(2, shiftTypeId);

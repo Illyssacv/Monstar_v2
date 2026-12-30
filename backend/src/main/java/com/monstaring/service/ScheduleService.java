@@ -1,5 +1,6 @@
 package com.monstaring.service;
 
+import com.monstaring.dao.EmployeeDao;
 import com.monstaring.dao.LeaveDao;
 import com.monstaring.dao.ScheduleDao;
 import com.monstaring.db.Database;
@@ -27,13 +28,15 @@ public class ScheduleService {
     private final Database db;
     private final ScheduleDao dao;
     private final LeaveDao leaveDao;
+    private final EmployeeDao employeeDao;
     private final InboxService inbox;
     private final LiveUpdates live;
 
-    public ScheduleService(Database db, ScheduleDao dao, LeaveDao leaveDao, InboxService inbox, LiveUpdates live) {
+    public ScheduleService(Database db, ScheduleDao dao, LeaveDao leaveDao, EmployeeDao employeeDao, InboxService inbox, LiveUpdates live) {
         this.db = db;
         this.dao = dao;
         this.leaveDao = leaveDao;
+        this.employeeDao = employeeDao;
         this.inbox = inbox;
         this.live = live;
     }
@@ -51,15 +54,16 @@ public class ScheduleService {
         int empId = Validate.required(r.employeeId(), "Nhân viên");
         int shiftId = Validate.required(r.shiftTypeId(), "Ca làm");
         LocalDate date = Validate.required(r.workDate(), "Ngày làm");
-        if (!Boolean.TRUE.equals(r.confirmed()) && !db.run(c -> leaveDao.findApproved(c, date, date, empId)).isEmpty()) {
-            throw ApiException.needsConfirmation("Nhân viên này đã được duyệt nghỉ phép ngày đó");
-        }
         Schedule created = db.tx(c -> {
+            employeeDao.lock(c, empId);     // đơn nghỉ đang được duyệt thì đợi xong rồi mới xét
+            if (!Boolean.TRUE.equals(r.confirmed()) && !leaveDao.findApproved(c, date, date, empId).isEmpty()) {
+                throw ApiException.needsConfirmation("Nhân viên này đã được duyệt nghỉ phép ngày đó");
+            }
             Schedule s = dao.findById(c, dao.insert(c, empId, shiftId, date)).orElseThrow();
             notifyEmployee(c, "Bạn có ca làm mới", s);
             return s;
         });
-        live.publish(Topic.INBOX);
+        live.publish(Topic.STAFF, Topic.INBOX);
         return created;
     }
 
@@ -70,7 +74,7 @@ public class ScheduleService {
             notifyEmployee(c, "Ca làm đã bị xóa", s);
             return null;
         });
-        live.publish(Topic.INBOX);
+        live.publish(Topic.STAFF, Topic.INBOX);
     }
 
     /** Ca của ngày đã qua thì quản lý chỉ đang bổ sung sổ sách, không cần báo. */

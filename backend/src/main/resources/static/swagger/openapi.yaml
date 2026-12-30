@@ -29,6 +29,7 @@ tags:
   - name: Leaves
   - name: Schedules
   - name: Reports
+  - name: Packing
   - name: Shop
   - name: CashShifts
   - name: Events
@@ -983,6 +984,24 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '409': { $ref: '#/components/responses/Conflict' }
         '428': { description: 'Trùng ngày nghỉ phép đã duyệt, gửi lại kèm confirmed: true nếu vẫn muốn phân ca' }
+  /schedules/uncovered:
+    get:
+      tags: [Schedules]
+      summary: Ca sắp tới bị trống vì người làm được duyệt nghỉ, kèm người có thể thay (phù hợp nhất lên đầu) – MANAGER
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/ShiftCover' } } } } }
+  /schedules/{id}/cover:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    put:
+      tags: [Schedules]
+      summary: Chuyển ca đang trống cho người thay – MANAGER
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [employeeId], properties: { employeeId: { type: integer } } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Schedule' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
   /schedules/{id}:
     parameters: [ { $ref: '#/components/parameters/Id' } ]
     delete:
@@ -1133,6 +1152,195 @@ paths:
       security: []
       responses:
         '200': { $ref: '#/components/responses/OnlineOrderOk' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  # ---------------- Tài khoản khách, ảnh, đánh giá ----------------
+  /shop/account/available:
+    get:
+      tags: [Shop]
+      summary: Cửa hàng có mở đăng nhập cho khách không (đã cài email) – công khai
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { available: { type: boolean } } } } } }
+  /shop/account/code:
+    post:
+      tags: [Shop]
+      summary: Gửi mã đăng nhập 6 số qua email – công khai
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [email], properties: { email: { type: string, format: email } } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { minutes: { type: integer } } } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /shop/account/login:
+    post:
+      tags: [Shop]
+      summary: Đăng nhập bằng mã, email mới thì tạo tài khoản – công khai
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [email, code], properties: { email: { type: string }, code: { type: string }, orders: { type: array, nullable: true, items: { type: string }, description: Mã theo dõi các đơn trên trình duyệt này để gắn vào tài khoản } } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { token: { type: string, description: 'Gửi lại ở header Authorization: Bearer; chỉ dùng được cho /shop' }, account: { $ref: '#/components/schemas/ShopAccount' } } } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+  /shop/account:
+    get:
+      tags: [Shop]
+      summary: Tài khoản đang đăng nhập
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/ShopAccount' } } } }
+        '401': { description: Chưa đăng nhập hoặc phiên đã hết hạn }
+    put:
+      tags: [Shop]
+      summary: Sửa thông tin giao hàng điền sẵn
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, properties: { fullName: { type: string, nullable: true }, phone: { type: string, nullable: true }, address: { type: string, nullable: true } } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/ShopAccount' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { description: Chưa đăng nhập hoặc phiên đã hết hạn }
+    delete:
+      tags: [Shop]
+      summary: Xóa tài khoản, giữ lại các đơn
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object } } } }
+        '401': { description: Chưa đăng nhập hoặc phiên đã hết hạn }
+  /shop/account/logout:
+    post:
+      tags: [Shop]
+      summary: Đăng xuất trên máy này
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object } } } }
+  /shop/account/orders:
+    get:
+      tags: [Shop]
+      summary: 100 đơn gần nhất của tài khoản
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { type: object, properties: { trackingToken: { type: string }, code: { type: string }, status: { $ref: '#/components/schemas/OrderStatus' }, updates: { type: integer }, finalAmount: { type: number }, createdAt: { type: string, format: date-time } } } } } } }
+        '401': { description: Chưa đăng nhập hoặc phiên đã hết hạn }
+  /shop/account/products:
+    get:
+      tags: [Shop]
+      summary: Mã các sản phẩm tài khoản từng mua, gần đây lên trước
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { type: integer } } } } }
+        '401': { description: Chưa đăng nhập hoặc phiên đã hết hạn }
+  /shop/products/{id}/related:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    get:
+      tags: [Shop]
+      summary: Mã các sản phẩm hay được mua cùng – công khai
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { type: integer } } } } }
+  /shop/products/{id}/reviews:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    get:
+      tags: [Shop]
+      summary: 50 đánh giá mới nhất đang hiện – công khai
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Review' } } } } }
+  /shop/orders/{token}/reviews:
+    parameters:
+      - { name: token, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [Shop]
+      summary: Đánh giá khách đã viết cho đơn này – công khai
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Review' } } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [Shop]
+      summary: Viết hoặc sửa đánh giá một món trong đơn đã giao – công khai
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [productId, rating], properties: { productId: { type: integer }, rating: { type: integer, minimum: 1, maximum: 5 }, comment: { type: string, nullable: true, maxLength: 500 } } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Review' } } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /shop/images/{id}:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    get:
+      tags: [Shop]
+      summary: Ảnh sản phẩm đã tải lên – công khai
+      responses:
+        '200': { description: OK, content: { image/jpeg: { schema: { type: string, format: binary } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /products/{id}/images:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    get:
+      tags: [Products]
+      summary: Mã các ảnh đã tải lên, ảnh đầu là ảnh chính – ASSISTANT
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { type: integer, format: int64 } } } } }
+    post:
+      tags: [Products]
+      summary: Thêm ảnh JPEG hoặc PNG, tối đa 5 MB và 6 ảnh mỗi sản phẩm – MANAGER
+      requestBody:
+        required: true
+        content: { image/jpeg: { schema: { type: string, format: binary } }, image/png: { schema: { type: string, format: binary } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { type: integer, format: int64 } } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    put:
+      tags: [Products]
+      summary: Đổi thứ tự ảnh, phải gửi đủ các ảnh đang có – MANAGER
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: array, items: { type: integer, format: int64 } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { type: integer, format: int64 } } } } }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /products/{id}/images/{imageId}:
+    parameters: [ { $ref: '#/components/parameters/Id' }, { name: imageId, in: path, required: true, schema: { type: integer, format: int64 } } ]
+    delete:
+      tags: [Products]
+      summary: Xóa một ảnh – MANAGER
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { type: integer, format: int64 } } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /reviews:
+    get:
+      tags: [Products]
+      summary: 200 đánh giá mới nhất, kể cả đã ẩn – MANAGER
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Review' } } } } }
+  /reviews/{id}/hidden:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    put:
+      tags: [Products]
+      summary: Ẩn hoặc hiện lại đánh giá trên web khách – MANAGER
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [hidden], properties: { hidden: { type: boolean } } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Review' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /packing:
+    get:
+      tags: [Packing]
+      summary: Đơn online đã xác nhận, chưa giao; đơn chưa gói lên trước. Không có thông tin khách – ASSISTANT
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/PackingOrder' } } } } }
+  /packing/{orderId}:
+    parameters:
+      - { name: orderId, in: path, required: true, schema: { type: integer } }
+    put:
+      tags: [Packing]
+      summary: Đánh dấu đã gói xong; gọi lại không có tác dụng thêm – ASSISTANT
+      responses:
+        '204': { description: Xong }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    delete:
+      tags: [Packing]
+      summary: Bỏ đánh dấu để gói lại – ASSISTANT
+      responses:
+        '204': { description: Xong }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
   /online-orders:
@@ -1459,7 +1667,9 @@ components:
         available: { type: integer, description: Số lượng đặt được, tối đa 20 }
         unit: { type: string }
         description: { type: string, nullable: true }
-        imageUrl: { type: string, nullable: true }
+        images: { type: array, items: { type: string }, description: 'Ảnh đầu là ảnh chính; trống thì web hiện hình minh họa' }
+        rating: { type: number, nullable: true, description: Điểm trung bình }
+        ratingCount: { type: integer }
         bestSeller: { type: boolean, description: Bán nhiều nhất trong 30 ngày qua }
     ShopOrderRequest:
       type: object
@@ -1490,6 +1700,45 @@ components:
         phone: { type: string, nullable: true }
         trackingCode: { type: string, nullable: true }
         trackingUrl: { type: string, nullable: true, format: uri }
+    ShopAccount:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        email: { type: string }
+        fullName: { type: string, nullable: true }
+        phone: { type: string, nullable: true }
+        address: { type: string, nullable: true }
+    Review:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        productId: { type: integer }
+        productName: { type: string }
+        authorName: { type: string, description: 'Chỉ tên gọi, không có họ' }
+        rating: { type: integer, minimum: 1, maximum: 5 }
+        comment: { type: string, nullable: true }
+        createdAt: { type: string, format: date-time }
+        orderCode: { type: string, nullable: true, description: Chỉ gửi cho nhân viên }
+        hidden: { type: boolean, nullable: true, description: Chỉ gửi cho nhân viên }
+    PackingOrder:
+      type: object
+      properties:
+        orderId: { type: integer }
+        code: { type: string }
+        confirmedAt: { type: string, format: date-time, nullable: true }
+        packedAt: { type: string, format: date-time, nullable: true }
+        packedByName: { type: string, nullable: true }
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              productId: { type: integer }
+              name: { type: string }
+              barcode: { type: string, nullable: true }
+              unit: { type: string }
+              imageUrl: { type: string, nullable: true }
+              quantity: { type: integer }
     OnlineOrder:
       type: object
       properties:
@@ -1512,6 +1761,7 @@ components:
         cancelReason: { type: string, nullable: true }
         shipment: { $ref: '#/components/schemas/Shipment' }
         attention: { type: string, nullable: true, description: Việc hãng báo cần nhân viên xử lý; luôn null với khách }
+        packedAt: { type: string, format: date-time, nullable: true, description: Lúc gói xong; luôn null với khách }
         updates:
           type: array
           nullable: true
@@ -1839,7 +2089,7 @@ components:
             type: object
             properties:
               id: { type: integer, format: int64 }
-              kind: { type: string, enum: [ORDER, LEAVE, SCHEDULE, ATTENDANCE, CASH, REPORT, NOTICE, PACKING, STOCK] }
+              kind: { type: string, enum: [ORDER, LEAVE, SCHEDULE, ATTENDANCE, CASH, REPORT, NOTICE, PACKING, STOCK, REVIEW] }
               title: { type: string }
               body: { type: string, nullable: true }
               link: { type: string, nullable: true, description: Đường dẫn trên web nhân viên }
@@ -1879,6 +2129,23 @@ components:
         startTime: { type: string, example: '08:00:00' }
         endTime: { type: string, example: '12:00:00' }
         workDate: { type: string, format: date }
+    ShiftCover:
+      type: object
+      properties:
+        shift: { $ref: '#/components/schemas/Schedule' }
+        candidates:
+          type: array
+          items:
+            type: object
+            properties:
+              employeeId: { type: integer }
+              fullName: { type: string }
+              role: { $ref: '#/components/schemas/Role' }
+              departments: { type: array, items: { $ref: '#/components/schemas/Department' } }
+              suited: { type: boolean, description: 'Đủ quyền, cùng bộ phận với người nghỉ và không xin nghỉ hôm đó' }
+              otherShifts: { type: array, items: { type: string }, description: Các ca khác đã có trong ngày }
+              weekShifts: { type: integer, description: Số ca trong tuần đó }
+              askingLeave: { type: boolean }
     ScheduleRequest:
       type: object
       required: [employeeId, shiftTypeId, workDate]

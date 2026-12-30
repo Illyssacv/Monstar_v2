@@ -42,6 +42,11 @@
 	handle @public {
 		reverse_proxy backend:8080
 	}
+	@seo path /robots.txt /sitemap.xml
+	handle @seo {
+		rewrite * /api/shop{path}
+		reverse_proxy backend:8080
+	}
 	handle /api/* {
 		respond 404
 	}

@@ -119,7 +119,7 @@ class InventoryTest extends DatabaseTest {
             String phone = "093300000" + i;
             work.add(() -> sell(PRODUCT, 1));
             work.add(() -> shop.placeOrder(new ShopOrderRequest("Khách", phone, "Hà Nội", null, "CASH", null,
-                    List.of(new CheckoutRequest.Line(OTHER_PRODUCT, 1), new CheckoutRequest.Line(PRODUCT, 1)), null, null)));
+                    List.of(new CheckoutRequest.Line(OTHER_PRODUCT, 1), new CheckoutRequest.Line(PRODUCT, 1)), null, null), null));
         }
         work.add(() -> receive(line(OTHER_PRODUCT, 1, 30_000, null), line(PRODUCT, 1, 90_000, TODAY.plusDays(1))));
         var errors = together(work);

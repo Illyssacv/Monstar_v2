@@ -20,7 +20,11 @@ Trong sơ đồ: `PK` khóa chính, `FK` khóa ngoại, `UK` không trùng. Bả
 | `order_details` | Các món của hóa đơn, giá tại lúc bán |
 | `order_returns` | Mỗi lần khách trả hàng và số tiền đã hoàn. Hóa đơn gốc giữ nguyên |
 | `order_return_items` | Món và số lượng của mỗi lần trả |
-| `online_orders` | Người nhận, hãng giao và mã theo dõi của đơn đặt trên web |
+| `product_images` | Ảnh sản phẩm đã tải lên (JPEG, đã thu nhỏ). `position` nhỏ nhất là ảnh chính |
+| `product_reviews` | Đánh giá từ đơn online đã giao, mỗi món trong đơn một dòng |
+| `shop_accounts` | Tài khoản khách trên web, theo email. Không nối với `customers` vì số điện thoại chưa xác minh |
+| `shop_sessions` | Phiên đăng nhập của khách, chỉ lưu SHA-256 của token |
+| `online_orders` | Người nhận, hãng giao và mã theo dõi của đơn đặt trên web. `packed_at`, `packed_by` là ai gói xong lúc nào |
 | `online_order_history` | Giờ đơn vào từng trạng thái, ai đổi, lý do hủy |
 | `online_order_updates` | Các mốc giao hàng khách xem được |
 | `cash_shifts` | Ca thu ngân. Mỗi nhân viên chỉ có một ca đang mở |
@@ -34,6 +38,12 @@ erDiagram
     products ||--o{ order_details : "product_id"
     orders ||--o{ order_details : "order_id"
     orders ||--o| online_orders : "order_id"
+    employees |o--o{ online_orders : "packed_by"
+    shop_accounts |o--o{ online_orders : "account_id"
+    shop_accounts ||--o{ shop_sessions : "account_id"
+    products ||--o{ product_images : "product_id"
+    products ||--o{ product_reviews : "product_id"
+    online_orders ||--o{ product_reviews : "order_id"
     employees ||--o{ online_order_history : "employee_id"
     online_orders ||--o{ online_order_history : "order_id"
     employees ||--o{ online_order_updates : "employee_id"
@@ -100,6 +110,40 @@ erDiagram
         varchar(50) tracking_code
         varchar(500) tracking_url
         varchar(200) attention
+        timestamptz packed_at
+        integer packed_by FK
+        bigint account_id FK
+    }
+    product_images {
+        bigint id PK
+        integer product_id FK
+        integer position
+        bytea data
+        timestamptz created_at
+    }
+    product_reviews {
+        bigint id PK
+        integer order_id FK
+        integer product_id FK
+        varchar(30) author_name
+        smallint rating
+        varchar(500) comment
+        boolean hidden
+        timestamptz created_at
+    }
+    shop_accounts {
+        bigint id PK
+        varchar(100) email UK
+        varchar(100) full_name
+        varchar(15) phone
+        varchar(255) address
+        timestamptz created_at
+        timestamptz last_login_at
+    }
+    shop_sessions {
+        character(64) token_hash PK
+        bigint account_id FK
+        timestamptz expires_at
     }
     online_order_history {
         integer order_id PK,FK

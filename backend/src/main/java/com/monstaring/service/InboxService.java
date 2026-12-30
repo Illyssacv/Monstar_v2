@@ -17,6 +17,7 @@ import org.springframework.stereotype.Service;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.OffsetDateTime;
+import java.util.List;
 
 /**
  * Hộp thư của từng nhân viên. Thư ghi trong cùng transaction với việc sinh ra nó, nên việc bị rollback thì không có thư;
@@ -48,8 +49,9 @@ public class InboxService {
         dao.insert(c, null, minRole, kind, title, body, link, null);
     }
 
-    void toDepartment(Connection c, Department department, String kind, String title, String body, String link) throws SQLException {
-        dao.insertForDepartment(c, department, kind, title, Audit.cut(body, 1000), link, null);
+    /** @param actorId người vừa làm việc này, không cần báo lại cho chính họ */
+    void toDepartments(Connection c, List<Department> departments, int actorId, String kind, String title, String body, String link) throws SQLException {
+        dao.insertForDepartments(c, departments, actorId, kind, title, Audit.cut(body, 1000), link, null);
     }
 
     void toEmployee(Connection c, int employeeId, String kind, String title, String body, String link) throws SQLException {

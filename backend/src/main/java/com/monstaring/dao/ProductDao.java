@@ -85,7 +85,7 @@ public class ProductDao {
             ps.setBigDecimal(4, r.price());
             ps.setString(5, r.unit() == null ? "cái" : r.unit());
             ps.setString(6, r.description());
-            ps.setString(7, r.imageUrl());
+            ps.setString(7, blankToNull(r.imageUrl()));
             ps.setBigDecimal(8, r.salePrice());
             ps.setObject(9, r.saleEndsOn(), Types.DATE);
             ps.setObject(10, r.lowStockAt(), Types.INTEGER);

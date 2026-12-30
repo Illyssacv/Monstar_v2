@@ -9,5 +9,5 @@
   }
   theme ||= matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'
   document.documentElement.dataset.theme = theme
-  if (theme === 'light') document.querySelector('meta[name="theme-color"]').content = '#f7f5f0'
+  if (theme === 'light') document.querySelector('meta[name="theme-color"]').content = '#ffffff'
 }

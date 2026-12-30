@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { Link, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router'
-import { ReceiptText, Search, ShoppingBasket } from 'lucide-react'
+import { ReceiptText, Search, ShoppingBasket, UserRound } from 'lucide-react'
+import { useAccount } from '../lib/account'
 import { useOrders } from '../lib/orders'
 import { useShop } from '../lib/shop'
 import { Logo } from './Logo'
@@ -9,6 +10,7 @@ import { ThemeToggle } from './ThemeToggle'
 export function Layout() {
   const { count, error, reload } = useShop()
   const { unseen } = useOrders()
+  const { account, available } = useAccount()
   const { pathname } = useLocation()
 
   useEffect(() => {
@@ -38,6 +40,12 @@ export function Layout() {
             <span>Giỏ hàng</span>
             {count > 0 && <b>{count}</b>}
           </Link>
+          {(account || available) && (
+            <Link to={account ? '/account' : '/login'} className="header-link" aria-label={account ? 'Tài khoản' : 'Đăng nhập'}>
+              <UserRound size={20} aria-hidden="true" />
+              <span>{account ? 'Tài khoản' : 'Đăng nhập'}</span>
+            </Link>
+          )}
           <ThemeToggle />
         </div>
       </header>

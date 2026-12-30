@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
-import { Link, useLocation, useParams } from 'react-router'
+import { Link, useLocation, useNavigate, useParams } from 'react-router'
+import { useAccount } from '../lib/account'
 import { CircleCheck, CircleX, PackageCheck, PhoneCall, Truck, type LucideIcon } from 'lucide-react'
 import { DeliveryInfo } from '../components/DeliveryInfo'
 import { OrderProgress } from '../components/OrderProgress'
+import { ReviewBox } from '../components/ReviewBox'
 import { Totals } from '../components/Totals'
 import { api, errorMessage } from '../lib/api'
 import { dateTime, money } from '../lib/format'
@@ -46,7 +48,9 @@ export default function OrderPage() {
 }
 
 function OrderView({ token }: { token: string }) {
-  const { reload: reloadProducts } = useShop()
+  const { reload: reloadProducts, products, cart, setQuantity } = useShop()
+  const { account, available } = useAccount()
+  const navigate = useNavigate()
   const justPlaced = useLocation().state?.justPlaced
   const { markSeen } = useOrders()
   const [order, setOrder] = useState<Order | null>(null)
@@ -107,6 +111,16 @@ function OrderView({ token }: { token: string }) {
     )
   }
 
+  // Món còn bán, số lượng không vượt quá số đang có
+  const again = order.items.flatMap((i) => {
+    const p = products?.find((x) => x.id === i.productId && x.available > 0)
+    return p ? [{ id: p.id, quantity: Math.min(i.quantity, p.available) }] : []
+  })
+  function buyAgain() {
+    for (const { id, quantity } of again) setQuantity(id, Math.max(quantity, cart.find((l) => l.product.id === id)?.quantity ?? 0))
+    navigate('/cart')
+  }
+
   const { icon: Icon, title, text } = STATUS[order.status]
   return (
     <>
@@ -121,9 +135,18 @@ function OrderView({ token }: { token: string }) {
       </section>
       <OrderProgress order={order} />
       <DeliveryInfo order={order} />
+      {order.status === 'PAID' && <ReviewBox order={order} />}
       {error && (
         <div className="notice notice-error" role="alert">
           {error}
+        </div>
+      )}
+      {!account && available && (
+        <div className="notice">
+          <span>Đăng nhập để xem đơn này trên mọi thiết bị.</span>
+          <Link to="/login" state={{ from: `/orders/${token}` }} className="btn btn-quiet">
+            Đăng nhập
+          </Link>
         </div>
       )}
       {isOpen(order.status) && permission === 'default' && (
@@ -162,6 +185,11 @@ function OrderView({ token }: { token: string }) {
             shipping={order.shippingFee}
             total={order.finalAmount}
           />
+          {!isOpen(order.status) && again.length > 0 && (
+            <button type="button" className="btn btn-main" onClick={buyAgain}>
+              Mua lại{again.length < order.items.length && ` ${again.length} món còn bán`}
+            </button>
+          )}
         </div>
         <aside className="panel">
           <h2>Giao đến</h2>

@@ -12,6 +12,7 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Types;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -25,7 +26,7 @@ public class OnlineOrderDao {
                    o.note, o.payment_method, o.final_amount - o.total_amount + o.discount AS shipping_fee,
                    o.discount, v.code AS voucher_code,
                    o.final_amount, o.created_at, h.note AS cancel_reason,
-                   oo.carrier, oo.carrier_phone, oo.tracking_code, oo.tracking_url, oo.attention
+                   oo.carrier, oo.carrier_phone, oo.tracking_code, oo.tracking_url, oo.attention, oo.packed_at
             FROM online_orders oo
             JOIN orders o ON o.id = oo.order_id
             LEFT JOIN vouchers v ON v.id = o.voucher_id
@@ -33,15 +34,16 @@ public class OnlineOrderDao {
             WHERE o.deleted = FALSE
             """;
 
-    public void insert(Connection c, int orderId, String token, String recipientName, String phone, String address)
+    public void insert(Connection c, int orderId, String token, String recipientName, String phone, String address, Long accountId)
             throws SQLException {
-        String sql = "INSERT INTO online_orders (order_id, tracking_token, recipient_name, phone, address) VALUES (?, ?, ?, ?, ?)";
+        String sql = "INSERT INTO online_orders (order_id, tracking_token, recipient_name, phone, address, account_id) VALUES (?, ?, ?, ?, ?, ?)";
         try (PreparedStatement ps = c.prepareStatement(sql)) {
             ps.setInt(1, orderId);
             ps.setString(2, token);
             ps.setString(3, recipientName);
             ps.setString(4, phone);
             ps.setString(5, address);
+            ps.setObject(6, accountId, Types.BIGINT);
             ps.executeUpdate();
         }
     }
@@ -310,6 +312,7 @@ public class OnlineOrderDao {
                 rs.getString("carrier") == null ? null : new Shipment(rs.getString("carrier"),
                         rs.getString("carrier_phone"), rs.getString("tracking_code"), rs.getString("tracking_url")),
                 rs.getString("attention"),
+                rs.getObject("packed_at", OffsetDateTime.class),
                 null,
                 null,
                 null);

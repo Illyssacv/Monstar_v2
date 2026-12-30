@@ -259,7 +259,7 @@ class StaffTest extends DatabaseTest {
     @Test
     void confirmedOrderGoesToPackingWithoutCustomerData() throws Exception {
         var placed = shop.placeOrder(new ShopOrderRequest("Khách Bí Mật", "0977123456", "1 Phố Vắng", null, "CASH", null,
-                List.of(new CheckoutRequest.Line(PRODUCT, 2)), null, null));
+                List.of(new CheckoutRequest.Line(PRODUCT, 2)), null, null), null);
         assertEquals(List.of(), kinds(ASSISTANT, Role.ASSISTANT), "chưa xác nhận thì chưa đóng gói");
         orders.changeStatus(placed.orderId(), "CONFIRMED", null, CASHIER);
         var m = inboxOf(ASSISTANT, Role.ASSISTANT).messages().getFirst();

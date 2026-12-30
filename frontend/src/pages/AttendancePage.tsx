@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useSearchParams } from 'react-router'
 import type { Attendance } from '../api/types'
 import { useApi } from '../api/useApi'
 import { useAuth } from '../auth/AuthContext'
@@ -12,23 +13,24 @@ import { LoadError, PageHeader, RowActions } from '../components/ui'
 import { clock, date } from '../lib/format'
 
 const TABS = [
-  { name: 'Chấm công', view: PunchTab },
-  { name: 'Nghỉ phép', view: LeavesTab },
-  { name: 'Bảng công', view: TimesheetTab },
+  { id: 'punch', name: 'Chấm công', view: PunchTab },
+  { id: 'leaves', name: 'Nghỉ phép', view: LeavesTab },
+  { id: 'timesheet', name: 'Bảng công', view: TimesheetTab },
 ]
 
-/** Vào ca, ra ca, lịch làm, nghỉ phép và bảng công tháng. */
+/** Vào ca, ra ca, lịch làm, nghỉ phép và bảng công tháng. Tab nằm trên địa chỉ để thư mở đúng chỗ. */
 export default function AttendancePage() {
-  const [tab, setTab] = useState(0)
-  const { view: View } = TABS[tab] ?? { view: PunchTab }
+  const [params, setParams] = useSearchParams()
+  const tab = TABS.find((t) => t.id === params.get('tab')) ?? TABS[0]
+  const View = tab?.view ?? PunchTab
 
   return (
     <>
       <PageHeader title="Chấm công & Lịch làm" />
       <div className="segmented tabs" role="radiogroup" aria-label="Phần của màn hình chấm công">
-        {TABS.map((t, i) => (
-          <label key={t.name}>
-            <input type="radio" name="attendance-tab" checked={tab === i} onChange={() => setTab(i)} />
+        {TABS.map((t) => (
+          <label key={t.id}>
+            <input type="radio" name="attendance-tab" checked={tab === t} onChange={() => setParams({ tab: t.id }, { replace: true })} />
             <span>{t.name}</span>
           </label>
         ))}

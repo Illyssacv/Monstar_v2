@@ -13,7 +13,7 @@ import { LoadError, RowActions } from '../ui'
 export function ScheduleSection() {
   const isManager = useAuth().can('MANAGER')
   const feedback = useFeedback()
-  const schedules = useApi<Schedule[]>('/schedules' + qs({ from: today() }))
+  const schedules = useApi<Schedule[]>('/schedules' + qs({ from: today() }), { live: ['staff'] })
 
   async function removeSchedule(s: Schedule) {
     const ok = await feedback.confirm({

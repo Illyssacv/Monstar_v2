@@ -64,6 +64,7 @@ export function ShopProvider({ children }: { children: ReactNode }) {
       count: cart.reduce((sum, l) => sum + l.quantity, 0),
       total,
       shipping,
+      fee: policy?.fee ?? null,
       freeFrom,
       payable: total + shipping,
       setQuantity: (id: number, quantity: number) => setQuantities((q) => ({ ...q, [id]: quantity })),

@@ -10,6 +10,7 @@ import { DataTable, type Column } from '../DataTable'
 import { FormDialog } from '../Dialog'
 import { useFeedback } from '../FeedbackContext'
 import { Badge, Field, LoadError } from '../ui'
+import { UncoveredShifts } from './UncoveredShifts'
 
 /** Nhân viên gửi và rút đơn của mình; quản lý thấy mọi đơn, duyệt hoặc từ chối. */
 export function LeavesTab() {
@@ -41,7 +42,7 @@ export function LeavesTab() {
     if (l.scheduledShifts > 0) {
       const ok = await feedback.confirm({
         title: 'Duyệt nghỉ phép',
-        message: `${l.employeeName} đã được phân ${l.scheduledShifts} ca trong những ngày này. Vẫn duyệt? Các ca đó vẫn còn trong lịch, bạn cần phân người khác.`,
+        message: `${l.employeeName} đã được phân ${l.scheduledShifts} ca trong những ngày này. Vẫn duyệt? Duyệt xong, các ca đó hiện ở mục Ca cần người thay để bạn xếp người.`,
         action: 'Vẫn duyệt',
       })
       if (!ok) return
@@ -118,6 +119,7 @@ export function LeavesTab() {
           Xin nghỉ phép
         </button>
       </div>
+      {isManager && <UncoveredShifts />}
       <LoadError of={leaves} />
       <DataTable columns={columns} rows={leaves.data} loading={leaves.loading} empty="Chưa có đơn nghỉ phép" />
 

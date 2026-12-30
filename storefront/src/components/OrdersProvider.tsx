@@ -1,26 +1,35 @@
-import { useCallback, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router'
 import { api, ApiError } from '../lib/api'
 import { notify, notifyPermission } from '../lib/notify'
-import { isOpen, isUnseen, markOf, ORDER_LABELS, OrdersContext, type SavedOrder } from '../lib/orders'
-import { load, save } from '../lib/storage'
+import { useAccount } from '../lib/account'
+import { isOpen, isUnseen, loadOrders, markOf, ORDER_LABELS, OrdersContext, saveOrders, type SavedOrder } from '../lib/orders'
 import { useAutoRefresh } from '../lib/useAutoRefresh'
-import type { Order } from '../lib/types'
+import type { Order, OrderStatus } from '../lib/types'
 
-const KEY = 'monstaring.shop.orders'
-const MAX_SAVED = 30
+const MAX_SAVED = 100
 const MAX_WATCHED = 5
+
+/** Một đơn trong danh sách đơn của tài khoản; `updates` là số mốc tiến độ. */
+interface AccountOrder {
+  trackingToken: string
+  code: string
+  status: OrderStatus
+  updates: number
+  finalAmount: number
+  createdAt: string
+}
 
 /** Nhớ các đơn đã đặt, theo dõi đơn chưa xong và báo khi cửa hàng đổi trạng thái. */
 export function OrdersProvider({ children }: { children: ReactNode }) {
   const { pathname } = useLocation()
-  const [orders, setOrders] = useState(() => load<SavedOrder[]>(KEY, []))
+  const [orders, setOrders] = useState(loadOrders)
   const [news, setNews] = useState<{ token: string; text: string } | null>(null)
 
   // Đọc lại từ localStorage trước khi ghi, vì khách có thể mở nhiều tab
   const update = useCallback((change: (list: SavedOrder[]) => SavedOrder[]) => {
-    const next = change(load<SavedOrder[]>(KEY, [])).slice(0, MAX_SAVED)
-    save(KEY, next)
+    const next = change(loadOrders()).slice(0, MAX_SAVED)
+    saveOrders(next)
     setOrders(next)
   }, [])
   const patch = useCallback(
@@ -48,6 +57,27 @@ export function OrdersProvider({ children }: { children: ReactNode }) {
     notify('Mon Staring', text, path)
   }
 
+  // Đã đăng nhập thì danh sách theo tài khoản. Đơn chưa xong giữ nguyên bản đang có, để check() còn thấy thay đổi mà báo.
+  const accountId = useAccount().account?.id
+  const sync = useCallback(() => {
+    api.get<AccountOrder[]>('/shop/account/orders').then(
+      (list) =>
+        update((saved) =>
+          list.map((o) => {
+            const old = saved.find((x) => x.token === o.trackingToken)
+            const mark = `${o.status}:${o.updates}`
+            if (old?.status && isOpen(old.status)) return old
+            return { token: o.trackingToken, code: o.code, createdAt: o.createdAt, total: o.finalAmount, status: o.status, mark, seen: old?.seen ?? mark }
+          }),
+        ),
+      () => undefined, // lỗi mạng: giữ danh sách đang có
+    )
+  }, [update])
+  useEffect(() => {
+    if (accountId) sync()
+  }, [accountId, sync])
+  useAutoRefresh(sync, accountId ? 60 : 0)
+
   const watched = orders.filter((o) => !o.status || isOpen(o.status)).slice(0, MAX_WATCHED)
   useAutoRefresh(() => watched.forEach(check), watched.length ? 30 : 0, notifyPermission() === 'granted')
 
@@ -69,6 +99,7 @@ export function OrdersProvider({ children }: { children: ReactNode }) {
           ...list.filter((x) => x.token !== o.trackingToken),
         ]),
       markSeen: (o: Order) => patch(o.trackingToken, { status: o.status, mark: markOf(o), seen: markOf(o) }),
+      forget: () => update(() => []),
     }),
     [orders, update, patch],
   )
