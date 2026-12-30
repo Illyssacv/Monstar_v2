@@ -1,5 +1,6 @@
 package com.monstaring.service;
 
+import com.monstaring.log.Log;
 import com.monstaring.dao.CashDao;
 import com.monstaring.dao.CustomerDao;
 import com.monstaring.dao.OnlineOrderDao;
@@ -45,6 +46,8 @@ import java.util.regex.Pattern;
 /** UC-05 Point of Sale + UC-07 Invoice Management. */
 @Service
 public class OrderService {
+
+    private static final Log log = Log.of(OrderService.class);
 
     private static final DateTimeFormatter CODE_FMT = DateTimeFormatter.ofPattern("yyMMddHHmmss");
     private static final Pattern CODE_PATTERN = Pattern.compile("HD\\d{15}");
@@ -150,7 +153,9 @@ public class OrderService {
             return id;
         });
         live.publish(Topic.ORDERS, Topic.PRODUCTS);
-        return get(orderId);
+        Order sold = get(orderId);
+        log.info("Bán hóa đơn {}: {}, {}", sold.code(), Audit.vnd(sold.finalAmount()), sold.paymentMethod());
+        return sold;
     }
 
     public List<Order> search(LocalDate from, LocalDate to, String status, String keyword) throws SQLException {
@@ -177,7 +182,9 @@ public class OrderService {
             return null;
         });
         live.publish(Topic.ORDERS, Topic.PRODUCTS);
-        return get(id);
+        Order after = get(id);
+        log.info("Đơn {} chuyển sang: {}", after.code(), OrderStatus.labelOf(after.status()));
+        return after;
     }
 
     void changeStatus(Connection c, Order o, String newStatus, String reason, int employeeId) throws SQLException {
@@ -192,6 +199,7 @@ public class OrderService {
         }
         // Đọc lại sau khi đã khóa hóa đơn: khách có thể vừa trả vài món
         if (from == OrderStatus.PAID) o = orderDao.findById(c, o.id()).orElseThrow();
+        log.debug("Đơn {}: {} → {}", o.code(), from.label(), to.label());
         if (o.online()) onlineOrderDao.addHistory(c, o.id(), newStatus, reason, employeeId);
 
         if (to == OrderStatus.CANCELLED) {
@@ -269,7 +277,9 @@ public class OrderService {
             return null;
         });
         live.publish(Topic.ORDERS, Topic.PRODUCTS);
-        return get(id);
+        Order after = get(id);
+        log.info("Trả hàng {}: đã hoàn tổng cộng {}", after.code(), Audit.vnd(after.refundedAmount()));
+        return after;
     }
 
     // ---------- Mã VietQR ----------

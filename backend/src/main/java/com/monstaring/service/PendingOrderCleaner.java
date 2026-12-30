@@ -1,7 +1,6 @@
 package com.monstaring.service;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import com.monstaring.log.Log;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -11,7 +10,7 @@ import java.sql.SQLException;
 @Component
 public class PendingOrderCleaner {
 
-    private static final Logger log = LoggerFactory.getLogger(PendingOrderCleaner.class);
+    private static final Log log = Log.of(PendingOrderCleaner.class);
 
     private final ShopService shop;
 

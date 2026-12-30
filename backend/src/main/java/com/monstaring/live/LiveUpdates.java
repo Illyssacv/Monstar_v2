@@ -1,5 +1,6 @@
 package com.monstaring.live;
 
+import com.monstaring.log.Log;
 import com.monstaring.security.SessionStore;
 import jakarta.annotation.PreDestroy;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -23,6 +24,8 @@ import java.util.stream.Collectors;
 @Component
 public class LiveUpdates {
 
+    private static final Log log = Log.of(LiveUpdates.class);
+
     public enum Topic { ORDERS, PRODUCTS }
 
     private record Client(String token, SseEmitter emitter) {}
@@ -40,6 +43,7 @@ public class LiveUpdates {
         client.emitter().onTimeout(forget);
         client.emitter().onError(e -> forget.run());
         clients.add(client);
+        log.debug("Thêm một máy vào kênh tự cập nhật, đang có {} máy", clients.size());
         send(client, SseEmitter.event().name("ready").data(""));
         return client.emitter();
     }
@@ -64,6 +68,7 @@ public class LiveUpdates {
                 client.emitter().send(event);
             } catch (Exception e) {      // máy đó đã đóng; khi mở lại nó tự kết nối và tải lại
                 clients.remove(client);
+                log.debug("Một máy ngắt kênh tự cập nhật, còn {} máy", clients.size());
             }
         });
     }

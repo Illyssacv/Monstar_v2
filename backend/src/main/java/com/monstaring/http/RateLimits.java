@@ -1,5 +1,6 @@
 package com.monstaring.http;
 
+import com.monstaring.log.Log;
 import com.monstaring.security.RateLimiter;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Value;
@@ -12,23 +13,32 @@ import java.util.stream.Collectors;
 @Component
 public class RateLimits {
 
+    private static final Log log = Log.of(RateLimits.class);
+
     private final RateLimiter failedLogins;
     private final RateLimiter shopOrders;
     private final RateLimiter shopRequests;
+    private final RateLimiter clientLogs;
     private final Set<String> trustedProxies;
 
     public RateLimits(@Value("${rate-limit.login}") String login,
                       @Value("${rate-limit.shop-orders}") String shopOrders,
                       @Value("${rate-limit.shop}") String shop,
+                      @Value("${rate-limit.client-logs}") String clientLogs,
                       @Value("${rate-limit.trusted-proxies}") Set<String> trustedProxies) {
         this.failedLogins = RateLimiter.parse(login);
         this.shopOrders = RateLimiter.parse(shopOrders);
         this.shopRequests = RateLimiter.parse(shop);
+        this.clientLogs = RateLimiter.parse(clientLogs);
         this.trustedProxies = trustedProxies.stream().map(ClientIp::normalize).collect(Collectors.toSet());
     }
 
     public void shopRequest(HttpServletRequest request) {
         acquire(shopRequests, clientIp(request));
+    }
+
+    public void clientLog(HttpServletRequest request) {
+        acquire(clientLogs, clientIp(request));
     }
 
     @FunctionalInterface
@@ -42,7 +52,12 @@ public class RateLimits {
      */
     public <T> T countFailedLogin(HttpServletRequest request, Work<T> login) throws Exception {
         String ip = clientIp(request);
-        acquire(failedLogins, ip);
+        try {
+            acquire(failedLogins, ip);
+        } catch (ApiException e) {
+            log.warn("Chặn đăng nhập từ {} vì sai quá nhiều lần", ip);
+            throw e;
+        }
         boolean rejected = false;
         try {
             return login.run();
@@ -57,7 +72,12 @@ public class RateLimits {
     /** Chỉ tính đơn đặt thành công: hết hàng, giá đổi hay nhập sai thì không trừ lượt của khách. */
     public <T> T countShopOrder(HttpServletRequest request, Work<T> placeOrder) throws Exception {
         String ip = clientIp(request);
-        acquire(shopOrders, ip);
+        try {
+            acquire(shopOrders, ip);
+        } catch (ApiException e) {
+            log.warn("Chặn đặt hàng từ {} vì đặt quá nhiều đơn", ip);
+            throw e;
+        }
         T order = null;
         try {
             order = placeOrder.run();
@@ -67,7 +87,7 @@ public class RateLimits {
         }
     }
 
-    private String clientIp(HttpServletRequest request) {
+    public String clientIp(HttpServletRequest request) {
         return ClientIp.resolve(request.getRemoteAddr(), request.getHeaders("X-Forwarded-For"), trustedProxies);
     }
 

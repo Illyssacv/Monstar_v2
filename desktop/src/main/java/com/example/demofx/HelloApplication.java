@@ -1,5 +1,6 @@
 package com.example.demofx;
 
+import com.monstaring.log.Log;
 import com.example.demofx.api.ApiClient;
 import com.example.demofx.api.FxAsync;
 import com.example.demofx.api.SessionContext;
@@ -24,13 +25,17 @@ import java.util.Properties;
  */
 public class HelloApplication extends Application {
 
+    private static final Log log = Log.of(HelloApplication.class);
+
     private Stage stage;
     private SessionContext session;
 
     @Override
     public void start(Stage stage) {
         this.stage = stage;
+        Thread.setDefaultUncaughtExceptionHandler((thread, e) -> log.panic("Lỗi không ai xử lý ở luồng {}", thread.getName(), e));
         String apiBaseUrl = readApiBaseUrl();
+        log.info("Mở app, API server {}", apiBaseUrl);
 
         ApiClient apiClient = new ApiClient(apiBaseUrl);
         this.session = new SessionContext(apiClient);
@@ -94,6 +99,7 @@ public class HelloApplication extends Application {
 
     @Override
     public void stop() {
+        log.info("Đóng app");
         FxAsync.shutdown();
     }
 }

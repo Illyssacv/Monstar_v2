@@ -1,5 +1,6 @@
 package com.example.demofx.api;
 
+import com.monstaring.log.Log;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 
@@ -22,6 +23,8 @@ import java.util.stream.Stream;
  * Tự động gắn header Authorization: Bearer <token> và parse lỗi {"error": "..."} từ backend.
  */
 public final class ApiClient {
+
+    private static final Log log = Log.of(ApiClient.class);
 
     private final HttpClient http;
     private volatile String baseUrl;
@@ -225,6 +228,7 @@ public final class ApiClient {
             http.send(req, HttpResponse.BodyHandlers.discarding());
             return true;
         } catch (Exception e) {
+            log.warn("Chưa kết nối được API server {}: {}", baseUrl, e.toString());
             return false;
         }
     }
@@ -270,10 +274,14 @@ public final class ApiClient {
             }
 
             String errMsg = extractError(body, "Lỗi HTTP " + status);
+            // Bỏ phần sau dấu "?" vì có thể chứa tên, số điện thoại khách
+            if (status >= 500) log.error("{} {} → {}: {}", method, path.split("\\?")[0], status, errMsg);
+            else log.debug("{} {} → {}", method, path.split("\\?")[0], status);
             throw new ApiClientException(status, errMsg);
         } catch (ApiClientException e) {
             throw e;
         } catch (Exception e) {
+            log.warn("{} {} không gọi được: {}", method, path.split("\\?")[0], e.toString());
             throw new ApiClientException(0, "Không kết nối được tới API server (" + baseUrl + "): " + e.getMessage());
         }
     }
@@ -285,7 +293,8 @@ public final class ApiClient {
             if (node.has("error") && !node.get("error").isNull()) {
                 return node.get("error").asText();
             }
-        } catch (Exception ignored) {
+        } catch (Exception e) {
+            log.debug("Phản hồi lỗi không phải JSON: {}", e.getMessage());
         }
         return fallback;
     }

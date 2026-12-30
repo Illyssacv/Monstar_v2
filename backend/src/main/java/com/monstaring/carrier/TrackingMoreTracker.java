@@ -1,8 +1,7 @@
 package com.monstaring.carrier;
 
 import com.monstaring.carrier.CarrierEvent.Step;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import com.monstaring.log.Log;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
@@ -25,7 +24,7 @@ import java.util.TreeMap;
 @Component
 public class TrackingMoreTracker implements CarrierTracker {
 
-    private static final Logger log = LoggerFactory.getLogger(TrackingMoreTracker.class);
+    private static final Log log = Log.of(TrackingMoreTracker.class);
     private static final int MAX_PER_CALL = 40;
 
     private final RestClient http;

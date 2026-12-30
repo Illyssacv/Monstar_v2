@@ -1,5 +1,6 @@
 package com.monstaring.security;
 
+import com.monstaring.http.RequestLog;
 import com.monstaring.model.Role;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -40,5 +41,6 @@ public class TokenFilter extends OncePerRequestFilter {
         var context = SecurityContextHolder.createEmptyContext();
         context.setAuthentication(UsernamePasswordAuthenticationToken.authenticated(s, null, authorities));
         SecurityContextHolder.setContext(context);
+        RequestLog.setUser(s.username());
     }
 }

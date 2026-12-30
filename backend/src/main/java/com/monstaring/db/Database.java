@@ -1,5 +1,6 @@
 package com.monstaring.db;
 
+import com.monstaring.log.Log;
 import org.springframework.stereotype.Component;
 
 import javax.sql.DataSource;
@@ -15,6 +16,8 @@ import java.sql.SQLException;
  */
 @Component
 public class Database {
+
+    private static final Log log = Log.of(Database.class);
 
     private final DataSource dataSource;
 
@@ -41,6 +44,7 @@ public class Database {
                 conn.commit();
                 return result;
             } catch (Throwable e) {
+                log.debug("Hủy transaction vì {}", e.toString());
                 conn.rollback();
                 throw e;
             } finally {

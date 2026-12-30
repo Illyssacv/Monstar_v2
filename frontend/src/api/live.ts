@@ -1,4 +1,5 @@
 import { useEffect, useEffectEvent } from 'react'
+import { logger } from '../lib/logger'
 import { ApiError, openEvents } from './client'
 
 /** Loại dữ liệu mà backend báo khi có thay đổi. */
@@ -30,6 +31,7 @@ export function connectLive() {
         }, signal)
       } catch (err) {
         if (signal.aborted || (err instanceof ApiError && err.status === 401)) return
+        logger.debug(`Mất kênh tự cập nhật, nối lại sau ${delay} ms`, err)
       }
       missed = true
       await new Promise((resolve) => setTimeout(resolve, delay))

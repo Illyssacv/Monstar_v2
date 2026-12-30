@@ -1,3 +1,5 @@
+import { logger } from '../lib/logger'
+
 const BASE_URL = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/+$/, '')
 
 export class ApiError extends Error {
@@ -36,6 +38,9 @@ export function qs(params: Record<string, string | number | null | undefined>) {
   return text ? `?${text}` : ''
 }
 
+/** Phần sau dấu "?" có thể chứa tên, số điện thoại khách nên không ghi log. */
+const withoutQuery = (path: string) => path.split('?')[0]
+
 async function request<T>(method: string, path: string, body?: unknown, { signal }: { signal?: AbortSignal } = {}): Promise<T> {
   const sentToken = token
   const headers: Record<string, string> = {}
@@ -52,6 +57,7 @@ async function request<T>(method: string, path: string, body?: unknown, { signal
     })
   } catch (err) {
     if (err instanceof Error && err.name === 'AbortError') throw err
+    logger.warn(`${method} ${withoutQuery(path)} không gọi được`, err)
     throw new ApiError(0, 'Không kết nối được API server. Hãy kiểm tra backend đã chạy chưa.')
   }
 
@@ -69,6 +75,10 @@ async function request<T>(method: string, path: string, body?: unknown, { signal
 
   // Chỉ kết thúc phiên nếu 401 thuộc về token đang dùng, không phải request cũ về muộn
   if (res.status === 401 && sentToken && sentToken === token) onUnauthorized()
+
+  // Lỗi 5xx đã được backend ghi kèm mã lỗi, ở đây chỉ để xem trong console
+  if (res.status >= 500) logger.warn(`${method} ${withoutQuery(path)} trả ${res.status}`)
+  else logger.debug(`${method} ${withoutQuery(path)} trả ${res.status}`)
 
   throw new ApiError(
     res.status,

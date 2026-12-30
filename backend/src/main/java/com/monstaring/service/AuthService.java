@@ -1,5 +1,6 @@
 package com.monstaring.service;
 
+import com.monstaring.log.Log;
 import com.monstaring.dao.EmployeeDao;
 import com.monstaring.db.Database;
 import com.monstaring.dto.LoginRequest;
@@ -19,6 +20,8 @@ import java.sql.SQLException;
 @Service
 public class AuthService {
 
+    private static final Log log = Log.of(AuthService.class);
+
     private final Database db;
     private final EmployeeDao employeeDao;
     private final SessionStore sessions;
@@ -31,20 +34,28 @@ public class AuthService {
         this.audit = audit;
     }
 
-    public LoginResponse login(LoginRequest req) throws SQLException {
+    /** @param ip nơi gửi, chỉ để ghi log */
+    public LoginResponse login(LoginRequest req, String ip) throws SQLException {
         String username = Validate.required(req.username(), "Tên đăng nhập");
         String password = Validate.required(req.password(), "Mật khẩu");
 
         Employee e = db.run(c -> employeeDao.findByUsername(c, username))
-                .orElseThrow(() -> ApiException.unauthorized("Sai tên đăng nhập hoặc mật khẩu"));
+                .orElseThrow(() -> {
+                    // Không ghi tên vừa gõ: người dùng hay gõ nhầm mật khẩu vào ô tên đăng nhập
+                    log.warn("Đăng nhập thất bại từ {}: tài khoản không tồn tại", ip);
+                    return ApiException.unauthorized("Sai tên đăng nhập hoặc mật khẩu");
+                });
 
         if (!PasswordHasher.verify(e.passwordHash(), password)) {
+            log.warn("Đăng nhập thất bại từ {}: sai mật khẩu của {}", ip, e.username());
             throw ApiException.unauthorized("Sai tên đăng nhập hoặc mật khẩu");
         }
         if (!"ACTIVE".equals(e.status())) {
+            log.warn("Đăng nhập thất bại từ {}: tài khoản {} đã bị khóa", ip, e.username());
             throw ApiException.forbidden("Tài khoản đã bị khóa");
         }
 
+        log.info("{} đăng nhập từ {}", e.username(), ip);
         Session s = sessions.create(e.id(), e.username(), e.fullName(), e.role(), e.mustChangePassword());
         return new LoginResponse(s.token(), s.employeeId(), s.username(), s.fullName(), s.role(), s.mustChangePassword());
     }

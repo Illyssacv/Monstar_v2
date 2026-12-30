@@ -1,5 +1,6 @@
 package com.example.demofx.api;
 
+import com.monstaring.log.Log;
 import javafx.application.Platform;
 
 import java.util.concurrent.Callable;
@@ -11,6 +12,8 @@ import java.util.function.Consumer;
  * Chạy tác vụ gọi API trên background thread và trả kết quả về JavaFX Application Thread.
  */
 public final class FxAsync {
+
+    private static final Log log = Log.of(FxAsync.class);
 
     private static final ExecutorService POOL = Executors.newFixedThreadPool(4, r -> {
         Thread t = new Thread(r, "fx-api-worker");
@@ -36,6 +39,8 @@ public final class FxAsync {
                     if (onSuccess != null) onSuccess.accept(result);
                 });
             } catch (Throwable ex) {
+                // Lỗi gọi API đã được ApiClient ghi rồi
+                if (!(ex instanceof ApiClientException)) log.error("Tác vụ nền thất bại", ex);
                 String msg = ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName();
                 Platform.runLater(() -> {
                     if (onError != null) onError.accept(msg);

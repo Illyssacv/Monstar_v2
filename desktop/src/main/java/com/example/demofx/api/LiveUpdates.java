@@ -1,5 +1,6 @@
 package com.example.demofx.api;
 
+import com.monstaring.log.Log;
 import javafx.application.Platform;
 import javafx.scene.Node;
 
@@ -13,6 +14,8 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * mất kết nối thì tự nối lại. Màn hình đăng ký bằng {@link #refresh} để tự tải lại.
  */
 public final class LiveUpdates {
+
+    private static final Log log = Log.of(LiveUpdates.class);
 
     public static final String ORDERS = "orders";
     public static final String PRODUCTS = "products";
@@ -63,6 +66,7 @@ public final class LiveUpdates {
                 });
             } catch (ApiClientException e) {
                 if (e.getStatus() == 401) return;   // hết phiên: ApiClient đã đưa về màn đăng nhập
+                log.debug("Mất kênh tự cập nhật, nối lại sau {} ms: {}", delay, e.getMessage());
             }
             missed[0] = true;
             if (System.currentTimeMillis() - openedAt > 30_000) delay = 1000;

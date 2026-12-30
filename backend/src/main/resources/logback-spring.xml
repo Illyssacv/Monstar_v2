@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Dạng dòng log: giờ TẦNG [mã request, người dùng] lớp : nội dung. Các tầng: xem com.monstaring.log.Log -->
+<configuration>
+    <springProperty name="LEVEL" source="log.level" defaultValue="INFO"/>
+    <springProperty name="DIR" source="log.dir" defaultValue="logs"/>
+    <!-- Cột tầng: ERROR kèm dấu PANIC thì in PANIC, dấu của thư viện khác thì bỏ -->
+    <property name="PATTERN"
+              value="%d{yyyy-MM-dd HH:mm:ss.SSS} %replace(%replace(%-5level %marker){' (?!PANIC$)[A-Z_-]+$',' '}){'ERROR PANIC','PANIC '}[%X{requestId:--} %X{user:--}] %logger{0} : %msg%n%ex"/>
+
+    <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder>
+            <pattern>${PATTERN}</pattern>
+            <charset>UTF-8</charset>
+        </encoder>
+    </appender>
+
+    <!-- Mỗi ngày một file, đủ 10 MB thì sang file mới. Giữ 14 ngày, tối đa 500 MB -->
+    <appender name="FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
+        <file>${DIR}/backend.log</file>
+        <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+            <fileNamePattern>${DIR}/backend.%d{yyyy-MM-dd}.%i.log.gz</fileNamePattern>
+            <maxFileSize>10MB</maxFileSize>
+            <maxHistory>14</maxHistory>
+            <totalSizeCap>500MB</totalSizeCap>
+        </rollingPolicy>
+        <encoder>
+            <pattern>${PATTERN}</pattern>
+            <charset>UTF-8</charset>
+        </encoder>
+    </appender>
+
+    <logger name="com.monstaring" level="${LEVEL}"/>
+    <root level="INFO">
+        <appender-ref ref="CONSOLE"/>
+        <appender-ref ref="FILE"/>
+    </root>
+</configuration>

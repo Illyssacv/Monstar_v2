@@ -1,8 +1,7 @@
 package com.monstaring.carrier;
 
 import com.monstaring.carrier.CarrierEvent.Step;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import com.monstaring.log.Log;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
@@ -24,7 +23,7 @@ import java.util.Optional;
 public class GhtkTracker implements CarrierTracker {
 
     public static final String NAME = "GHTK";
-    private static final Logger log = LoggerFactory.getLogger(GhtkTracker.class);
+    private static final Log log = Log.of(GhtkTracker.class);
 
     private final RestClient http;
     private final boolean configured;

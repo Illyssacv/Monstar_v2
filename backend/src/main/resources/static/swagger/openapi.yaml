@@ -903,6 +903,28 @@ paths:
         '200': { $ref: '#/components/responses/VoucherOk' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+  /shop/logs:
+    post:
+      tags: [Shop]
+      summary: Gửi lỗi của trình duyệt về để ghi log (công khai, có giới hạn số lượt)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [app, level, message]
+              properties:
+                app: { type: string, enum: [STAFF, SHOP] }
+                level: { type: string, enum: [ERROR, PANIC] }
+                message: { type: string }
+                stack: { type: string, nullable: true }
+                page: { type: string, nullable: true }
+      responses:
+        '204': { description: Đã ghi }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
   /shop/shipping:
     get:
       tags: [Shop]

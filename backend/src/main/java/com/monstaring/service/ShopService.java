@@ -1,5 +1,6 @@
 package com.monstaring.service;
 
+import com.monstaring.log.Log;
 import com.monstaring.dao.CustomerDao;
 import com.monstaring.dao.OnlineOrderDao;
 import com.monstaring.dao.OrderDao;
@@ -41,6 +42,8 @@ import java.util.Set;
  */
 @Service
 public class ShopService {
+
+    private static final Log log = Log.of(ShopService.class);
 
     /** Số lượng tối đa mỗi sản phẩm trong một đơn; cũng là mức tồn kho cao nhất lộ ra ngoài. */
     private static final int MAX_QUANTITY = 20;
@@ -138,7 +141,9 @@ public class ShopService {
             return null;
         });
         live.publish(Topic.ORDERS, Topic.PRODUCTS);
-        return track(token);
+        OnlineOrder placed = track(token);
+        log.info("Đơn online {}: {}, {}", placed.code(), Audit.vnd(placed.finalAmount()), placed.status());
+        return placed;
     }
 
     public OnlineOrder track(String token) throws SQLException {
@@ -153,7 +158,9 @@ public class ShopService {
             return null;
         });
         live.publish(Topic.ORDERS, Topic.PRODUCTS);
-        return track(token);
+        OnlineOrder o = track(token);
+        log.info("Khách tự hủy đơn {}", o.code());
+        return o;
     }
 
     /**

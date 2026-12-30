@@ -42,6 +42,8 @@ Mọi lỗi đều trả về JSON theo cấu trúc:
 | `429 Too Many Requests` | Quá giới hạn số lượt theo IP; header `Retry-After` cho biết số giây phải chờ |
 | `500 Internal Server Error` | Lỗi hệ thống hoặc lỗi kết nối PostgreSQL |
 
+Mọi response có header `X-Request-Id`. Lỗi `500` trả thêm mã đó: `{ "error": "Lỗi máy chủ, mã lỗi 21389912", "requestId": "21389912" }`, dùng để tìm trong log của backend.
+
 ---
 
 ## 3. Danh sách Endpoints
@@ -386,6 +388,7 @@ Doanh thu và lãi gộp trong một file Excel.
 | `GET` | `/api/shop/products` | Công khai | Sản phẩm đang bán. `available` tối đa 20, không lộ tồn kho thật. `price` là giá bán lúc này, `originalPrice` chỉ có khi đang giảm |
 | `GET` | `/api/shop/shipping` | Công khai | Phí giao hàng: `fee`, và `freeFrom` là tiền hàng được miễn phí (`null` nếu không miễn) |
 | `GET` | `/api/shop/voucher?code=` | Công khai | Xem trước mã khuyến mãi, không lộ số lượt |
+| `POST` | `/api/shop/logs` | Công khai | Hai web gửi lỗi trình duyệt về để ghi log (`204`): `{ "app": "STAFF"\|"SHOP", "level": "ERROR"\|"PANIC", "message", "stack", "page" }`. Tối đa 20 lần mỗi phút |
 | `POST` | `/api/shop/orders` | Công khai | Đặt hàng (`voucherCode` tùy chọn), tạo đơn `PENDING` và giữ hàng (`201 Created`) |
 | `GET` | `/api/shop/orders/{token}` | Ai có mã theo dõi | Xem đơn |
 | `POST` | `/api/shop/orders/{token}/cancel` | Ai có mã theo dõi | Hủy đơn còn `PENDING`, hoàn kho |
