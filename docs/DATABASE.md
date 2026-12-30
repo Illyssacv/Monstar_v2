@@ -292,7 +292,7 @@ erDiagram
 | `schedules` | Lịch phân ca |
 | `attendance` | Giờ vào, ra, mỗi người một dòng mỗi ngày. `edited_by`, `edit_reason` là lần sửa gần nhất của quản lý |
 | `employee_leaves` | Đơn nghỉ phép: `PENDING`, `APPROVED`, `REJECTED`, `CANCELLED` (nhân viên tự rút) |
-| `inbox_messages` | Hộp thư từng nhân viên, tự xóa sau 90 ngày. `min_role` là quyền tối thiểu để đọc, `source_key` chống gửi trùng |
+| `inbox_messages` | Hộp thư từng nhân viên, tự xóa sau 90 ngày. `min_role` là quyền tối thiểu để đọc, `source_key` chống gửi trùng, `sent_by` là quản lý viết thông báo |
 | `audit_log` | Nhật ký thao tác |
 
 ```mermaid
@@ -302,6 +302,7 @@ erDiagram
     employees ||--o{ attendance : "employee_id"
     employees |o--o{ attendance : "edited_by"
     employees ||--o{ inbox_messages : "employee_id"
+    employees |o--o{ inbox_messages : "sent_by"
     employees |o--o{ employee_leaves : "approved_by"
     employees ||--o{ employee_leaves : "employee_id"
     employees |o--o{ audit_log : "employee_id"
@@ -361,6 +362,7 @@ erDiagram
         varchar(1000) body
         varchar(100) link
         varchar(100) source_key
+        integer sent_by FK
         timestamptz created_at
         timestamptz read_at
     }

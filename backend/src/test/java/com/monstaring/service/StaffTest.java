@@ -4,6 +4,7 @@ import com.monstaring.dao.AuditDao;
 import com.monstaring.dto.AttendanceRequest;
 import com.monstaring.dto.LeaveDecision;
 import com.monstaring.dto.LeaveRequest;
+import com.monstaring.dto.NoticeRequest;
 import com.monstaring.dto.PunchRequest;
 import com.monstaring.dto.ScheduleRequest;
 import com.monstaring.http.ApiException;
@@ -213,6 +214,37 @@ class StaffTest extends DatabaseTest {
         assertTrue(m.body().contains("Doanh thu ") && m.body().contains("1 ca vắng"), m.body());
         assertEquals(List.of(), kinds(CASHIER, Role.CASHIER));
         assertEquals(List.of(), kinds(MANAGER, Role.CASHIER), "bị hạ quyền thì không đọc được báo cáo cũ");
+    }
+
+    @Test
+    void managerNoticeReachesChosenPeopleOnce() throws Exception {
+        assertEquals(2, inbox.sendNotice(new NoticeRequest("Họp cửa hàng", "18h tối nay", null, "r1"), MANAGER));
+        assertEquals(2, inbox.sendNotice(new NoticeRequest("Họp cửa hàng", "18h tối nay", null, "r1"), MANAGER), "gửi lại không nhân đôi");
+        assertEquals(List.of(), kinds(MANAGER, Role.MANAGER), "người gửi không tự nhận");
+        var m = inboxOf(ASSISTANT, Role.ASSISTANT).messages();
+        assertEquals(1, m.size());
+        assertNotNull(m.getFirst().sender());
+
+        assertEquals(1, inbox.sendNotice(new NoticeRequest("Riêng", null, List.of(CASHIER), "r2"), MANAGER));
+        assertEquals(2, kinds(CASHIER, Role.CASHIER).size());
+        assertEquals(1, kinds(ASSISTANT, Role.ASSISTANT).size());
+        for (var bad : List.of(new NoticeRequest(" ", "x", null, "r3"), new NoticeRequest("x", null, List.of(), "r4"),
+                new NoticeRequest("x", null, List.of(MANAGER), "r5"), new NoticeRequest("x", null, null, null), new NoticeRequest("x", "y".repeat(1001), null, "r6"))) {
+            assertEquals(400, assertThrows(ApiException.class, () -> inbox.sendNotice(bad, MANAGER)).getStatus());
+        }
+        assertEquals(3, count("inbox_messages"));
+        assertEquals(2, db.run(c -> audit.search(c, LocalDate.now(), LocalDate.now(), "Gửi thông báo")).size());
+    }
+
+    @Test
+    void noticeSentTwiceAtOnceArrivesOnce() throws Exception {
+        var r = new NoticeRequest("Đồng thời", null, null, "same");
+        List<Callable<Integer>> work = new ArrayList<>();
+        for (int i = 0; i < 6; i++) work.add(() -> inbox.sendNotice(r, MANAGER));
+        try (var pool = Executors.newFixedThreadPool(6)) {
+            for (var f : pool.invokeAll(work)) assertEquals(2, f.get());
+        }
+        assertEquals(2, count("inbox_messages"));
     }
 
     @Test

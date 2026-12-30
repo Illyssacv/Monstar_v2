@@ -846,6 +846,27 @@ paths:
       summary: Hộp thư của người đang đăng nhập, 100 thư mới nhất – ASSISTANT
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Inbox' } } } }
+  /inbox/notices:
+    post:
+      tags: [Inbox]
+      summary: Gửi thông báo vào hộp thư nhân viên – MANAGER
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title, requestId]
+              properties:
+                title: { type: string, maxLength: 150 }
+                body: { type: string, nullable: true, maxLength: 1000 }
+                employeeIds: { type: array, nullable: true, items: { type: integer }, description: null là mọi nhân viên đang làm trừ người gửi }
+                requestId: { type: string, maxLength: 64, description: Mã client sinh; gửi lại cùng mã thì không ai nhận hai lần }
+      responses:
+        '201':
+          description: Đã gửi
+          content: { application/json: { schema: { type: object, properties: { recipients: { type: integer } } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
   /inbox/{id}/read:
     parameters: [ { $ref: '#/components/parameters/Id' } ]
     post:
@@ -1812,10 +1833,11 @@ components:
             type: object
             properties:
               id: { type: integer, format: int64 }
-              kind: { type: string, enum: [ORDER, LEAVE, SCHEDULE, ATTENDANCE, CASH, REPORT] }
+              kind: { type: string, enum: [ORDER, LEAVE, SCHEDULE, ATTENDANCE, CASH, REPORT, NOTICE] }
               title: { type: string }
               body: { type: string, nullable: true }
               link: { type: string, nullable: true, description: Đường dẫn trên web nhân viên }
+              sender: { type: string, nullable: true, description: Quản lý viết thông báo; null là thư tự động }
               createdAt: { type: string, format: date-time }
               read: { type: boolean }
     Leave:

@@ -1,11 +1,13 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router'
-import { Banknote, CalendarDays, ChartColumn, Clock, Globe, Plane, type LucideIcon } from 'lucide-react'
+import { Banknote, CalendarDays, ChartColumn, Clock, Globe, Megaphone, Plane, type LucideIcon } from 'lucide-react'
 import { api, errorMessage } from '../api/client'
 import { refresh } from '../api/live'
 import type { Inbox, InboxKind, InboxMessage } from '../api/types'
 import { useApi } from '../api/useApi'
+import { useAuth } from '../auth/AuthContext'
 import { useFeedback } from '../components/FeedbackContext'
+import { NoticeDialog } from '../components/staff/NoticeDialog'
 import { Card, LoadError, PageHeader } from '../components/ui'
 import { clock, dateTime } from '../lib/format'
 
@@ -16,12 +18,15 @@ const ICONS: Record<InboxKind, LucideIcon> = {
   ATTENDANCE: Clock,
   CASH: Banknote,
   REPORT: ChartColumn,
+  NOTICE: Megaphone,
 }
 
-/** Hộp thư riêng của người đang đăng nhập: mã vào ca, hoạt động mới và báo cáo ngày. */
+/** Hộp thư riêng của người đang đăng nhập: mã vào ca, hoạt động mới, báo cáo ngày và thông báo của quản lý. */
 export default function InboxPage() {
   const navigate = useNavigate()
   const feedback = useFeedback()
+  const isManager = useAuth().can('MANAGER')
+  const [writing, setWriting] = useState(false)
   const inbox = useApi<Inbox>('/inbox', { live: ['inbox'] })
   const { code, messages = [] } = inbox.data ?? {}
   const expiresAt = code?.expiresAt
@@ -54,6 +59,12 @@ export default function InboxPage() {
             Đánh dấu đã đọc hết
           </button>
         )}
+        {isManager && (
+          <button type="button" className="btn btn-primary" onClick={() => setWriting(true)}>
+            <Megaphone size={16} aria-hidden="true" />
+            Tạo thông báo
+          </button>
+        )}
       </PageHeader>
       <LoadError of={inbox} />
       {code && (
@@ -77,12 +88,14 @@ export default function InboxPage() {
                   {!m.read && <span className="badge badge-warn">Mới</span>}
                 </span>
                 <span className="small">{dateTime(m.createdAt)}</span>
+                {m.sender && <span className="inbox-body small">{m.sender} gửi</span>}
                 {m.body && <span className="inbox-body">{m.body}</span>}
               </button>
             </li>
           )
         })}
       </ul>
+      {writing && <NoticeDialog onClose={() => setWriting(false)} />}
     </>
   )
 }

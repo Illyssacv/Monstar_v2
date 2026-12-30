@@ -1,5 +1,6 @@
 package com.monstaring.controller;
 
+import com.monstaring.dto.NoticeRequest;
 import com.monstaring.model.Inbox;
 import com.monstaring.security.Session;
 import com.monstaring.service.InboxService;
@@ -16,6 +17,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.sql.SQLException;
+import java.util.Map;
 
 /** Hộp thư của người đang đăng nhập. Không có đường nào xem hộp thư của người khác. */
 @RestController
@@ -32,6 +34,14 @@ public class InboxController {
     @GetMapping
     public Inbox get(@AuthenticationPrincipal Session session) throws SQLException {
         return service.get(session);
+    }
+
+    /** Quản lý gửi thông báo cho mọi nhân viên hoặc vài người. */
+    @PostMapping("/notices")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasRole('MANAGER')")
+    public Map<String, Object> sendNotice(@RequestBody NoticeRequest body, @AuthenticationPrincipal Session session) throws SQLException {
+        return Map.of("recipients", service.sendNotice(body, session.employeeId()));
     }
 
     @PostMapping("/{id}/read")

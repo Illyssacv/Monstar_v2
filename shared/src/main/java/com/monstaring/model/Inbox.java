@@ -8,6 +8,6 @@ public record Inbox(Code code, List<Message> messages) {
 
     public record Code(String value, OffsetDateTime expiresAt) {}
 
-    /** {@code link}: đường dẫn màn hình liên quan trên web nhân viên. */
-    public record Message(Long id, String kind, String title, String body, String link, OffsetDateTime createdAt, boolean read) {}
+    /** {@code link}: đường dẫn màn hình liên quan trên web nhân viên. {@code sender}: người viết, null là thư tự động. */
+    public record Message(Long id, String kind, String title, String body, String link, String sender, OffsetDateTime createdAt, boolean read) {}
 }

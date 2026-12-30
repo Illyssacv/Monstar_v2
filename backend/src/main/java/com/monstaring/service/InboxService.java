@@ -2,6 +2,11 @@ package com.monstaring.service;
 
 import com.monstaring.dao.InboxDao;
 import com.monstaring.db.Database;
+import com.monstaring.dto.NoticeRequest;
+import com.monstaring.http.ApiException;
+import com.monstaring.live.LiveUpdates;
+import com.monstaring.live.LiveUpdates.Topic;
+import com.monstaring.log.Log;
 import com.monstaring.model.Inbox;
 import com.monstaring.model.Role;
 import com.monstaring.security.Session;
@@ -20,16 +25,21 @@ import java.time.OffsetDateTime;
 @Service
 public class InboxService {
 
+    private static final Log log = Log.of(InboxService.class);
     private static final int SHOWN = 100, KEPT_DAYS = 90;
 
     private final Database db;
     private final InboxDao dao;
     private final PunchCodes codes;
+    private final Audit audit;
+    private final LiveUpdates live;
 
-    public InboxService(Database db, InboxDao dao, PunchCodes codes) {
+    public InboxService(Database db, InboxDao dao, PunchCodes codes, Audit audit, LiveUpdates live) {
         this.db = db;
         this.dao = dao;
         this.codes = codes;
+        this.audit = audit;
+        this.live = live;
     }
 
     /** Gửi mọi nhân viên đang làm có quyền {@code minRole} trở lên. */
@@ -39,6 +49,27 @@ public class InboxService {
 
     void toEmployee(Connection c, int employeeId, String kind, String title, String body, String link) throws SQLException {
         dao.insert(c, employeeId, Role.ASSISTANT, kind, title, body, link, null);
+    }
+
+    /** @return số người nhận; gửi lại cùng requestId thì trả về con số của lần đầu và không gửi thêm */
+    public int sendNotice(NoticeRequest r, int senderId) throws SQLException {
+        String title = Validate.maxLength(Validate.required(r.title(), "Tiêu đề"), "Tiêu đề", 150);
+        String body = Validate.maxLength(Validate.trimToNull(r.body()), "Nội dung", 1000);
+        String key = "NOTICE:" + senderId + ":" + Validate.maxLength(Validate.required(r.requestId(), "requestId"), "requestId", 64);
+        if (r.employeeIds() != null && r.employeeIds().isEmpty()) throw ApiException.badRequest("Hãy chọn ít nhất một người nhận");
+        int count = db.tx(c -> {
+            int sent = dao.insertNotice(c, senderId, r.employeeIds(), title, body, key);
+            if (sent > 0) {
+                audit.record(c, "Gửi thông báo", title, sent + " người nhận" + (body == null ? "" : ": " + body));
+                return sent;
+            }
+            int before = dao.countBySource(c, key);
+            if (before == 0) throw ApiException.badRequest("Không có nhân viên đang làm nào để nhận");
+            return before;
+        });
+        live.publish(Topic.INBOX);
+        log.info("Quản lý #{} gửi thông báo cho {} người", senderId, count);
+        return count;
     }
 
     /** Mỗi người chỉ thấy hộp thư và mã vào ca của chính mình. */

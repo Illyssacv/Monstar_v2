@@ -329,7 +329,7 @@ export interface StaffToday {
   checkOut: string | null
 }
 
-export type InboxKind = 'ORDER' | 'LEAVE' | 'SCHEDULE' | 'ATTENDANCE' | 'CASH' | 'REPORT'
+export type InboxKind = 'ORDER' | 'LEAVE' | 'SCHEDULE' | 'ATTENDANCE' | 'CASH' | 'REPORT' | 'NOTICE'
 
 export interface InboxMessage {
   id: number
@@ -338,6 +338,8 @@ export interface InboxMessage {
   body: string | null
   /** Đường dẫn màn hình liên quan. */
   link: string | null
+  /** Quản lý viết thông báo; null là thư tự động. */
+  sender: string | null
   createdAt: string
   read: boolean
 }

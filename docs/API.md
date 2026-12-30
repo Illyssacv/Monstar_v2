@@ -303,6 +303,7 @@ Khách trả về có thêm `loyaltyPoints`, `totalSpent` (tiền hàng đã th�
 | `GET` | `/api/timesheet?month=2026-12` | `ASSISTANT` | Bảng công tháng, mặc định tháng này. Nhân viên thường chỉ xem của mình |
 | `GET` | `/api/timesheet.xlsx?month=` | `MANAGER` | Bảng công dạng Excel: trang tổng hợp và trang chi tiết từng ngày |
 | `GET` | `/api/inbox` | `ASSISTANT` | Hộp thư của chính mình: mã vào ca còn dùng được và 100 thư mới nhất |
+| `POST` | `/api/inbox/notices` | `MANAGER` | Gửi thông báo: `{ "title", "body", "employeeIds": [3, 4], "requestId" }`. `employeeIds` là `null` thì gửi mọi nhân viên trừ người gửi. Trả `{ "recipients": 2 }` |
 | `POST` | `/api/inbox/{id}/read`, `/api/inbox/read` | `ASSISTANT` | Đánh dấu đã đọc một thư, hoặc mọi thư tới `{ "lastId": 42 }` |
 | `GET` | `/api/leaves` | `ASSISTANT` | 200 đơn nghỉ gần nhất. Nhân viên thường chỉ xem của mình |
 | `POST` | `/api/leaves` | `ASSISTANT` | Gửi đơn cho chính mình (`201 Created`) |

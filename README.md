@@ -372,6 +372,7 @@ Mỗi nhân viên có một hộp thư riêng trên web, thư mới hiện ngay 
 |---|---|
 | Thu ngân, quản lý | Có đơn online mới, khách tự hủy đơn |
 | Quản lý | Có đơn xin nghỉ, chốt ca lệch tiền, báo cáo của ngày hôm trước (từ 6 giờ sáng) |
+| Người được chọn, hoặc mọi nhân viên | Quản lý bấm **Tạo thông báo** trong Hộp thư. Các dòng khác đều tự gửi |
 | Nhân viên liên quan | Đơn nghỉ được duyệt, từ chối hoặc bị hủy; được phân ca hoặc bị xóa ca; quản lý sửa giờ công |
 
 - Thêm loại thư mới: gọi `InboxService.toRole` hoặc `toEmployee` trong transaction của việc đó, rồi `live.publish(Topic.INBOX)` sau khi commit. Loại mới phải thêm vào `CHECK` của cột `kind`.
@@ -417,6 +418,7 @@ Tiền tố `/api`. Cột quyền là vai trò tối thiểu.
 | Chấm công | `GET /attendance/today`, `POST /attendance/code`, `POST /attendance/punch`, `GET /timesheet` | ASSISTANT |
 | | `GET/PUT /attendance`, `GET /timesheet.xlsx` | MANAGER |
 | Hộp thư | `GET /inbox`, `POST /inbox/{id}/read`, `POST /inbox/read` | ASSISTANT |
+| | `POST /inbox/notices` | MANAGER |
 | Nghỉ phép | `GET/POST /leaves`, `POST /leaves/{id}/cancel` | ASSISTANT |
 | | `POST /leaves/{id}/decision` | MANAGER |
 | Lịch làm | `GET /shift-types`, `GET /schedules` | ASSISTANT |

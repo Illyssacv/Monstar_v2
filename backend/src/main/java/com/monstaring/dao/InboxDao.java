@@ -36,11 +36,45 @@ public class InboxDao {
         }
     }
 
+    /**
+     * Thông báo do quản lý viết, không gửi cho chính người viết.
+     *
+     * @param employeeIds null là mọi nhân viên đang làm
+     * @return số người vừa nhận, 0 nếu {@code sourceKey} đã gửi trước đó
+     */
+    public int insertNotice(Connection c, int senderId, List<Integer> employeeIds, String title, String body, String sourceKey) throws SQLException {
+        String sql = """
+                INSERT INTO inbox_messages (employee_id, min_role, kind, title, body, sent_by, source_key)
+                SELECT id, 'ASSISTANT', 'NOTICE', ?, ?, ?, ? FROM employees
+                WHERE status = 'ACTIVE' AND username <> 'online-shop' AND id <> ?
+                """ + (employeeIds == null ? "" : " AND id = ANY(?)") + " ORDER BY id ON CONFLICT (employee_id, source_key) DO NOTHING";
+        try (PreparedStatement ps = c.prepareStatement(sql)) {
+            ps.setString(1, title);
+            ps.setString(2, body);
+            ps.setInt(3, senderId);
+            ps.setString(4, sourceKey);
+            ps.setInt(5, senderId);
+            if (employeeIds != null) ps.setArray(6, c.createArrayOf("integer", employeeIds.toArray()));
+            return ps.executeUpdate();
+        }
+    }
+
+    public int countBySource(Connection c, String sourceKey) throws SQLException {
+        try (PreparedStatement ps = c.prepareStatement("SELECT count(*) FROM inbox_messages WHERE source_key = ?")) {
+            ps.setString(1, sourceKey);
+            try (ResultSet rs = ps.executeQuery()) {
+                rs.next();
+                return rs.getInt(1);
+            }
+        }
+    }
+
     /** Mới nhất trước, chỉ những thư mà quyền hiện tại còn được đọc. */
     public List<Message> find(Connection c, int employeeId, Role role, int limit) throws SQLException {
         String sql = """
-                SELECT id, kind, title, body, link, created_at, read_at IS NOT NULL FROM inbox_messages
-                WHERE employee_id = ? AND min_role = ANY(?) ORDER BY id DESC LIMIT ?
+                SELECT m.id, m.kind, m.title, m.body, m.link, s.full_name, m.created_at, m.read_at IS NOT NULL
+                FROM inbox_messages m LEFT JOIN employees s ON s.id = m.sent_by
+                WHERE m.employee_id = ? AND m.min_role = ANY(?) ORDER BY m.id DESC LIMIT ?
                 """;
         try (PreparedStatement ps = c.prepareStatement(sql)) {
             ps.setInt(1, employeeId);
@@ -50,7 +84,7 @@ public class InboxDao {
                 List<Message> list = new ArrayList<>();
                 while (rs.next()) {
                     list.add(new Message(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5),
-                            rs.getObject(6, OffsetDateTime.class), rs.getBoolean(7)));
+                            rs.getString(6), rs.getObject(7, OffsetDateTime.class), rs.getBoolean(8)));
                 }
                 return list;
             }
