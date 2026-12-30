@@ -14,6 +14,7 @@ import com.monstaring.http.ApiException;
 import com.monstaring.live.LiveUpdates;
 import com.monstaring.live.LiveUpdates.Topic;
 import com.monstaring.loyalty.Loyalty;
+import com.monstaring.model.Department;
 import com.monstaring.model.LoyaltyPolicy;
 import com.monstaring.model.Order;
 import com.monstaring.model.OrderItem;
@@ -42,6 +43,7 @@ import java.util.TreeSet;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /** UC-05 Point of Sale + UC-07 Invoice Management. */
 @Service
@@ -67,10 +69,11 @@ public class OrderService {
     private final LoyaltyPolicy loyalty;
     private final VietQr vietQr;
     private final Audit audit;
+    private final InboxService inbox;
 
     public OrderService(Database db, LiveUpdates live, OrderDao orderDao, CustomerDao customerDao, Stock stock,
                         OnlineOrderDao onlineOrderDao, ReturnDao returnDao, CashDao cashDao, VoucherService vouchers, Loyalty loyalty,
-                        VietQr vietQr, Audit audit) {
+                        VietQr vietQr, Audit audit, InboxService inbox) {
         this.db = db;
         this.live = live;
         this.orderDao = orderDao;
@@ -83,6 +86,7 @@ public class OrderService {
         this.loyalty = loyalty.policy();
         this.vietQr = vietQr;
         this.audit = audit;
+        this.inbox = inbox;
     }
 
     /**
@@ -181,7 +185,7 @@ public class OrderService {
             if ("CANCELLED".equals(newStatus) && !"CANCELLED".equals(o.status())) audit.record(c, "Hủy hóa đơn", o.code(), describe(o, note));
             return null;
         });
-        live.publish(Topic.ORDERS, Topic.PRODUCTS);
+        live.publish(Topic.ORDERS, Topic.PRODUCTS, Topic.INBOX);
         Order after = get(id);
         log.info("Đơn {} chuyển sang: {}", after.code(), OrderStatus.labelOf(after.status()));
         return after;
@@ -207,6 +211,11 @@ public class OrderService {
             for (OrderItem it : sortedByProduct(o.items())) {
                 stock.giveBack(c, o.id(), it.productId(), it.quantity() - it.returnedQuantity(), employeeId, note);
             }
+        }
+        if (o.online() && to == OrderStatus.CONFIRMED) {
+            inbox.toDepartment(c, Department.PACKING, "PACKING", "Đóng gói đơn " + o.code(), packingList(o), null);
+        } else if (from == OrderStatus.CONFIRMED && to == OrderStatus.CANCELLED) {
+            inbox.toDepartment(c, Department.PACKING, "PACKING", "Đơn " + o.code() + " đã hủy, ngừng đóng gói", packingList(o), null);
         }
         if (to == OrderStatus.PAID || from == OrderStatus.PAID) {
             BigDecimal amount = o.finalAmount().subtract(o.refundedAmount());
@@ -294,6 +303,11 @@ public class OrderService {
         Order o = get(id);
         if (!OrderStatus.isOpen(o.status())) throw ApiException.conflict("Hóa đơn này không còn chờ thanh toán");
         return vietQr.create(o.code(), o.finalAmount());
+    }
+
+    /** Chỉ có món và số lượng: người đóng gói không cần quyền xem thông tin khách. */
+    private static String packingList(Order o) {
+        return o.items().stream().map(it -> it.quantity() + " × " + it.productName()).collect(Collectors.joining("\n"));
     }
 
     private static String describe(Order o, String reason) {

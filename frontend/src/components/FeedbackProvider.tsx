@@ -1,9 +1,9 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react'
-import { CircleAlert, CircleCheck, X } from 'lucide-react'
+import { Bell, CircleAlert, CircleCheck, X } from 'lucide-react'
 import { Dialog } from './Dialog'
 import { FeedbackContext, type Question } from './FeedbackContext'
 
-const DURATION = { success: 4000, error: 8000 }
+const DURATION = { success: 4000, error: 8000, info: 6000 }
 
 interface Toast {
   id: number
@@ -27,6 +27,7 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
     return {
       success: (text: string) => push('success', text),
       error: (text: string) => push('error', text),
+      info: (text: string) => push('info', text),
       confirm: (options: Question) => new Promise<boolean>((resolve) => setQuestion({ ...options, resolve })),
     }
   }, [])
@@ -43,7 +44,7 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
       <div className="toasts" role="status" aria-live="polite">
         {toasts.map((t) => (
           <div key={t.id} className={`toast toast-${t.tone}`}>
-            {t.tone === 'error' ? <CircleAlert size={18} /> : <CircleCheck size={18} />}
+            <ToastIcon tone={t.tone} />
             <span>{t.text}</span>
             <button type="button" className="icon-btn" aria-label="Đóng thông báo" onClick={() => dismiss(t.id)}>
               <X size={16} />
@@ -67,4 +68,9 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
       )}
     </FeedbackContext>
   )
+}
+
+function ToastIcon({ tone }: { tone: Toast['tone'] }) {
+  const Icon = { success: CircleCheck, error: CircleAlert, info: Bell }[tone]
+  return <Icon size={18} />
 }

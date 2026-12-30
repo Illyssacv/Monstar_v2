@@ -11,6 +11,7 @@ export interface Question {
 interface Feedback {
   success: (text: string) => void
   error: (text: string) => void
+  info: (text: string) => void
   confirm: (question: Question) => Promise<boolean>
 }
 

@@ -6,13 +6,13 @@ import { useAuth } from '../../auth/AuthContext'
 import { clock } from '../../lib/format'
 import { Banner, Card, Field, LoadError, type Tone } from '../ui'
 
-/** Vào ca bằng mã gửi về email. Chọn được người khác vì cửa hàng hay dùng chung một máy. */
+/** Vào ca bằng mã gửi vào hộp thư và email. Chọn được người khác vì cửa hàng hay dùng chung một máy. */
 export function PunchCard({ onPunched }: { onPunched: () => void }) {
   const me = useAuth().user?.employeeId
   const staff = useApi<StaffToday[]>('/attendance/today')
   const [picked, setPicked] = useState<number | null>(null)
   const [code, setCode] = useState('')
-  const [sentTo, setSentTo] = useState<string | null>(null)
+  const [sent, setSent] = useState(false)
   const [result, setResult] = useState<{ tone: Tone; text: string } | null>(null)
   const [busy, setBusy] = useState(false)
 
@@ -24,7 +24,7 @@ export function PunchCard({ onPunched }: { onPunched: () => void }) {
   function pick(id: number) {
     setPicked(id)
     setCode('')
-    setSentTo(null)
+    setSent(false)
     setResult(null)
   }
 
@@ -41,12 +41,18 @@ export function PunchCard({ onPunched }: { onPunched: () => void }) {
 
   const sendCode = () =>
     run(async () => {
-      const { sentTo, minutes } = await api.post<{ sentTo: string; minutes: number }>('/attendance/code', {
-        employeeId: person?.employeeId,
-      })
-      setSentTo(sentTo)
+      const { email, emailFailed, minutes } = await api.post<{ email: string | null; emailFailed: boolean; minutes: number }>(
+        '/attendance/code',
+        { employeeId: person?.employeeId },
+      )
+      setSent(true)
       setCode('')
-      setResult({ tone: 'info', text: `Đã gửi mã tới ${sentTo}, dùng được trong ${minutes} phút.` })
+      setResult({
+        tone: 'info',
+        text:
+          `Đã gửi mã vào Hộp thư của ${person?.fullName}${email ? ` và ${email}` : ''}, dùng được trong ${minutes} phút.` +
+          (emailFailed ? ' Không gửi được email.' : ''),
+      })
     })
 
   function punch(e: SubmitEvent<HTMLFormElement>) {
@@ -58,7 +64,7 @@ export function PunchCard({ onPunched }: { onPunched: () => void }) {
         action: working ? 'CHECK_OUT' : 'CHECK_IN',
         code: needsCode ? code : null,
       })
-      setSentTo(null)
+      setSent(false)
       setCode('')
       setResult({
         tone: 'success',
@@ -74,7 +80,7 @@ export function PunchCard({ onPunched }: { onPunched: () => void }) {
       <LoadError of={staff} />
       <form className="stack" onSubmit={punch}>
         <div className="form-grid">
-          <Field label="Nhân viên" hint={person && (person.contact ? `Mã gửi tới ${person.contact}` : 'Chưa đăng ký email')}>
+          <Field label="Nhân viên" hint={person && `Mã gửi vào Hộp thư${person.contact ? ` và ${person.contact}` : ' của nhân viên này'}`}>
             <select value={person?.employeeId ?? ''} onChange={(e) => pick(Number(e.target.value))}>
               {staff.data?.map((s) => (
                 <option key={s.employeeId} value={s.employeeId}>
@@ -90,7 +96,7 @@ export function PunchCard({ onPunched }: { onPunched: () => void }) {
                 autoComplete="one-time-code"
                 pattern="\s*(\d\s*){6}"
                 title="Mã gồm 6 chữ số"
-                placeholder={sentTo ? 'Nhập mã trong email' : 'Bấm Gửi mã trước'}
+                placeholder={sent ? 'Nhập mã vừa nhận' : 'Bấm Gửi mã trước'}
                 required
                 value={code}
                 onChange={(e) => setCode(e.target.value)}
@@ -112,11 +118,11 @@ export function PunchCard({ onPunched }: { onPunched: () => void }) {
         {person && !done && (
           <div className="actions">
             {needsCode && (
-              <button type="button" className={`btn ${sentTo ? 'btn-ghost' : 'btn-primary'}`} disabled={busy} onClick={sendCode}>
-                {sentTo ? 'Gửi lại mã' : 'Gửi mã'}
+              <button type="button" className={`btn ${sent ? 'btn-ghost' : 'btn-primary'}`} disabled={busy} onClick={sendCode}>
+                {sent ? 'Gửi lại mã' : 'Gửi mã'}
               </button>
             )}
-            {(sentTo || !needsCode) && (
+            {(sent || !needsCode) && (
               <button type="submit" className="btn btn-primary" disabled={busy}>
                 {working ? 'Ra ca' : 'Vào ca'}
               </button>

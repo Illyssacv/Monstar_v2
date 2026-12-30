@@ -109,7 +109,7 @@ class AccountAndAuditTest extends DatabaseTest {
     private Session session(LoginResponse r) { return sessions.find(r.token()).orElseThrow(); }
 
     private static EmployeeRequest employee(String username, String password) {
-        return new EmployeeRequest("Nhân viên", username, password, Role.CASHIER, null, null, "ACTIVE");
+        return new EmployeeRequest("Nhân viên", username, password, Role.CASHIER, null, null, "ACTIVE", null);
     }
 
     private static ProductRequest request(Product p, BigDecimal price) {

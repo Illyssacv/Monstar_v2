@@ -5,6 +5,8 @@ import com.monstaring.db.Database;
 import com.monstaring.dto.CloseShiftRequest;
 import com.monstaring.dto.OpenShiftRequest;
 import com.monstaring.http.ApiException;
+import com.monstaring.live.LiveUpdates;
+import com.monstaring.live.LiveUpdates.Topic;
 import com.monstaring.model.CashShift;
 import com.monstaring.model.Role;
 import com.monstaring.security.Session;
@@ -23,11 +25,15 @@ public class CashShiftService {
     private final Database db;
     private final CashDao dao;
     private final Audit audit;
+    private final InboxService inbox;
+    private final LiveUpdates live;
 
-    public CashShiftService(Database db, CashDao dao, Audit audit) {
+    public CashShiftService(Database db, CashDao dao, Audit audit, InboxService inbox, LiveUpdates live) {
         this.db = db;
         this.dao = dao;
         this.audit = audit;
+        this.inbox = inbox;
+        this.live = live;
     }
 
     public Optional<CashShift> current(int employeeId) throws SQLException {
@@ -54,7 +60,7 @@ public class CashShiftService {
     public CashShift close(int id, CloseShiftRequest r, Session session) throws SQLException {
         BigDecimal counted = Validate.nonNegative(Validate.required(r.countedCash(), "Tiền đếm được"), "Tiền đếm được");
         String note = Validate.maxLength(Validate.trimToNull(r.note()), "Ghi chú", 200);
-        return db.tx(c -> {
+        CashShift result = db.tx(c -> {
             CashShift s = dao.findById(c, id)
                     .filter(x -> x.employeeId() == session.employeeId() || session.role() == Role.MANAGER)
                     .orElseThrow(() -> ApiException.notFound("Không tìm thấy ca thu ngân #" + id));
@@ -63,8 +69,14 @@ public class CashShiftService {
             audit.record(c, "Chốt ca thu ngân", s.employeeName(), "đếm được %s, phải có %s, %s%s".formatted(
                     Audit.vnd(counted), Audit.vnd(closed.expectedCash()), describe(closed.difference()),
                     note == null ? "" : " – " + note));
+            if (closed.difference().signum() != 0) {
+                inbox.toRole(c, Role.MANAGER, "CASH", "Ca của " + s.employeeName() + " " + describe(closed.difference()),
+                        "Đếm được %s, phải có %s%s".formatted(Audit.vnd(counted), Audit.vnd(closed.expectedCash()), note == null ? "" : ". Ghi chú: " + note), "/cash-shift");
+            }
             return closed;
         });
+        live.publish(Topic.INBOX);
+        return result;
     }
 
     private static String describe(BigDecimal difference) {

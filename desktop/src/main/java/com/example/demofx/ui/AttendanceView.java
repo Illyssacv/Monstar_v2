@@ -24,7 +24,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Vào ca bằng mã gửi về email, ra ca + Lịch làm 7 ngày tới + Phân ca (Manager) + Bảng chấm công (Manager).
+ * Vào ca bằng mã gửi vào hộp thư và email, ra ca + Lịch làm 7 ngày tới + Phân ca (Manager) + Bảng chấm công (Manager).
  */
 public class AttendanceView extends VBox {
 
@@ -67,7 +67,7 @@ public class AttendanceView extends VBox {
             if (n == null || o == null || !n.employeeId().equals(o.employeeId())) codeField.clear();
             showPunchState();
         });
-        codeField.setPromptText("Mã 6 số trong email");
+        codeField.setPromptText("Mã 6 số vừa nhận");
         codeField.setPrefWidth(190);
         codeField.setOnAction(e -> punch());
         sendCodeBtn.setOnAction(e -> sendCode());
@@ -185,7 +185,7 @@ public class AttendanceView extends VBox {
         if (s == null) punchState.setText("");
         else if (done) punchState.setText("Đã vào ca " + FormatUtil.time(s.checkIn()) + ", ra ca " + FormatUtil.time(s.checkOut()) + " hôm nay.");
         else if (working()) punchState.setText("Đang trong ca từ " + FormatUtil.time(s.checkIn()) + ".");
-        else punchState.setText(s.contact() == null ? "Chưa đăng ký email, nhờ quản lý bổ sung ở màn hình Nhân viên." : "Mã gửi tới " + s.contact() + ".");
+        else punchState.setText("Mã gửi vào Hộp thư trên web nhân viên" + (s.contact() == null ? "." : " và " + s.contact() + "."));
     }
 
     private void sendCode() {
@@ -197,7 +197,9 @@ public class AttendanceView extends VBox {
                 () -> session.api().post("/attendance/code", new CodeRequest(s.employeeId()), JsonNode.class),
                 res -> {
                     sendCodeBtn.setDisable(false);
-                    UiHelper.showInfo(banner, "Đã gửi mã tới " + res.path("sentTo").asText() + ", dùng được trong " + res.path("minutes").asInt() + " phút.");
+                    String email = res.path("email").isTextual() ? " và " + res.path("email").asText() : "";
+                    UiHelper.showInfo(banner, "Đã gửi mã vào Hộp thư trên web của " + s.fullName() + email + ", dùng được trong " + res.path("minutes").asInt() + " phút."
+                            + (res.path("emailFailed").asBoolean() ? " Không gửi được email." : ""));
                     codeField.requestFocus();
                 },
                 err -> {

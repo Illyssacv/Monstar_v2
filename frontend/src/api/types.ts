@@ -97,11 +97,15 @@ export interface Voucher {
   used: number
 }
 
+/** Bộ phận: lo việc gì, không cấp thêm quyền. */
+export type Department = 'SALES' | 'ONLINE' | 'PACKING' | 'STOCK' | 'DELIVERY'
+
 export interface Employee {
   id: number
   fullName: string
   username: string
   role: Role
+  departments: Department[]
   phone: string | null
   email: string | null
   status: EmployeeStatus
@@ -323,10 +327,31 @@ export interface Attendance {
 export interface StaffToday {
   employeeId: number
   fullName: string
-  /** Email nhận mã, đã che bớt; null nếu chưa đăng ký. */
+  /** Email nhận thêm mã, đã che bớt; null nếu không gửi qua email. */
   contact: string | null
   checkIn: string | null
   checkOut: string | null
+}
+
+export type InboxKind = 'ORDER' | 'LEAVE' | 'SCHEDULE' | 'ATTENDANCE' | 'CASH' | 'REPORT' | 'NOTICE' | 'PACKING' | 'STOCK'
+
+export interface InboxMessage {
+  id: number
+  kind: InboxKind
+  title: string
+  body: string | null
+  /** Đường dẫn màn hình liên quan. */
+  link: string | null
+  /** Quản lý viết thông báo; null là thư tự động. */
+  sender: string | null
+  createdAt: string
+  read: boolean
+}
+
+export interface Inbox {
+  /** Mã vào ca còn dùng được của chính mình. */
+  code: { value: string; expiresAt: string } | null
+  messages: InboxMessage[]
 }
 
 export type LeaveStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED'

@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react'
-import { NavLink, Outlet } from 'react-router'
-import { KeyRound, LogOut, Menu, X } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { Link, NavLink, Outlet } from 'react-router'
+import { Inbox as InboxIcon, KeyRound, LogOut, Menu, X } from 'lucide-react'
 import { connectLive } from '../api/live'
-import type { Batch, Leave, OnlineOrder } from '../api/types'
+import type { Batch, Inbox, Leave, OnlineOrder } from '../api/types'
 import { useApi } from '../api/useApi'
 import { useAuth } from '../auth/AuthContext'
 import { ROLE_LABELS } from '../auth/roles'
@@ -27,10 +27,14 @@ export function AppShell() {
   const pending = useApi<OnlineOrder[]>(can('CASHIER') ? '/online-orders?status=PENDING' : null, { live: ['orders'] })
   const expiring = useApi<Batch[]>(`/inventory/expiring?days=${EXPIRY_DAYS}`, { live: ['products'] })
   const leaves = useApi<Leave[]>(can('MANAGER') ? '/leaves' : null, { live: ['staff'] })
+  const inbox = useApi<Inbox>('/inbox', { live: ['inbox'] })
+  useNewMessageToast(inbox.data)
+  const unread = inbox.data ? inbox.data.messages.filter((m) => !m.read).length + (inbox.data.code ? 1 : 0) : 0
   const badges: Record<string, { count?: number; title: string }> = {
     '/online-orders': { count: pending.data?.length, title: 'đơn chờ xác nhận' },
     '/inventory': { count: expiring.data?.length, title: 'lô hàng hết hạn hoặc sắp hết hạn' },
     '/attendance': { count: leaves.data?.filter((l) => l.status === 'PENDING').length, title: 'đơn nghỉ phép chờ duyệt' },
+    '/inbox': { count: unread, title: 'thư chưa đọc' },
   }
 
   if (!user) return null
@@ -49,6 +53,10 @@ export function AppShell() {
           {menuOpen ? <X size={20} /> : <Menu size={20} />}
         </button>
         <Brand />
+        <Link to="/inbox" className="icon-btn icon-btn-dark topbar-inbox" aria-label={`Hộp thư, ${unread} chưa đọc`} onClick={closeMenu}>
+          <InboxIcon size={20} aria-hidden="true" />
+          {unread > 0 && <b className="nav-badge">{unread}</b>}
+        </Link>
       </header>
 
       {menuOpen && <div className="scrim" onClick={closeMenu} />}
@@ -113,6 +121,20 @@ export function AppShell() {
       )}
     </div>
   )
+}
+
+/** Hiện thông báo khi có thư tới trong lúc đang mở app; thư có sẵn lúc mở thì chỉ tính vào huy hiệu. */
+function useNewMessageToast(inbox: Inbox | null) {
+  const { info } = useFeedback()
+  const lastId = useRef<number | null>(null)
+  useEffect(() => {
+    if (!inbox) return
+    const known = lastId.current
+    const fresh = known === null ? [] : inbox.messages.filter((m) => m.id > known && !m.read)
+    lastId.current = Math.max(known ?? 0, inbox.messages[0]?.id ?? 0)
+    if (fresh.length === 1) info(fresh[0]?.title ?? '')
+    else if (fresh.length > 1) info(`Bạn có ${fresh.length} thư mới`)
+  }, [inbox, info])
 }
 
 function Brand() {

@@ -32,7 +32,7 @@ public class Audit {
     /** 420000 → "420.000 đ" */
     static String vnd(BigDecimal amount) { return String.format(Locale.of("vi", "VN"), "%,.0f đ", amount); }
 
-    private static String cut(String s, int max) {
+    static String cut(String s, int max) {
         return s == null || s.length() <= max ? s : s.substring(0, max - 3) + "...";
     }
 }

@@ -2,16 +2,24 @@ package com.monstaring.service;
 
 import com.monstaring.dao.AuditDao;
 import com.monstaring.dto.AttendanceRequest;
+import com.monstaring.dto.CheckoutRequest;
+import com.monstaring.dto.EmployeeRequest;
 import com.monstaring.dto.LeaveDecision;
 import com.monstaring.dto.LeaveRequest;
+import com.monstaring.dto.NoticeRequest;
 import com.monstaring.dto.PunchRequest;
 import com.monstaring.dto.ScheduleRequest;
+import com.monstaring.dto.ShopOrderRequest;
 import com.monstaring.http.ApiException;
+import com.monstaring.model.Department;
 import com.monstaring.model.Employee;
+import com.monstaring.model.Inbox;
 import com.monstaring.model.Leave;
+import com.monstaring.model.Role;
 import com.monstaring.model.Timesheet;
 import com.monstaring.notify.CodeSender;
 import com.monstaring.security.RateLimiter;
+import com.monstaring.security.Session;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -65,6 +73,11 @@ class StaffTest extends DatabaseTest {
     @Autowired LeaveService leaves;
     @Autowired ScheduleService schedules;
     @Autowired TimesheetService timesheets;
+    @Autowired InboxService inbox;
+    @Autowired EmployeeService employees;
+    @Autowired ShopService shop;
+    @Autowired OrderService orders;
+    @Autowired DailyReport report;
     @Autowired FakeSender email;
     @Autowired AuditDao audit;
 
@@ -73,6 +86,7 @@ class StaffTest extends DatabaseTest {
         execute("DELETE FROM attendance");
         execute("DELETE FROM schedules");
         execute("DELETE FROM employee_leaves");
+        execute("DELETE FROM inbox_messages");
         email.broken = false;
         email.configured = true;
         email.lastCode = null;
@@ -82,7 +96,7 @@ class StaffTest extends DatabaseTest {
 
     @Test
     void codeOpensTheShiftOnceAndOwnerLeavesWithoutCode() throws Exception {
-        assertEquals("cashier01@monstaring.vn", attendance.sendCode(CASHIER).get("sentTo"));
+        assertEquals("cashier01@monstaring.vn", attendance.sendCode(CASHIER).get("email"));
         String code = email.lastCode;
         assertTrue(code.matches("\\d{6}"));
         assertThrows(ApiException.class, () -> in(CASHIER, wrong(code)));
@@ -140,20 +154,162 @@ class StaffTest extends DatabaseTest {
     }
 
     @Test
-    void withoutWorkingEmailTheMessageSaysWhatToDo() throws Exception {
-        email.broken = true;
-        assertEquals(502, assertThrows(ApiException.class, () -> attendance.sendCode(CASHIER)).getStatus());
-        assertThrows(ApiException.class, () -> in(CASHIER, "000000"));
+    void codeIsInTheInboxEvenWithoutEmail() throws Exception {
         email.configured = false;
-        assertTrue(assertThrows(ApiException.class, () -> attendance.sendCode(CASHIER)).getMessage().contains("nhờ quản lý"));
+        assertNull(attendance.sendCode(CASHIER).get("email"));
+        assertNull(email.lastCode);
+        assertNull(inboxOf(ASSISTANT, Role.ASSISTANT).code(), "người khác không thấy mã");
+        assertNull(inboxOf(MANAGER, Role.MANAGER).code(), "quản lý cũng không");
+        in(CASHIER, inboxOf(CASHIER, Role.CASHIER).code().value());
+        assertNull(inboxOf(CASHIER, Role.CASHIER).code(), "dùng rồi thì mã biến mất");
+
         email.configured = true;
-        email.broken = false;
-        execute("UPDATE employees SET email = NULL WHERE id = " + CASHIER);
-        try {
-            assertEquals(409, assertThrows(ApiException.class, () -> attendance.sendCode(CASHIER)).getStatus());
-        } finally {
-            execute("UPDATE employees SET email = 'cashier01@monstaring.vn' WHERE id = " + CASHIER);
+        email.broken = true;
+        var sent = attendance.sendCode(ASSISTANT);
+        assertEquals(true, sent.get("emailFailed"));
+        assertNull(sent.get("email"));
+        in(ASSISTANT, inboxOf(ASSISTANT, Role.ASSISTANT).code().value());
+    }
+
+    // ---------- Hộp thư ----------
+
+    @Test
+    void activityReachesTheRightPeople() throws Exception {
+        LocalDate day = LocalDate.now().plusDays(3);
+        Leave l = leaves.create(new LeaveRequest(day, day, "Việc nhà"), CASHIER);
+        assertEquals(List.of("LEAVE"), kinds(MANAGER, Role.MANAGER));
+        assertEquals(List.of(), kinds(CASHIER, Role.CASHIER));
+        leaves.decide(l.id(), new LeaveDecision(false, "Thiếu người"), MANAGER);
+        var s = schedules.create(new ScheduleRequest(CASHIER, MORNING, day, false));
+        schedules.delete(s.id());
+        edit(CASHIER, DAY, "07:30", "12:00", "quên");
+        assertEquals(List.of("ATTENDANCE", "SCHEDULE", "SCHEDULE", "LEAVE"), kinds(CASHIER, Role.CASHIER));
+        assertEquals(List.of(), kinds(ASSISTANT, Role.ASSISTANT));
+        assertEquals(1, kinds(MANAGER, Role.MANAGER).size());
+    }
+
+    @Test
+    void failedWorkSendsNothing() throws Exception {
+        LocalDate day = LocalDate.now().plusDays(3);
+        schedules.create(new ScheduleRequest(CASHIER, MORNING, day, false));
+        assertThrows(Exception.class, () -> schedules.create(new ScheduleRequest(CASHIER, MORNING, day, false)));
+        assertEquals(1, count("inbox_messages"));
+    }
+
+    @Test
+    void readingOnlyTouchesOwnMessages() throws Exception {
+        LocalDate day = LocalDate.now().plusDays(3);
+        schedules.create(new ScheduleRequest(CASHIER, MORNING, day, false));
+        long id = inboxOf(CASHIER, Role.CASHIER).messages().getFirst().id();
+        inbox.markRead(ASSISTANT, id);
+        inbox.markAllRead(ASSISTANT, id);
+        assertFalse(inboxOf(CASHIER, Role.CASHIER).messages().getFirst().read());
+        inbox.markAllRead(CASHIER, id - 1);
+        assertFalse(inboxOf(CASHIER, Role.CASHIER).messages().getFirst().read(), "thư tới sau lúc bấm vẫn chưa đọc");
+        inbox.markAllRead(CASHIER, id);
+        assertTrue(inboxOf(CASHIER, Role.CASHIER).messages().getFirst().read());
+    }
+
+    @Test
+    void dailyReportGoesToManagersOnce() throws Exception {
+        LocalDate yesterday = LocalDate.now().minusDays(1);
+        shift(yesterday, MORNING);
+        assertEquals(1, report.send(yesterday));
+        assertEquals(0, report.send(yesterday), "chạy lại không gửi trùng");
+        var m = inboxOf(MANAGER, Role.MANAGER).messages().getFirst();
+        assertEquals("REPORT", m.kind());
+        assertTrue(m.body().contains("Doanh thu ") && m.body().contains("1 ca vắng"), m.body());
+        assertEquals(List.of(), kinds(CASHIER, Role.CASHIER));
+        assertEquals(List.of(), kinds(MANAGER, Role.CASHIER), "bị hạ quyền thì không đọc được báo cáo cũ");
+    }
+
+    @Test
+    void managerNoticeReachesChosenPeopleOnce() throws Exception {
+        assertEquals(2, inbox.sendNotice(new NoticeRequest("Họp cửa hàng", "18h tối nay", null, "r1"), MANAGER));
+        assertEquals(2, inbox.sendNotice(new NoticeRequest("Họp cửa hàng", "18h tối nay", null, "r1"), MANAGER), "gửi lại không nhân đôi");
+        assertEquals(List.of(), kinds(MANAGER, Role.MANAGER), "người gửi không tự nhận");
+        var m = inboxOf(ASSISTANT, Role.ASSISTANT).messages();
+        assertEquals(1, m.size());
+        assertNotNull(m.getFirst().sender());
+
+        assertEquals(1, inbox.sendNotice(new NoticeRequest("Riêng", null, List.of(CASHIER), "r2"), MANAGER));
+        assertEquals(2, kinds(CASHIER, Role.CASHIER).size());
+        assertEquals(1, kinds(ASSISTANT, Role.ASSISTANT).size());
+        for (var bad : List.of(new NoticeRequest(" ", "x", null, "r3"), new NoticeRequest("x", null, List.of(), "r4"),
+                new NoticeRequest("x", null, List.of(MANAGER), "r5"), new NoticeRequest("x", null, null, null), new NoticeRequest("x", "y".repeat(1001), null, "r6"))) {
+            assertEquals(400, assertThrows(ApiException.class, () -> inbox.sendNotice(bad, MANAGER)).getStatus());
         }
+        assertEquals(3, count("inbox_messages"));
+        assertEquals(2, db.run(c -> audit.search(c, LocalDate.now(), LocalDate.now(), "Gửi thông báo")).size());
+    }
+
+    @Test
+    void noticeSentTwiceAtOnceArrivesOnce() throws Exception {
+        var r = new NoticeRequest("Đồng thời", null, null, "same");
+        List<Callable<Integer>> work = new ArrayList<>();
+        for (int i = 0; i < 6; i++) work.add(() -> inbox.sendNotice(r, MANAGER));
+        try (var pool = Executors.newFixedThreadPool(6)) {
+            for (var f : pool.invokeAll(work)) assertEquals(2, f.get());
+        }
+        assertEquals(2, count("inbox_messages"));
+    }
+
+    // ---------- Bộ phận ----------
+
+    @Test
+    void confirmedOrderGoesToPackingWithoutCustomerData() throws Exception {
+        var placed = shop.placeOrder(new ShopOrderRequest("Khách Bí Mật", "0977123456", "1 Phố Vắng", null, "CASH", null,
+                List.of(new CheckoutRequest.Line(PRODUCT, 2)), null, null));
+        assertEquals(List.of(), kinds(ASSISTANT, Role.ASSISTANT), "chưa xác nhận thì chưa đóng gói");
+        orders.changeStatus(placed.orderId(), "CONFIRMED", null, CASHIER);
+        var m = inboxOf(ASSISTANT, Role.ASSISTANT).messages().getFirst();
+        assertEquals("PACKING", m.kind());
+        assertTrue(m.body().startsWith("2 × ") && !m.body().contains("null"), m.body());
+        assertFalse((m.title() + m.body()).contains("Bí Mật") || m.body().contains("0977123456"));
+        orders.changeStatus(placed.orderId(), "CANCELLED", null, CASHIER);
+        assertTrue(inboxOf(ASSISTANT, Role.ASSISTANT).messages().getFirst().title().contains("ngừng đóng gói"));
+        assertFalse(kinds(CASHIER, Role.CASHIER).contains("PACKING"));
+    }
+
+    @Test
+    void stockListGoesToStockDepartmentOnce() throws Exception {
+        assertEquals(0, report.sendStockList(LocalDate.now()), "không có gì cần xem thì không gửi");
+        int before = number("SELECT low_stock_at FROM products WHERE id = 1");
+        execute("UPDATE products SET low_stock_at = 1000 WHERE id = 1");
+        try {
+            assertEquals(1, report.sendStockList(LocalDate.now()));
+            assertEquals(0, report.sendStockList(LocalDate.now()));
+            assertTrue(inboxOf(ASSISTANT, Role.ASSISTANT).messages().getFirst().body().contains("Sắp hết: "));
+        } finally {
+            execute("UPDATE products SET low_stock_at = " + before + " WHERE id = 1");
+        }
+    }
+
+    @Test
+    void departmentsAreSavedKeptAndLogged() throws Exception {
+        var manager = new Session("t", MANAGER, "manager01", "QL", Role.MANAGER, false);
+        Employee e = employees.get(CASHIER);
+        var edited = employees.update(CASHIER, request(e, List.of(Department.STOCK, Department.SALES, Department.STOCK)), manager);
+        assertEquals(List.of(Department.SALES, Department.STOCK), edited.departments());
+        assertEquals(edited.departments(), employees.update(CASHIER, request(e, null), manager).departments(), "app cũ không gửi thì giữ nguyên");
+        assertEquals(List.of(), employees.update(CASHIER, request(e, List.of()), manager).departments());
+        assertTrue(db.run(c -> audit.search(c, LocalDate.now(), LocalDate.now(), "bộ phận")).getFirst().detail().contains("Bán hàng, Kiểm kho → chưa có"));
+        assertThrows(Exception.class, () -> execute("UPDATE employees SET departments = '{BOSS}' WHERE id = 3"));
+        employees.update(CASHIER, request(e, e.departments()), manager);
+    }
+
+    private static EmployeeRequest request(Employee e, List<Department> departments) {
+        return new EmployeeRequest(e.fullName(), e.username(), null, e.role(), e.phone(), e.email(), e.status(), departments);
+    }
+
+    @Test
+    void oldMessagesAreCleaned() throws Exception {
+        LocalDate day = LocalDate.now().plusDays(3);
+        schedules.create(new ScheduleRequest(CASHIER, MORNING, day, false));
+        schedules.create(new ScheduleRequest(CASHIER, AFTERNOON, day, false));
+        execute("UPDATE inbox_messages SET created_at = now() - interval '91 days' WHERE id = (SELECT min(id) FROM inbox_messages)");
+        assertEquals(1, inbox.deleteOld());
+        assertEquals(1, count("inbox_messages"));
     }
 
     // ---------- Quản lý sửa ----------
@@ -287,6 +443,10 @@ class StaffTest extends DatabaseTest {
     private com.monstaring.model.Attendance in(int employee, String code) throws Exception { return (com.monstaring.model.Attendance) call(employee, "CHECK_IN", code, employee); }
 
     private com.monstaring.model.Attendance out(int employee, String code, int by) throws Exception { return (com.monstaring.model.Attendance) call(employee, "CHECK_OUT", code, by); }
+
+    private Inbox inboxOf(int employee, Role role) throws Exception { return inbox.get(new Session("t", employee, "nv", "NV", role, false)); }
+
+    private List<String> kinds(int employee, Role role) throws Exception { return inboxOf(employee, role).messages().stream().map(Inbox.Message::kind).toList(); }
 
     private static String wrong(String code) { return code.equals("000000") ? "000001" : "000000"; }
 

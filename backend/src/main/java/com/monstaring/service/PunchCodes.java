@@ -1,6 +1,7 @@
 package com.monstaring.service;
 
 import com.monstaring.http.ApiException;
+import com.monstaring.model.Inbox;
 import com.monstaring.security.RateLimiter;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -11,6 +12,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.time.Duration;
+import java.time.OffsetDateTime;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.LongSupplier;
 
@@ -50,10 +52,12 @@ class PunchCodes {
         return code;
     }
 
-    /** Gửi mã không được thì bỏ mã và trả lại lượt. */
-    void discard(int employeeId) {
-        codes.remove(employeeId);
-        requests.release(String.valueOf(employeeId));
+    /** Mã còn dùng được của nhân viên, null nếu không có. Chỉ đưa cho chính nhân viên đó. */
+    Inbox.Code active(int employeeId) {
+        Entry e = codes.get(employeeId);
+        if (e == null) return null;
+        long left = LIFETIME - (nanoClock.getAsLong() - e.createdAt());
+        return left <= 0 ? null : new Inbox.Code(e.code(), OffsetDateTime.now().plusNanos(left));
     }
 
     /** Đúng thì mã mất hiệu lực luôn; sai, hết hạn hoặc chưa xin mã thì ném lỗi. */

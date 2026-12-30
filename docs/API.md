@@ -291,17 +291,20 @@ Khách trả về có thêm `loyaltyPoints`, `totalSpent` (tiền hàng đã th�
 
 ---
 
-### 3.7. Chấm công, nghỉ phép & phân ca (`/attendance`, `/timesheet`, `/leaves`, `/schedules`)
+### 3.7. Chấm công, hộp thư, nghỉ phép & phân ca (`/attendance`, `/inbox`, `/timesheet`, `/leaves`, `/schedules`)
 
 | Method | Path | Quyền | Mô tả |
 |---|---|---|---|
 | `GET` | `/api/attendance/today` | `ASSISTANT` | Nhân viên đang làm, giờ vào, ra hôm nay và email đã che bớt |
-| `POST` | `/api/attendance/code` | `ASSISTANT` | Gửi mã 6 số về email của nhân viên: `{ "employeeId": 3 }`. Trả `{ "sentTo", "minutes" }` |
+| `POST` | `/api/attendance/code` | `ASSISTANT` | Gửi mã 6 số vào hộp thư của nhân viên, và email nếu có: `{ "employeeId": 3 }`. Trả `{ "email", "emailFailed", "minutes" }`, không bao giờ trả mã |
 | `POST` | `/api/attendance/punch` | `ASSISTANT` | Vào ca hoặc ra ca |
 | `GET` | `/api/attendance` | `MANAGER` | Lượt chấm công theo `?from=&to=&employeeId=` (mặc định 7 ngày gần nhất) |
 | `PUT` | `/api/attendance` | `MANAGER` | Sửa giờ, hoặc ghi tay cho ngày chưa có lượt nào. Giờ cũ và lý do vào nhật ký |
 | `GET` | `/api/timesheet?month=2026-12` | `ASSISTANT` | Bảng công tháng, mặc định tháng này. Nhân viên thường chỉ xem của mình |
 | `GET` | `/api/timesheet.xlsx?month=` | `MANAGER` | Bảng công dạng Excel: trang tổng hợp và trang chi tiết từng ngày |
+| `GET` | `/api/inbox` | `ASSISTANT` | Hộp thư của chính mình: mã vào ca còn dùng được và 100 thư mới nhất |
+| `POST` | `/api/inbox/notices` | `MANAGER` | Gửi thông báo: `{ "title", "body", "employeeIds": [3, 4], "requestId" }`. `employeeIds` là `null` thì gửi mọi nhân viên trừ người gửi. Trả `{ "recipients": 2 }` |
+| `POST` | `/api/inbox/{id}/read`, `/api/inbox/read` | `ASSISTANT` | Đánh dấu đã đọc một thư, hoặc mọi thư tới `{ "lastId": 42 }` |
 | `GET` | `/api/leaves` | `ASSISTANT` | 200 đơn nghỉ gần nhất. Nhân viên thường chỉ xem của mình |
 | `POST` | `/api/leaves` | `ASSISTANT` | Gửi đơn cho chính mình (`201 Created`) |
 | `POST` | `/api/leaves/{id}/cancel` | `ASSISTANT` | Rút đơn của mình khi chưa duyệt |
@@ -337,7 +340,7 @@ Khách trả về có thêm `loyaltyPoints`, `totalSpent` (tiền hàng đã th�
 | `GET` | `/api/employees` | `MANAGER` | Danh sách nhân viên (`?q=&all=true` để hiện cả tài khoản `INACTIVE`) |
 | `GET` | `/api/employees/{id}` | `MANAGER` | Chi tiết nhân viên |
 | `POST` | `/api/employees` | `MANAGER` | Tạo tài khoản nhân viên (`201 Created`) |
-| `PUT` | `/api/employees/{id}` | `MANAGER` | Cập nhật (`password` để trống = giữ nguyên). Đổi vai trò, mật khẩu hoặc khóa thì nhân viên đó bị đăng xuất. Tự khóa / tự hạ quyền chính mình trả `400` |
+| `PUT` | `/api/employees/{id}` | `MANAGER` | Cập nhật (`password` để trống, `departments` là `null` = giữ nguyên). Đổi vai trò, mật khẩu hoặc khóa thì nhân viên đó bị đăng xuất. Tự khóa / tự hạ quyền chính mình trả `400` |
 | `DELETE` | `/api/employees/{id}` | `MANAGER` | Khóa tài khoản (`status = INACTIVE`) và thu hồi session (`204 No Content`) |
 
 - **Request body (`POST` / `PUT`):**
@@ -347,6 +350,7 @@ Khách trả về có thêm `loyaltyPoints`, `totalSpent` (tiền hàng đã th�
     "username": "staff02",
     "password": "secret",
     "role": "CASHIER",
+    "departments": ["SALES", "PACKING"],
     "phone": "0901234567",
     "email": "staff02@monstaring.vn",
     "status": "ACTIVE"

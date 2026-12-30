@@ -1,8 +1,11 @@
 package com.monstaring.dto;
 
+import com.monstaring.model.Department;
 import com.monstaring.model.Role;
 
-/** Thêm / sửa nhân viên. password để trống khi sửa = giữ nguyên. */
+import java.util.List;
+
+/** Thêm / sửa nhân viên. password để trống, departments null khi sửa = giữ nguyên. */
 public record EmployeeRequest(
         String fullName,
         String username,
@@ -10,5 +13,6 @@ public record EmployeeRequest(
         Role role,
         String phone,
         String email,
-        String status
+        String status,
+        List<Department> departments
 ) {}

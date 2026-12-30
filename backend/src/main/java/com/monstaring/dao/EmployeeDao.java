@@ -1,5 +1,6 @@
 package com.monstaring.dao;
 
+import com.monstaring.model.Department;
 import com.monstaring.model.Employee;
 import com.monstaring.model.Role;
 
@@ -8,6 +9,7 @@ import org.springframework.stereotype.Repository;
 import java.sql.*;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 
@@ -16,7 +18,7 @@ import java.util.Optional;
 public class EmployeeDao {
 
     static final String COLS =
-            "id, full_name, username, password_hash, role, phone, email, status, must_change_password, created_at";
+            "id, full_name, username, password_hash, role, departments, phone, email, status, must_change_password, created_at";
 
     public Optional<Employee> findByUsername(Connection c, String username) throws SQLException {
         String sql = "SELECT " + COLS + " FROM employees WHERE username = ?";
@@ -55,9 +57,9 @@ public class EmployeeDao {
         }
     }
 
-    /** Xếp hàng các thao tác của cùng một nhân viên tới hết transaction. */
+    /** Xếp hàng các thao tác của cùng một nhân viên tới hết transaction, vẫn cho ghi thư và lịch của người đó. */
     public void lock(Connection c, int id) throws SQLException {
-        try (PreparedStatement ps = c.prepareStatement("SELECT id FROM employees WHERE id = ? FOR UPDATE")) {
+        try (PreparedStatement ps = c.prepareStatement("SELECT id FROM employees WHERE id = ? FOR NO KEY UPDATE")) {
             ps.setInt(1, id);
             ps.executeQuery();
         }
@@ -85,10 +87,10 @@ public class EmployeeDao {
 
     /** Mật khẩu do quản lý đặt nên nhân viên phải tự đổi ở lần đăng nhập đầu. */
     public int insert(Connection c, String fullName, String username, String passwordHash, Role role,
-                      String phone, String email) throws SQLException {
+                      String phone, String email, List<Department> departments) throws SQLException {
         String sql = """
-                INSERT INTO employees (full_name, username, password_hash, role, phone, email, must_change_password)
-                VALUES (?, ?, ?, ?, ?, ?, TRUE) RETURNING id
+                INSERT INTO employees (full_name, username, password_hash, role, phone, email, departments, must_change_password)
+                VALUES (?, ?, ?, ?, ?, ?, ?, TRUE) RETURNING id
                 """;
         try (PreparedStatement ps = c.prepareStatement(sql)) {
             ps.setString(1, fullName);
@@ -97,6 +99,7 @@ public class EmployeeDao {
             ps.setString(4, role.name());
             ps.setString(5, phone);
             ps.setString(6, email);
+            ps.setArray(7, array(c, departments));
             try (ResultSet rs = ps.executeQuery()) {
                 rs.next();
                 return rs.getInt(1);
@@ -106,9 +109,9 @@ public class EmployeeDao {
 
     /** passwordHash = null nghĩa là giữ nguyên. {@code temporary}: mật khẩu tạm, phải đổi khi đăng nhập. */
     public boolean update(Connection c, int id, String fullName, Role role, String phone, String email,
-                          String status, String passwordHash, boolean temporary) throws SQLException {
+                          String status, String passwordHash, boolean temporary, List<Department> departments) throws SQLException {
         String sql = """
-                UPDATE employees SET full_name = ?, role = ?, phone = ?, email = ?, status = ?,
+                UPDATE employees SET full_name = ?, role = ?, phone = ?, email = ?, status = ?, departments = ?,
                        password_hash = COALESCE(?, password_hash),
                        must_change_password = CASE WHEN ? THEN ? ELSE must_change_password END
                 WHERE id = ?
@@ -119,10 +122,11 @@ public class EmployeeDao {
             ps.setString(3, phone);
             ps.setString(4, email);
             ps.setString(5, status);
-            ps.setString(6, passwordHash);
-            ps.setBoolean(7, passwordHash != null);
-            ps.setBoolean(8, temporary);
-            ps.setInt(9, id);
+            ps.setArray(6, array(c, departments));
+            ps.setString(7, passwordHash);
+            ps.setBoolean(8, passwordHash != null);
+            ps.setBoolean(9, temporary);
+            ps.setInt(10, id);
             return ps.executeUpdate() == 1;
         }
     }
@@ -145,6 +149,10 @@ public class EmployeeDao {
         }
     }
 
+    private static Array array(Connection c, List<Department> departments) throws SQLException {
+        return c.createArrayOf("varchar", departments.stream().map(Department::name).toArray());
+    }
+
     static Employee map(ResultSet rs) throws SQLException {
         return new Employee(
                 rs.getInt("id"),
@@ -152,6 +160,7 @@ public class EmployeeDao {
                 rs.getString("username"),
                 rs.getString("password_hash"),
                 Role.valueOf(rs.getString("role")),
+                Arrays.stream((String[]) rs.getArray("departments").getArray()).map(Department::valueOf).toList(),
                 rs.getString("phone"),
                 rs.getString("email"),
                 rs.getString("status"),
