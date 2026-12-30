@@ -231,6 +231,27 @@ export interface OnlineOrder {
   shipment: Shipment | null
   /** Việc hãng vận chuyển báo cần cửa hàng xử lý. */
   attention: string | null
+  /** Lúc bộ phận đóng gói gói xong. */
+  packedAt: string | null
+}
+
+export interface PackingItem {
+  productId: number
+  name: string
+  barcode: string | null
+  unit: string
+  imageUrl: string | null
+  quantity: number
+}
+
+/** Đơn đã xác nhận cho người đóng gói, không có thông tin khách. */
+export interface PackingOrder {
+  orderId: number
+  code: string
+  confirmedAt: string | null
+  packedAt: string | null
+  packedByName: string | null
+  items: PackingItem[]
 }
 
 /** Đơn online khi lấy riêng một đơn. */

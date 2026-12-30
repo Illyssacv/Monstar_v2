@@ -30,7 +30,7 @@ INSERT INTO customers (full_name, phone, email, address, loyalty_points) VALUES
 ('Phạm Ngọc Anh',  '0934567890', 'ngocanh@gmail.com',  'Thanh Xuân, Hà Nội', 0);
 
 UPDATE employees SET departments = '{SALES,ONLINE}' WHERE username = 'cashier01';
-UPDATE employees SET departments = '{PACKING,STOCK}' WHERE username = 'assistant01';
+UPDATE employees SET departments = '{PACKING,STOCK,DELIVERY}' WHERE username = 'assistant01';
 
 INSERT INTO schedules (employee_id, shift_type_id, work_date)
 SELECT e.id, s.id, CURRENT_DATE + d.day

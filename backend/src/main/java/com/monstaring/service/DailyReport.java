@@ -97,7 +97,7 @@ public class DailyReport {
             batchDao.findExpiring(c, EXPIRY_DAYS).forEach(b -> lines.add((b.expiresOn().isBefore(day) ? "Đã hết hạn: " : "Sắp hết hạn: ")
                     + b.productName() + ", " + b.remaining() + " " + b.unit() + ", hạn " + DATE.format(b.expiresOn())));
             if (lines.isEmpty()) return 0;
-            return inboxDao.insertForDepartment(c, Department.STOCK, "STOCK", "Kiểm kho ngày " + DATE.format(day), Audit.cut(String.join("\n", lines), 1000), "/inventory", "STOCK:" + day);
+            return inboxDao.insertForDepartments(c, List.of(Department.STOCK), "STOCK", "Kiểm kho ngày " + DATE.format(day), Audit.cut(String.join("\n", lines), 1000), "/inventory", "STOCK:" + day);
         });
         if (sent > 0) live.publish(Topic.INBOX);
         return sent;

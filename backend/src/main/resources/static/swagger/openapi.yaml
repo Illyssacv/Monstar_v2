@@ -29,6 +29,7 @@ tags:
   - name: Leaves
   - name: Schedules
   - name: Reports
+  - name: Packing
   - name: Shop
   - name: CashShifts
   - name: Events
@@ -1135,6 +1136,29 @@ paths:
         '200': { $ref: '#/components/responses/OnlineOrderOk' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+  /packing:
+    get:
+      tags: [Packing]
+      summary: Đơn online đã xác nhận, chưa giao; đơn chưa gói lên trước. Không có thông tin khách – ASSISTANT
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/PackingOrder' } } } } }
+  /packing/{orderId}:
+    parameters:
+      - { name: orderId, in: path, required: true, schema: { type: integer } }
+    put:
+      tags: [Packing]
+      summary: Đánh dấu đã gói xong; gọi lại không có tác dụng thêm – ASSISTANT
+      responses:
+        '204': { description: Xong }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    delete:
+      tags: [Packing]
+      summary: Bỏ đánh dấu để gói lại – ASSISTANT
+      responses:
+        '204': { description: Xong }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
   /online-orders:
     get:
       tags: [Shop]
@@ -1490,6 +1514,25 @@ components:
         phone: { type: string, nullable: true }
         trackingCode: { type: string, nullable: true }
         trackingUrl: { type: string, nullable: true, format: uri }
+    PackingOrder:
+      type: object
+      properties:
+        orderId: { type: integer }
+        code: { type: string }
+        confirmedAt: { type: string, format: date-time, nullable: true }
+        packedAt: { type: string, format: date-time, nullable: true }
+        packedByName: { type: string, nullable: true }
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              productId: { type: integer }
+              name: { type: string }
+              barcode: { type: string, nullable: true }
+              unit: { type: string }
+              imageUrl: { type: string, nullable: true }
+              quantity: { type: integer }
     OnlineOrder:
       type: object
       properties:
@@ -1512,6 +1555,7 @@ components:
         cancelReason: { type: string, nullable: true }
         shipment: { $ref: '#/components/schemas/Shipment' }
         attention: { type: string, nullable: true, description: Việc hãng báo cần nhân viên xử lý; luôn null với khách }
+        packedAt: { type: string, format: date-time, nullable: true, description: Lúc gói xong; luôn null với khách }
         updates:
           type: array
           nullable: true

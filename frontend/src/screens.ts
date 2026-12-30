@@ -7,6 +7,7 @@ import {
   Inbox,
   IdCard,
   Package,
+  PackageCheck,
   ReceiptText,
   ShoppingCart,
   Tags,
@@ -27,6 +28,7 @@ import InboxPage from './pages/InboxPage'
 import InventoryPage from './pages/InventoryPage'
 import OnlineOrdersPage from './pages/OnlineOrdersPage'
 import OrdersPage from './pages/OrdersPage'
+import PackingPage from './pages/PackingPage'
 import PosPage from './pages/PosPage'
 import ProductsPage from './pages/ProductsPage'
 import ReportsPage from './pages/ReportsPage'
@@ -41,7 +43,7 @@ interface Screen {
   page: ComponentType
 }
 
-/** Nguồn duy nhất cho menu sidebar, route và quyền tối thiểu (khớp MainShell.java, thêm Đơn online, Khuyến mãi, Hộp thư và Nhật ký). */
+/** Nguồn duy nhất cho menu sidebar, route và quyền tối thiểu (khớp MainShell.java, thêm Đơn online, Đóng gói, Khuyến mãi, Hộp thư và Nhật ký). */
 export const SCREENS: Screen[] = [
   { path: '/products', label: 'Sản phẩm', role: 'ASSISTANT', icon: Package, page: ProductsPage },
   { path: '/categories', label: 'Danh mục', role: 'MANAGER', icon: Tags, page: CategoriesPage },
@@ -49,6 +51,7 @@ export const SCREENS: Screen[] = [
   { path: '/pos', label: 'Bán hàng (POS)', role: 'CASHIER', icon: ShoppingCart, page: PosPage },
   { path: '/cash-shift', label: 'Ca thu ngân', role: 'CASHIER', icon: Wallet, page: CashShiftPage },
   { path: '/online-orders', label: 'Đơn online', role: 'CASHIER', icon: Globe, page: OnlineOrdersPage },
+  { path: '/packing', label: 'Đóng gói', role: 'ASSISTANT', icon: PackageCheck, page: PackingPage },
   { path: '/orders', label: 'Hóa đơn', role: 'CASHIER', icon: ReceiptText, page: OrdersPage },
   { path: '/customers', label: 'Khách hàng', role: 'CASHIER', icon: Users, page: CustomersPage },
   { path: '/vouchers', label: 'Khuyến mãi', role: 'MANAGER', icon: TicketPercent, page: VouchersPage },

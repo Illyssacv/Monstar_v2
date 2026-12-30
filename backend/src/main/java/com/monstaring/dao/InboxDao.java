@@ -38,20 +38,21 @@ public class InboxDao {
     }
 
     /**
-     * Gửi mọi người đang làm trong một bộ phận.
+     * Gửi mọi người đang làm thuộc ít nhất một trong các bộ phận, mỗi người một thư.
      *
      * @param sourceKey null, hoặc khóa để mỗi người chỉ nhận một lần
      * @return số người nhận được
      */
-    public int insertForDepartment(Connection c, Department department, String kind, String title, String body, String link, String sourceKey) throws SQLException {
+    public int insertForDepartments(Connection c, List<Department> departments, String kind, String title, String body, String link, String sourceKey) throws SQLException {
         String sql = """
                 INSERT INTO inbox_messages (employee_id, min_role, kind, title, body, link, source_key)
                 SELECT id, 'ASSISTANT', ?, ?, ?, ?, ? FROM employees
-                WHERE status = 'ACTIVE' AND ? = ANY(departments) ORDER BY id ON CONFLICT (employee_id, source_key) DO NOTHING
+                WHERE status = 'ACTIVE' AND departments && ? ORDER BY id ON CONFLICT (employee_id, source_key) DO NOTHING
                 """;
         try (PreparedStatement ps = c.prepareStatement(sql)) {
-            String[] text = {kind, title, body, link, sourceKey, department.name()};
+            String[] text = {kind, title, body, link, sourceKey};
             for (int i = 0; i < text.length; i++) ps.setString(i + 1, text[i]);
+            ps.setArray(6, c.createArrayOf("varchar", departments.stream().map(Department::name).toArray()));
             return ps.executeUpdate();
         }
     }

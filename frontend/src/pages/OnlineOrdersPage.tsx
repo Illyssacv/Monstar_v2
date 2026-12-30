@@ -196,6 +196,7 @@ export default function OnlineOrdersPage() {
                 cell: (o) => (
                   <>
                     <Badge of={ORDER_STATUS[o.status]} />
+                    {o.status === 'CONFIRMED' && o.packedAt && <div className="muted small">Đã gói xong</div>}
                     {o.attention && isOpen(o.status) && <div className="text-danger small">Cần xử lý</div>}
                   </>
                 ),
@@ -211,6 +212,7 @@ export default function OnlineOrdersPage() {
               <div>
                 <Badge of={ORDER_STATUS[selected.status]} />
               </div>
+              {selected.status === 'CONFIRMED' && selected.packedAt && <p className="muted small">Gói xong lúc {dateTime(selected.packedAt)}</p>}
               {selected.cancelReason && <p>Lý do hủy: {selected.cancelReason}</p>}
               <div>
                 <div className="strong">{selected.recipientName}</div>

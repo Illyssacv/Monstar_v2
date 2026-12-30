@@ -253,6 +253,8 @@ Mỗi người có một ca riêng, mở ở màn hình **Ca thu ngân**. Tiền
 
    Đơn chỉ đi tới, không quay lại. Nhân viên hủy được ở mọi bước và phải chọn lý do; khách xem được lý do này. Giờ của từng bước lưu trong `online_order_history`.
 
+   Giữa hai bước xác nhận và giao, màn hình **Đóng gói** (web nhân viên) hiện các món cần lấy, tích đủ thì bấm **Đã gói xong**. Màn hình này không có thông tin khách nên mọi nhân viên mở được; ghi chú của khách cũng không hiện, vì khách hay ghi số điện thoại vào đó. Đánh dấu gói xong không đổi trạng thái đơn, và chưa đánh dấu vẫn giao được.
+
    Khi bắt đầu giao, nhân viên ghi người giao hoặc hãng vận chuyển, kèm mã và link vận đơn nếu có. Trong lúc giao, nhân viên thêm các mốc ("Đã lấy hàng", "Chưa gặp được bạn, cửa hàng sẽ giao lại"...). Khách thấy tất cả trên trang đơn hàng. Nút **Nhắn Zalo** trên web nhân viên soạn sẵn tin nhắn, sao chép và mở khung chat Zalo với số của khách để dán vào.
 4. Đơn chưa xác nhận quá `orders.pending-expire-hours` giờ (mặc định 72) thì `PendingOrderCleaner` tự hủy và trả hàng về kho. Đã xác nhận thì không bao giờ tự hủy. Đặt `0` để tắt.
 5. Web khách sinh sẵn mã theo dõi, nên gửi lại do mạng rớt vẫn chỉ ra một đơn.
@@ -372,6 +374,7 @@ Mỗi nhân viên có một hộp thư riêng trên web, thư mới hiện ngay 
 |---|---|
 | Thu ngân, quản lý | Có đơn online mới, khách tự hủy đơn |
 | Quản lý | Có đơn xin nghỉ, chốt ca lệch tiền, báo cáo của ngày hôm trước (từ 6 giờ sáng) |
+| Bộ phận giao hàng | Đơn đã gói xong, đang gói lại, hoặc đã gói mà bị hủy |
 | Bộ phận đóng gói | Đơn online được xác nhận (kèm danh sách món), đơn đã xác nhận bị hủy |
 | Bộ phận kiểm kho | Mỗi sáng nếu có hàng sắp hết, hết hạn hoặc còn dưới 30 ngày |
 | Người được chọn, hoặc mọi nhân viên | Quản lý bấm **Tạo thông báo** trong Hộp thư. Các dòng khác đều tự gửi |
@@ -429,6 +432,7 @@ Tiền tố `/api`. Cột quyền là vai trò tối thiểu.
 | | `POST /schedules`, `DELETE /schedules/{id}` | MANAGER |
 | Báo cáo | `GET /reports/sales`, `/reports/profit`, `/reports/sales.xlsx` | MANAGER |
 | Web khách | `GET /shop/products`, `GET /shop/shipping`, `GET /shop/voucher`, `POST /shop/logs`, `POST /shop/orders`, `GET /shop/orders/{token}`, `POST /shop/orders/{token}/cancel` | công khai |
+| Đóng gói | `GET /packing`, `PUT/DELETE /packing/{orderId}` | ASSISTANT |
 | Đơn online | `GET /online-orders`, `/online-orders/{id}`, `PUT /online-orders/{id}/shipment`, `POST /online-orders/{id}/shipment/refresh`, `POST /online-orders/{id}/updates` | CASHIER |
 | Hãng vận chuyển | `GET /carriers` | CASHIER |
 | | `POST /carriers/ghtk/webhook?hash=` | GHTK gọi, cần mã bảo mật |

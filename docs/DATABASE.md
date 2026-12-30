@@ -20,7 +20,7 @@ Trong sơ đồ: `PK` khóa chính, `FK` khóa ngoại, `UK` không trùng. Bả
 | `order_details` | Các món của hóa đơn, giá tại lúc bán |
 | `order_returns` | Mỗi lần khách trả hàng và số tiền đã hoàn. Hóa đơn gốc giữ nguyên |
 | `order_return_items` | Món và số lượng của mỗi lần trả |
-| `online_orders` | Người nhận, hãng giao và mã theo dõi của đơn đặt trên web |
+| `online_orders` | Người nhận, hãng giao và mã theo dõi của đơn đặt trên web. `packed_at`, `packed_by` là ai gói xong lúc nào |
 | `online_order_history` | Giờ đơn vào từng trạng thái, ai đổi, lý do hủy |
 | `online_order_updates` | Các mốc giao hàng khách xem được |
 | `cash_shifts` | Ca thu ngân. Mỗi nhân viên chỉ có một ca đang mở |
@@ -34,6 +34,7 @@ erDiagram
     products ||--o{ order_details : "product_id"
     orders ||--o{ order_details : "order_id"
     orders ||--o| online_orders : "order_id"
+    employees |o--o{ online_orders : "packed_by"
     employees ||--o{ online_order_history : "employee_id"
     online_orders ||--o{ online_order_history : "order_id"
     employees ||--o{ online_order_updates : "employee_id"
@@ -100,6 +101,8 @@ erDiagram
         varchar(50) tracking_code
         varchar(500) tracking_url
         varchar(200) attention
+        timestamptz packed_at
+        integer packed_by FK
     }
     online_order_history {
         integer order_id PK,FK

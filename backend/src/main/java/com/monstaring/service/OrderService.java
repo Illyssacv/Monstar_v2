@@ -5,6 +5,7 @@ import com.monstaring.dao.CashDao;
 import com.monstaring.dao.CustomerDao;
 import com.monstaring.dao.OnlineOrderDao;
 import com.monstaring.dao.OrderDao;
+import com.monstaring.dao.PackingDao;
 import com.monstaring.dao.OrderDao.Discounts;
 import com.monstaring.dao.ReturnDao;
 import com.monstaring.db.Database;
@@ -70,10 +71,11 @@ public class OrderService {
     private final VietQr vietQr;
     private final Audit audit;
     private final InboxService inbox;
+    private final PackingDao packingDao;
 
     public OrderService(Database db, LiveUpdates live, OrderDao orderDao, CustomerDao customerDao, Stock stock,
                         OnlineOrderDao onlineOrderDao, ReturnDao returnDao, CashDao cashDao, VoucherService vouchers, Loyalty loyalty,
-                        VietQr vietQr, Audit audit, InboxService inbox) {
+                        VietQr vietQr, Audit audit, InboxService inbox, PackingDao packingDao) {
         this.db = db;
         this.live = live;
         this.orderDao = orderDao;
@@ -87,6 +89,7 @@ public class OrderService {
         this.vietQr = vietQr;
         this.audit = audit;
         this.inbox = inbox;
+        this.packingDao = packingDao;
     }
 
     /**
@@ -213,9 +216,11 @@ public class OrderService {
             }
         }
         if (o.online() && to == OrderStatus.CONFIRMED) {
-            inbox.toDepartment(c, Department.PACKING, "PACKING", "Đóng gói đơn " + o.code(), packingList(o), null);
+            inbox.toDepartments(c, List.of(Department.PACKING), "PACKING", "Đóng gói đơn " + o.code(), packingList(o), "/packing");
         } else if (from == OrderStatus.CONFIRMED && to == OrderStatus.CANCELLED) {
-            inbox.toDepartment(c, Department.PACKING, "PACKING", "Đơn " + o.code() + " đã hủy, ngừng đóng gói", packingList(o), null);
+            boolean packed = packingDao.isPacked(c, o.id());        // gói rồi thì bộ phận giao hàng cũng đã được báo
+            inbox.toDepartments(c, packed ? List.of(Department.PACKING, Department.DELIVERY) : List.of(Department.PACKING), "PACKING",
+                    "Đơn " + o.code() + (packed ? " đã hủy, không giao nữa" : " đã hủy, ngừng đóng gói"), packingList(o), "/packing");
         }
         if (to == OrderStatus.PAID || from == OrderStatus.PAID) {
             BigDecimal amount = o.finalAmount().subtract(o.refundedAmount());
@@ -306,7 +311,7 @@ public class OrderService {
     }
 
     /** Chỉ có món và số lượng: người đóng gói không cần quyền xem thông tin khách. */
-    private static String packingList(Order o) {
+    static String packingList(Order o) {
         return o.items().stream().map(it -> it.quantity() + " × " + it.productName()).collect(Collectors.joining("\n"));
     }
 

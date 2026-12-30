@@ -398,6 +398,8 @@ Doanh thu và lãi gộp trong một file Excel.
 | `POST` | `/api/shop/orders` | Công khai | Đặt hàng (`voucherCode` tùy chọn), tạo đơn `PENDING` và giữ hàng (`201 Created`) |
 | `GET` | `/api/shop/orders/{token}` | Ai có mã theo dõi | Xem đơn |
 | `POST` | `/api/shop/orders/{token}/cancel` | Ai có mã theo dõi | Hủy đơn còn `PENDING`, hoàn kho |
+| `GET` | `/api/packing` | `ASSISTANT` | Đơn online đã xác nhận, chưa giao: mã đơn, các món, ai gói lúc nào. Không có thông tin khách và số tiền |
+| `PUT`, `DELETE` | `/api/packing/{orderId}` | `ASSISTANT` | Đánh dấu đã gói xong, hoặc bỏ đánh dấu (`204`). `409` nếu đơn không còn ở bước đã xác nhận |
 | `GET` | `/api/online-orders` | `CASHIER` | Tối đa 200 đơn online theo `?status=` (`OPEN` là mọi đơn chưa xong), đơn chưa xong cũ nhất lên đầu |
 | `GET` | `/api/online-orders/{id}` | `CASHIER` | Chi tiết đơn online theo mã hóa đơn, kèm địa chỉ giao, `items` và tiến độ |
 | `PUT` | `/api/online-orders/{id}/shipment` | `CASHIER` | Ghi người giao / hãng vận chuyển và mã vận đơn |
@@ -426,7 +428,7 @@ Doanh thu và lãi gộp trong một file Excel.
   - `trackingToken` *(tùy chọn)*: 32 ký tự base64url ngẫu nhiên do client sinh. Gửi lại cùng mã thì nhận lại đơn cũ. Không gửi thì server tự sinh.
   - `voucherCode` *(tùy chọn)*: mã khuyến mãi. Mã không dùng được thì trả `404` hoặc `409` kèm lý do.
   - Mỗi sản phẩm tối đa 20, mỗi số điện thoại tối đa 3 đơn chờ.
-- **Response:** `orderId`, `trackingToken`, `code`, `status`, `recipientName`, `phone`, `address`, `note`, `paymentMethod`, `voucherCode`, `discount`, `shippingFee`, `finalAmount` (đã gồm phí giao, đã trừ giảm giá), `createdAt`, `expiresAt` (lúc đơn chờ sẽ tự hủy, `null` nếu đã xử lý), `cancelReason`, `items`, `history` (`status`, `at` của từng bước), `shipment` (`carrier`, `phone`, `trackingCode`, `trackingUrl`, hoặc `null`), `updates` (`message`, `at`, mới nhất trước), `attention` (việc hãng báo cần nhân viên xử lý, luôn `null` với khách). Với `/api/online-orders` thì `trackingToken` là `null`, và danh sách không kèm `items`, `history` và `updates`.
+- **Response:** `orderId`, `trackingToken`, `code`, `status`, `recipientName`, `phone`, `address`, `note`, `paymentMethod`, `voucherCode`, `discount`, `shippingFee`, `finalAmount` (đã gồm phí giao, đã trừ giảm giá), `createdAt`, `expiresAt` (lúc đơn chờ sẽ tự hủy, `null` nếu đã xử lý), `cancelReason`, `items`, `history` (`status`, `at` của từng bước), `shipment` (`carrier`, `phone`, `trackingCode`, `trackingUrl`, hoặc `null`), `updates` (`message`, `at`, mới nhất trước), `attention` (việc hãng báo cần nhân viên xử lý, luôn `null` với khách), `packedAt` (lúc gói xong, luôn `null` với khách). Với `/api/online-orders` thì `trackingToken` là `null`, và danh sách không kèm `items`, `history` và `updates`.
 
 ---
 

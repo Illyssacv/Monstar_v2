@@ -677,6 +677,18 @@ dd.total-big .text-ok, dd.total-big .text-danger { font-size: 19px; }
   .cart { flex: none; min-height: 0; overflow: visible; }
 }
 
+/* Đóng gói */
+.packing { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr)); align-items: start; gap: 14px; }
+.packing-items { margin: 0; padding: 0; list-style: none; }
+.packing-items li { border-top: 1px solid var(--border-subtle); }
+.packing-items li:first-child { border-top: 0; }
+.packing-items .check { width: 100%; }
+.packing-items .check:has(:checked) { color: var(--text-secondary); }
+.packing-item { display: flex; flex: 1; align-items: center; gap: 12px; min-height: 44px; padding: 8px 0; overflow-wrap: anywhere; }
+.packing-item img { width: 40px; height: 40px; border-radius: 8px; object-fit: cover; }
+.packing-item b { margin-left: auto; white-space: nowrap; }
+.packing-barcode { display: block; }
+
 /* Hộp thư */
 .inbox-code { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; }
 .inbox-code b { font-size: 32px; font-variant-numeric: tabular-nums; letter-spacing: 0.15em; }
