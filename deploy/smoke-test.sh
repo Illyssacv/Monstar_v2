@@ -60,6 +60,12 @@ expect "đăng nhập và gọi API" 200 "$(http -H "Authorization: Bearer $TOKE
 INFO=$(curl -s -H "Authorization: Bearer $TOKEN" $STAFF/api/shop-info)
 expect "địa chỉ in hóa đơn giữ đúng dấu tiếng Việt" "$SHOP_ADDRESS" "$(sed 's/.*"address":"\([^"]*\)".*/\1/' <<< "$INFO")"
 expect "tạo mã VietQR" 200 "$(http -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{"amount":45000}' $STAFF/api/orders/qr)"
+# Ảnh: bản Java trong container phải giải mã, thu nhỏ và ghi lại được
+base64 -d > "$BACKUPS/anh.png" <<< iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==
+IMAGE=$(curl -s -H "Authorization: Bearer $TOKEN" -H 'Content-Type: image/png' --data-binary @"$BACKUPS/anh.png" $STAFF/api/products/1/images | tr -d '[]')
+rm -f "$BACKUPS/anh.png"
+expect "ảnh tải lên hiện ở web khách" "200 image/jpeg" "$(curl -s -o /dev/null -w '%{http_code} %{content_type}' "$SHOP/api/shop/images/$IMAGE")"
+expect "robots.txt của web khách" 200 "$(http $SHOP/robots.txt)"
 EVENT=$(timeout 5 curl -sN -H "Authorization: Bearer $TOKEN" $STAFF/api/events | head -1 || true)
 expect "luồng tự cập nhật qua proxy" "event:ready" "$EVENT"
 
@@ -79,6 +85,7 @@ sql "UPDATE products SET name = 'BỊ SỬA NHẦM'; DELETE FROM order_details" 
 dc stop backend > /dev/null 2>&1
 dc run --rm backup restore "$(ls "$BACKUPS" | grep dump | tail -1)"
 expect "khôi phục đủ sản phẩm" 0 "$(sql "SELECT count(*) FROM products WHERE name = 'BỊ SỬA NHẦM'")"
+expect "khôi phục đủ ảnh sản phẩm" 1 "$(sql 'SELECT count(*) FROM product_images')"
 expect "khôi phục đủ hóa đơn" 3 "$(sql 'SELECT count(*) FROM order_details')"
 dc up -d --wait backend > /dev/null 2>&1
 expect "chạy lại sau khôi phục" 200 "$(http -X POST $STAFF/api/auth/login -H 'Content-Type: application/json' -d '{"username":"manager01","password":"123456"}')"

@@ -23,7 +23,8 @@ public class PackingDao {
     public List<PackingOrder> find(Connection c) throws SQLException {
         String sql = """
                 SELECT o.id, o.code, h.created_at AS confirmed_at, oo.packed_at, e.full_name AS packed_by,
-                       p.id AS product_id, p.name, p.barcode, p.unit, p.image_url, d.quantity
+                       p.id AS product_id, p.name, p.barcode, p.unit, p.image_url, d.quantity,
+                       (SELECT i.id FROM product_images i WHERE i.product_id = p.id ORDER BY i.position, i.id LIMIT 1) AS image_id
                 FROM online_orders oo
                 JOIN orders o ON o.id = oo.order_id
                 JOIN order_details d ON d.order_id = o.id
@@ -44,7 +45,7 @@ public class PackingDao {
                     orders.put(id, order);
                 }
                 order.items().add(new Item(rs.getInt("product_id"), rs.getString("name"), rs.getString("barcode"), rs.getString("unit"),
-                        rs.getString("image_url"), rs.getInt("quantity")));
+                        rs.getObject("image_id") == null ? rs.getString("image_url") : "/api/shop/images/" + rs.getLong("image_id"), rs.getInt("quantity")));
             }
             return List.copyOf(orders.values());
         }

@@ -22,6 +22,9 @@ export function setToken(value: string | null) {
   token = value
 }
 
+/** Ảnh tải lên có đường dẫn /api/..., đổi theo địa chỉ API nếu web chạy khác origin. */
+export const imageSrc = (url: string) => (url.startsWith('/api/') ? BASE_URL + url.slice(4) : url)
+
 /** Được gọi khi server trả 401 cho phiên hiện tại (token hết hạn / bị thu hồi). */
 export function setOnUnauthorized(handler: () => void) {
   onUnauthorized = handler
@@ -45,14 +48,15 @@ async function request<T>(method: string, path: string, body?: unknown, { signal
   const sentToken = token
   const headers: Record<string, string> = {}
   if (sentToken) headers.Authorization = `Bearer ${sentToken}`
-  if (body !== undefined) headers['Content-Type'] = 'application/json'
+  const file = body instanceof Blob ? body : null // ảnh gửi nguyên nội dung, còn lại gửi JSON
+  if (body !== undefined) headers['Content-Type'] = file ? file.type : 'application/json'
 
   let res
   try {
     res = await fetch(BASE_URL + path, {
       method,
       headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: file ?? (body === undefined ? undefined : JSON.stringify(body)),
       signal,
     })
   } catch (err) {
@@ -137,5 +141,5 @@ export const api = {
   get: <T>(path: string, options?: { signal?: AbortSignal }) => request<T>('GET', path, undefined, options),
   post: <T = unknown>(path: string, body?: unknown) => request<T>('POST', path, body),
   put: <T = unknown>(path: string, body?: unknown) => request<T>('PUT', path, body),
-  delete: (path: string) => request<unknown>('DELETE', path),
+  delete: <T = unknown>(path: string) => request<T>('DELETE', path),
 }

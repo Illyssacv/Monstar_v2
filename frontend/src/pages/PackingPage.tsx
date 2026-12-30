@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { api, errorMessage } from '../api/client'
+import { api, errorMessage, imageSrc } from '../api/client'
 import type { PackingItem, PackingOrder } from '../api/types'
 import { useApi } from '../api/useApi'
 import { useFeedback } from '../components/FeedbackContext'
@@ -122,7 +122,7 @@ export default function PackingPage() {
 function ItemInfo({ item: i }: { item: PackingItem }) {
   return (
     <span className="packing-item">
-      {i.imageUrl && <img src={i.imageUrl} alt="" loading="lazy" />}
+      {i.imageUrl && <img src={imageSrc(i.imageUrl)} alt="" loading="lazy" />}
       <span>
         {i.name}
         {i.barcode && <span className="muted small packing-barcode">{i.barcode}</span>}

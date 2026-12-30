@@ -18,6 +18,7 @@ export default function HomePage() {
   const { products, categories, error, fee, freeFrom } = useShop()
   const [params, setParams] = useSearchParams()
   const q = params.get('q') ?? ''
+  const best = params.get('category') === 'best'
   const categoryId = Number(params.get('category')) || null
 
   const accountId = useAccount().account?.id
@@ -27,13 +28,13 @@ export default function HomePage() {
   }, [accountId])
   // Món khách từng mua còn bán; đang tìm hoặc lọc thì không chen vào kết quả
   const bought =
-    boughtIds && boughtIds.accountId === accountId && !categoryId
+    boughtIds && boughtIds.accountId === accountId && !categoryId && !best
       ? boughtIds.ids.flatMap((id) => products?.find((p) => p.id === id && p.available > 0) ?? []).slice(0, 4)
       : []
 
   const words = fold(q).split(/\s+/).filter(Boolean)
   const found = products
-    ?.filter((p) => !categoryId || p.categoryId === categoryId)
+    ?.filter((p) => (best ? p.bestSeller : !categoryId || p.categoryId === categoryId))
     .filter((p) => {
       const text = fold(`${p.name} ${p.categoryName}`)
       return words.every((w) => text.includes(w))
@@ -41,7 +42,7 @@ export default function HomePage() {
     // Hàng còn bán lên trước, giữ thứ tự tên của API
     .sort((a, b) => Number(b.available > 0) - Number(a.available > 0))
 
-  function pick(id: number | null) {
+  function pick(id: number | 'best' | null) {
     setParams((prev) => {
       const next = new URLSearchParams(prev)
       if (id) next.set('category', String(id))
@@ -50,7 +51,7 @@ export default function HomePage() {
     })
   }
 
-  const heading = categories.find((c) => c.id === categoryId)?.name ?? 'Đang bán'
+  const heading = categories.find((c) => c.id === categoryId)?.name ?? (best ? 'Bán chạy' : 'Đang bán')
 
   return (
     <>
@@ -110,9 +111,14 @@ export default function HomePage() {
           {q ? `${heading}: “${q}”` : heading} {found && <span className="count">{found.length}</span>}
         </h2>
         <div className="chips" role="group" aria-label="Danh mục">
-          <button type="button" aria-pressed={categoryId === null} onClick={() => pick(null)}>
+          <button type="button" aria-pressed={categoryId === null && !best} onClick={() => pick(null)}>
             Tất cả
           </button>
+          {products?.some((p) => p.bestSeller) && (
+            <button type="button" aria-pressed={best} onClick={() => pick('best')}>
+              Bán chạy
+            </button>
+          )}
           {categories.map((c) => (
             <button key={c.id} type="button" aria-pressed={c.id === categoryId} onClick={() => pick(c.id)}>
               {c.name}

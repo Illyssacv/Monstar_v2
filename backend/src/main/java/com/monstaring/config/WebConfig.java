@@ -25,7 +25,15 @@ public class WebConfig implements WebMvcConfigurer {
                 limits.shopRequest(request);
                 return true;
             }
-        }).addPathPatterns("/api/shop/**");
+        }).addPathPatterns("/api/shop/**").excludePathPatterns("/api/shop/images/**");
+        // Một trang có thể có vài chục ảnh, nên đếm riêng để không ăn hết lượt của khách
+        registry.addInterceptor(new HandlerInterceptor() {
+            @Override
+            public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
+                limits.shopImage(request);
+                return true;
+            }
+        }).addPathPatterns("/api/shop/images/**");
     }
 
     /** Swagger UI viết tay nằm ở resources/static/swagger. */

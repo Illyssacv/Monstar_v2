@@ -15,9 +15,22 @@ export interface Product {
   available: number
   unit: string
   description: string | null
-  imageUrl: string | null
+  /** Ảnh đầu là ảnh chính; trống thì hiện hình minh họa. */
+  images: string[]
   /** Bán nhiều nhất trong 30 ngày qua. */
   bestSeller: boolean
+  /** Điểm trung bình, null khi chưa có đánh giá. */
+  rating: number | null
+  ratingCount: number
+}
+
+export interface Review {
+  id: number
+  productId: number
+  authorName: string
+  rating: number
+  comment: string | null
+  createdAt: string
 }
 
 export interface Voucher {
@@ -60,7 +73,7 @@ export interface Order {
   expiresAt: string | null
   cancelReason: string | null
   shipment: Shipment | null
-  items: { productId: number; productName: string; quantity: number; unitPrice: number; subtotal: number }[]
+  items: { productId: number; productName: string; quantity: number; returnedQuantity: number | null; unitPrice: number; subtotal: number }[]
   /** Giờ đơn vào từng trạng thái. */
   history: { status: OrderStatus; at: string }[]
   /** Các mốc dọc đường, mới nhất trước. */

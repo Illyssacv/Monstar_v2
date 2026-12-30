@@ -179,6 +179,25 @@ public class OrderDao {
         }
     }
 
+    /** Sản phẩm có mặt trong cùng hóa đơn với {@code productId} trong 180 ngày qua, ở quầy và trên web. */
+    public List<Integer> findBoughtTogether(Connection c, int productId, int limit) throws SQLException {
+        String sql = """
+                SELECT other.product_id FROM order_details d
+                JOIN orders o ON o.id = d.order_id AND o.status = 'PAID' AND o.deleted = FALSE AND o.created_at > now() - interval '180 days'
+                JOIN order_details other ON other.order_id = d.order_id AND other.product_id <> d.product_id
+                WHERE d.product_id = ? GROUP BY other.product_id ORDER BY count(*) DESC, other.product_id LIMIT ?
+                """;
+        try (PreparedStatement ps = c.prepareStatement(sql)) {
+            ps.setInt(1, productId);
+            ps.setInt(2, limit);
+            try (ResultSet rs = ps.executeQuery()) {
+                List<Integer> ids = new ArrayList<>();
+                while (rs.next()) ids.add(rs.getInt(1));
+                return ids;
+            }
+        }
+    }
+
     /** Tối đa 4 món bán nhiều nhất trong 30 ngày qua, đã trừ hàng trả lại. Bán dưới 5 thì chưa coi là bán chạy. */
     public Set<Integer> findBestSellers(Connection c) throws SQLException {
         String sql = """

@@ -90,7 +90,8 @@ Hoặc trong IntelliJ: Run `Launcher`. App chỉ là client, không còn tự b�
 |---|---|
 | `VIETQR_BANK`, `VIETQR_ACCOUNT_NUMBER`, `VIETQR_ACCOUNT_NAME` | Tài khoản nhận tiền. Ngân hàng ghi tên (`Vietcombank`, `MBBank`...) hoặc 6 số BIN. Để trống thì không hiện mã QR |
 | `SHOP_NAME`, `SHOP_ADDRESS`, `SHOP_PHONE` | In ở đầu hóa đơn |
-| `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM` | Email gửi thêm mã vào ca (không bắt buộc). Gmail: `smtp.gmail.com`, cổng `587`, mật khẩu là "mật khẩu ứng dụng". Trống `MAIL_HOST` thì mã chỉ nằm trong hộp thư trên web |
+| `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM` | Email gửi mã đăng nhập cho khách, và gửi thêm mã vào ca cho nhân viên. Gmail: `smtp.gmail.com`, cổng `587`, mật khẩu là "mật khẩu ứng dụng". Trống `MAIL_HOST` thì khách không đăng nhập được, mã vào ca chỉ nằm trong hộp thư |
+| `SHOP_URL` | Địa chỉ công khai của web khách, để tạo sitemap |
 | `ATTENDANCE_GRACE_MINUTES` | Trễ hoặc về sớm không quá số phút này thì bỏ qua (mặc định `5`) |
 | `RECEIPT_WIDTH_MM` | Khổ giấy máy in nhiệt: `80` (mặc định) hoặc `58` |
 | `SHOP_SHIPPING_FEE`, `SHOP_FREE_SHIPPING_FROM` | Phí giao đồng giá, và tiền hàng được miễn phí giao |
@@ -126,6 +127,8 @@ Backend giới hạn số lượt theo IP bằng cửa sổ trượt (sliding wi
 | `rate-limit.login` | `10/900` | 10 lần đăng nhập sai trong 15 phút |
 | `rate-limit.attendance-code` | `5/900` | Mỗi nhân viên xin 5 mã vào ca trong 15 phút |
 | `rate-limit.shop-orders` | `5/600` | 5 đơn hàng trong 10 phút |
+| `rate-limit.shop-code`, `rate-limit.shop-code-ip` | `5/900`, `10/900` | Mã đăng nhập của khách: theo email, và theo IP |
+| `rate-limit.shop-images` | `600/60` | Ảnh sản phẩm, đếm riêng với các request khác |
 | `rate-limit.shop` | `120/60` | 120 request bất kỳ của web khách trong 1 phút |
 | `rate-limit.client-logs` | `20/60` | 20 lỗi trình duyệt gửi về trong 1 phút |
 
@@ -262,6 +265,22 @@ Mỗi người có một ca riêng, mở ở màn hình **Ca thu ngân**. Tiền
 7. Khi đơn đổi trạng thái, web khách báo ngay trong trang và trên "Đơn của tôi". Khách bật thông báo thì trình duyệt máy tính báo cả khi đang ở tab khác (cần HTTPS, và còn mở một tab của cửa hàng).
 
 "Đơn online" là tài khoản hệ thống `online-shop` đã khóa, không đăng nhập được.
+
+### Tài khoản khách trên web
+
+Không bắt buộc, khách vẫn đặt hàng được như thường. Khách nhập email, nhận mã 6 số để vào, không có mật khẩu; email mới thì tự có tài khoản. Cần cài `MAIL_HOST`, chưa cài thì web ẩn chỗ đăng nhập.
+
+- Đơn đặt lúc đã đăng nhập, cùng các đơn đang lưu trên trình duyệt lúc đăng nhập, gắn vào tài khoản và xem được ở mọi thiết bị. Đơn đã thuộc tài khoản khác thì không chuyển.
+- **Không tìm đơn theo số điện thoại**, vì số khách tự khai chưa được xác minh. Cũng vì vậy web chưa hiện điểm và hạng thành viên. Muốn có thì cần xác minh số bằng SMS (có phí).
+- Phiên giữ 60 ngày từ lần dùng cuối, nằm trong database nên khởi động lại backend không mất. Token của khách không mở được API của nhân viên.
+- Đăng xuất thì xóa luôn danh sách đơn trên trình duyệt đó. Xóa tài khoản thì đơn vẫn còn, xem bằng link của đơn.
+
+### Ảnh, đánh giá và tìm kiếm Google
+
+- **Ảnh sản phẩm:** quản lý tải lên ở màn hình **Sản phẩm**, tối đa 6 ảnh. Trình duyệt thu nhỏ trước, backend giải mã rồi ghi lại thành JPEG cạnh dài 1200 điểm, nên file giả ảnh bị loại và vị trí chụp trong ảnh điện thoại không lộ ra. Ảnh nằm trong database nên bản sao lưu có luôn ảnh. Link ảnh dán tay vẫn dùng được, hiện sau ảnh tải lên.
+- **Đánh giá:** chỉ viết được từ trang đơn đã giao xong, mỗi món một đánh giá, sửa lại được. Web chỉ hiện tên gọi ("An"), không có họ. Quản lý nhận thư khi có đánh giá mới và ẩn được ở màn hình **Đánh giá**; đánh giá ẩn không tính vào điểm.
+- **Gợi ý:** trang sản phẩm hiện món hay mua cùng trong 180 ngày, chưa đủ thì thêm món cùng danh mục.
+- **Google:** mỗi sản phẩm có tiêu đề, mô tả và dữ liệu có cấu trúc riêng. `/sitemap.xml` cần `SHOP_URL`, bản chạy thật (`compose.prod.yaml`) tự đặt từ `SHOP_DOMAIN`. Web khách vẽ bằng JavaScript: Google đọc được, còn Zalo và Facebook khi chia sẻ link sản phẩm chỉ hiện tên cửa hàng.
 
 ### Tự cập nhật từ hãng vận chuyển
 

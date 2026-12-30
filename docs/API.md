@@ -400,6 +400,20 @@ Doanh thu và lãi gộp trong một file Excel.
 | `POST` | `/api/shop/orders` | Công khai | Đặt hàng (`voucherCode` tùy chọn), tạo đơn `PENDING` và giữ hàng (`201 Created`) |
 | `GET` | `/api/shop/orders/{token}` | Ai có mã theo dõi | Xem đơn |
 | `POST` | `/api/shop/orders/{token}/cancel` | Ai có mã theo dõi | Hủy đơn còn `PENDING`, hoàn kho |
+| `GET` | `/api/shop/products/{id}/related` | công khai | Mã các sản phẩm hay được mua cùng (180 ngày) |
+| `GET` | `/api/shop/products/{id}/reviews` | công khai | 50 đánh giá mới nhất đang hiện |
+| `GET`, `POST` | `/api/shop/orders/{token}/reviews` | công khai | Đánh giá của đơn; gửi `{ "productId", "rating", "comment" }`, chỉ khi đơn đã `PAID` và món chưa trả lại. Gửi lại là sửa |
+| `GET` | `/api/shop/images/{id}` | công khai | Ảnh sản phẩm (JPEG), trình duyệt giữ một năm |
+| `GET` | `/api/shop/account/available` | công khai | `{ "available": true }` khi cửa hàng đã cài email |
+| `POST` | `/api/shop/account/code` | công khai | `{ "email" }`: gửi mã đăng nhập 6 số. Trả lời như nhau dù email đã có tài khoản hay chưa |
+| `POST` | `/api/shop/account/login` | công khai | `{ "email", "code", "orders": [mã theo dõi] }` → `{ "token", "account" }` |
+| `GET`, `PUT`, `DELETE` | `/api/shop/account` | khách đăng nhập | Xem, sửa thông tin giao hàng, xóa tài khoản |
+| `GET` | `/api/shop/account/orders`, `/products` | khách đăng nhập | Đơn của tài khoản, và mã sản phẩm từng mua |
+| `POST` | `/api/shop/account/logout` | khách đăng nhập | Đăng xuất trên máy này |
+| `GET` | `/api/shop/robots.txt`, `/sitemap.xml` | công khai | Caddy đưa `/robots.txt`, `/sitemap.xml` của web khách tới đây |
+| `GET`, `POST`, `PUT` | `/api/products/{id}/images` | `ASSISTANT` xem, `MANAGER` sửa | Mã các ảnh; `POST` gửi nguyên file JPEG hoặc PNG; `PUT` gửi thứ tự mới `[3, 1, 2]` |
+| `DELETE` | `/api/products/{id}/images/{imageId}` | `MANAGER` | Xóa một ảnh |
+| `GET`, `PUT` | `/api/reviews`, `/api/reviews/{id}/hidden` | `MANAGER` | Đánh giá của khách; `{ "hidden": true }` để ẩn |
 | `GET` | `/api/packing` | `ASSISTANT` | Đơn online đã xác nhận, chưa giao: mã đơn, các món, ai gói lúc nào. Không có thông tin khách và số tiền |
 | `PUT`, `DELETE` | `/api/packing/{orderId}` | `ASSISTANT` | Đánh dấu đã gói xong, hoặc bỏ đánh dấu (`204`). `409` nếu đơn không còn ở bước đã xác nhận |
 | `GET` | `/api/online-orders` | `CASHIER` | Tối đa 200 đơn online theo `?status=` (`OPEN` là mọi đơn chưa xong), đơn chưa xong cũ nhất lên đầu |

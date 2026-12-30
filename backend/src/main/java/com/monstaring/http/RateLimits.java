@@ -20,6 +20,7 @@ public class RateLimits {
     private final RateLimiter shopRequests;
     private final RateLimiter clientLogs;
     private final RateLimiter shopCodes;
+    private final RateLimiter shopImages;
     private final Set<String> trustedProxies;
 
     public RateLimits(@Value("${rate-limit.login}") String login,
@@ -27,17 +28,23 @@ public class RateLimits {
                       @Value("${rate-limit.shop}") String shop,
                       @Value("${rate-limit.client-logs}") String clientLogs,
                       @Value("${rate-limit.shop-code-ip}") String shopCodes,
+                      @Value("${rate-limit.shop-images}") String shopImages,
                       @Value("${rate-limit.trusted-proxies}") Set<String> trustedProxies) {
         this.failedLogins = RateLimiter.parse(login);
         this.shopOrders = RateLimiter.parse(shopOrders);
         this.shopRequests = RateLimiter.parse(shop);
         this.clientLogs = RateLimiter.parse(clientLogs);
         this.shopCodes = RateLimiter.parse(shopCodes);
+        this.shopImages = RateLimiter.parse(shopImages);
         this.trustedProxies = trustedProxies.stream().map(ClientIp::normalize).collect(Collectors.toSet());
     }
 
     public void shopRequest(HttpServletRequest request) {
         acquire(shopRequests, clientIp(request));
+    }
+
+    public void shopImage(HttpServletRequest request) {
+        acquire(shopImages, clientIp(request));
     }
 
     public void clientLog(HttpServletRequest request) {

@@ -4,6 +4,7 @@ import { useAccount } from '../lib/account'
 import { CircleCheck, CircleX, PackageCheck, PhoneCall, Truck, type LucideIcon } from 'lucide-react'
 import { DeliveryInfo } from '../components/DeliveryInfo'
 import { OrderProgress } from '../components/OrderProgress'
+import { ReviewBox } from '../components/ReviewBox'
 import { Totals } from '../components/Totals'
 import { api, errorMessage } from '../lib/api'
 import { dateTime, money } from '../lib/format'
@@ -134,6 +135,7 @@ function OrderView({ token }: { token: string }) {
       </section>
       <OrderProgress order={order} />
       <DeliveryInfo order={order} />
+      {order.status === 'PAID' && <ReviewBox order={order} />}
       {error && (
         <div className="notice notice-error" role="alert">
           {error}

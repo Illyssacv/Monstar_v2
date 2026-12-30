@@ -235,6 +235,18 @@ export interface OnlineOrder {
   packedAt: string | null
 }
 
+export interface Review {
+  id: number
+  productId: number
+  productName: string
+  authorName: string
+  rating: number
+  comment: string | null
+  createdAt: string
+  orderCode: string
+  hidden: boolean
+}
+
 export interface PackingItem {
   productId: number
   name: string
@@ -354,7 +366,7 @@ export interface StaffToday {
   checkOut: string | null
 }
 
-export type InboxKind = 'ORDER' | 'LEAVE' | 'SCHEDULE' | 'ATTENDANCE' | 'CASH' | 'REPORT' | 'NOTICE' | 'PACKING' | 'STOCK'
+export type InboxKind = 'ORDER' | 'LEAVE' | 'SCHEDULE' | 'ATTENDANCE' | 'CASH' | 'REPORT' | 'NOTICE' | 'PACKING' | 'STOCK' | 'REVIEW'
 
 export interface InboxMessage {
   id: number

@@ -3,6 +3,9 @@ import { logger } from './logger'
 
 const BASE_URL = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/+$/, '')
 
+/** Ảnh tải lên có đường dẫn /api/..., đổi theo địa chỉ API nếu web chạy khác origin. */
+export const imageSrc = (url: string) => (url.startsWith('/api/') ? BASE_URL + url.slice(4) : url)
+
 export class ApiError extends Error {
   readonly status: number
 

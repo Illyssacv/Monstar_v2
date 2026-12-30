@@ -3,6 +3,7 @@ import { money } from '../lib/format'
 import type { Product } from '../lib/types'
 import { ProductImage } from './ProductImage'
 import { QuantityPicker } from './QuantityPicker'
+import { Rating } from './Stars'
 
 export function ProductCard({ product: p }: { product: Product }) {
   return (
@@ -15,6 +16,7 @@ export function ProductCard({ product: p }: { product: Product }) {
         <h3>
           <Link to={`/products/${p.id}`}>{p.name}</Link>
         </h3>
+        {p.rating !== null && <Rating value={p.rating} count={p.ratingCount} />}
         <div className="product-row">
           <span className="price">
             {p.originalPrice !== null && <s>{money(p.originalPrice)}</s>}

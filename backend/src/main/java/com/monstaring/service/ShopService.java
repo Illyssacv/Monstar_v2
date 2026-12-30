@@ -6,6 +6,8 @@ import com.monstaring.dao.OnlineOrderDao;
 import com.monstaring.dao.OrderDao;
 import com.monstaring.dao.OrderDao.Discounts;
 import com.monstaring.dao.ProductDao;
+import com.monstaring.dao.ProductImageDao;
+import com.monstaring.dao.ReviewDao;
 import com.monstaring.db.Database;
 import com.monstaring.dto.CheckoutRequest;
 import com.monstaring.dto.ShopOrderRequest;
@@ -19,6 +21,7 @@ import com.monstaring.model.Order;
 import com.monstaring.model.OrderItem;
 import com.monstaring.model.Shipment;
 import com.monstaring.model.ShippingPolicy;
+import com.monstaring.model.Product;
 import com.monstaring.model.ShopAccount;
 import com.monstaring.model.ShopProduct;
 import com.monstaring.model.Voucher;
@@ -37,6 +40,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Stream;
 
 /**
  * Web bán hàng cho khách (storefront/). Khách không cần tài khoản: ai có mã theo dõi
@@ -51,6 +55,7 @@ public class ShopService {
     private static final int MAX_QUANTITY = 20;
     /** API này công khai và đơn chờ có giữ hàng, nên giới hạn số đơn chờ của mỗi SĐT. */
     private static final int MAX_PENDING_PER_PHONE = 3;
+    private static final int MAX_RELATED = 8;
 
     private static final SecureRandom RANDOM = new SecureRandom();
 
@@ -65,6 +70,8 @@ public class ShopService {
     private final OrderService orderService;
     private final VoucherService vouchers;
     private final InboxService inbox;
+    private final ProductImageDao imageDao;
+    private final ReviewDao reviewDao;
 
     /**
      * @param pendingHours đơn chờ xác nhận quá số giờ này thì tự hủy, 0 là không tự hủy
@@ -72,6 +79,7 @@ public class ShopService {
      */
     public ShopService(Database db, LiveUpdates live, OnlineOrderDao dao, OrderDao orderDao, ProductDao productDao,
                        CustomerDao customerDao, OrderService orderService, VoucherService vouchers, InboxService inbox,
+                       ProductImageDao imageDao, ReviewDao reviewDao,
                        @Value("${orders.pending-expire-hours}") long pendingHours,
                        @Value("${shop.shipping-fee}") BigDecimal shippingFee,
                        @Value("${shop.free-shipping-from}") BigDecimal freeFrom) {
@@ -86,17 +94,32 @@ public class ShopService {
         this.orderService = orderService;
         this.vouchers = vouchers;
         this.inbox = inbox;
+        this.imageDao = imageDao;
+        this.reviewDao = reviewDao;
     }
 
     public List<ShopProduct> products() throws SQLException {
         return db.run(c -> {
             Set<Integer> best = orderDao.findBestSellers(c);
+            Map<Integer, List<Long>> uploaded = imageDao.findAllIds(c);
+            Map<Integer, ReviewDao.Rating> ratings = reviewDao.findRatings(c);
             return productDao.search(c, null, null).stream()
                     .map(p -> new ShopProduct(p.id(), p.categoryId(), p.categoryName(), p.name(),
                             p.sellingPrice(), p.sellingPrice().compareTo(p.price()) < 0 ? p.price() : null,
-                            Math.min(p.sellableQuantity(), MAX_QUANTITY), p.unit(), p.description(), p.imageUrl(), best.contains(p.id())))
+                            Math.min(p.sellableQuantity(), MAX_QUANTITY), p.unit(), p.description(), images(p, uploaded), best.contains(p.id()),
+                            ratings.containsKey(p.id()) ? ratings.get(p.id()).average() : null, ratings.containsKey(p.id()) ? ratings.get(p.id()).count() : 0))
                     .toList();
         });
+    }
+
+    private static List<String> images(Product p, Map<Integer, List<Long>> uploaded) {
+        var ids = uploaded.getOrDefault(p.id(), List.of()).stream().map(ProductImageService::url);
+        return Stream.concat(ids, Stream.ofNullable(p.imageUrl()).filter(url -> !url.isBlank())).toList();
+    }
+
+    /** Mã các sản phẩm hay được mua cùng, nhiều lần nhất lên đầu. */
+    public List<Integer> related(int productId) throws SQLException {
+        return db.run(c -> orderDao.findBoughtTogether(c, productId, MAX_RELATED));
     }
 
     public ShippingPolicy shipping() { return shipping; }

@@ -5,6 +5,7 @@ import type { Category, Product } from '../api/types'
 import { useApi } from '../api/useApi'
 import { useAuth } from '../auth/AuthContext'
 import { DataTable, type Column } from '../components/DataTable'
+import { ProductImages } from '../components/ProductImages'
 import { FormDialog } from '../components/Dialog'
 import { useFeedback } from '../components/FeedbackContext'
 import { Field, LoadError, MoneyInput, PageHeader, Price, RowActions } from '../components/ui'
@@ -60,8 +61,8 @@ export default function ProductsPage() {
       version: editing?.version ?? null,
     }
     const saved = isNew ? await api.post<Product>('/products', body) : await api.put<Product>(`/products/${editing.id}`, body)
-    setEditing(null)
-    feedback.success(`Đã lưu sản phẩm: ${saved.name}`)
+    setEditing(isNew ? saved : null) // vừa thêm thì mở lại để thêm ảnh
+    feedback.success(isNew ? `Đã thêm ${saved.name}. Bạn thêm ảnh luôn được.` : `Đã lưu sản phẩm: ${saved.name}`)
     products.reload()
   }
 
@@ -157,6 +158,7 @@ export default function ProductsPage() {
 
       {editing && (
         <FormDialog
+          key={editing.id ?? 'new'}
           title={editing.id ? `Sửa sản phẩm #${editing.id}` : 'Thêm sản phẩm'}
           onSubmit={save}
           onClose={() => setEditing(null)}
@@ -203,7 +205,12 @@ export default function ProductsPage() {
           <Field label="Báo sắp hết khi còn">
             <input name="lowStockAt" type="number" min="0" step="1" defaultValue={editing.lowStockAt ?? 10} required />
           </Field>
-          <Field label="Link ảnh" hint="Ảnh hiện trên web bán hàng cho khách" wide>
+          {editing.id ? (
+            <ProductImages productId={editing.id} />
+          ) : (
+            <p className="field-wide muted small">Lưu sản phẩm xong thì thêm ảnh được ngay.</p>
+          )}
+          <Field label="Hoặc link ảnh" hint="Hiện sau các ảnh đã tải lên" wide>
             <input name="imageUrl" type="url" placeholder="https://..." defaultValue={editing.imageUrl ?? ''} />
           </Field>
           <Field label="Mô tả" wide>
