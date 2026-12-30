@@ -3,7 +3,7 @@ import { logger } from '../lib/logger'
 import { ApiError, openEvents } from './client'
 
 /** Loại dữ liệu mà backend báo khi có thay đổi. */
-export type Topic = 'orders' | 'products'
+export type Topic = 'orders' | 'products' | 'staff'
 
 const listeners = new Set<{ topics: string[]; onChange: () => void }>()
 

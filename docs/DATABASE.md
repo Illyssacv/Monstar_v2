@@ -287,11 +287,11 @@ erDiagram
 
 | Bảng | Nội dung |
 |---|---|
-| `employees` | Nhân viên và tài khoản. `online-shop` là tài khoản hệ thống đứng tên đơn online |
+| `employees` | Nhân viên và tài khoản. `email` là nơi nhận mã vào ca. `online-shop` là tài khoản hệ thống đứng tên đơn online |
 | `shift_types` | Các loại ca |
 | `schedules` | Lịch phân ca |
-| `attendance` | Giờ vào, ra mỗi ngày |
-| `employee_leaves` | Đơn nghỉ phép. Đã có bảng, chưa có chức năng |
+| `attendance` | Giờ vào, ra, mỗi người một dòng mỗi ngày. `edited_by`, `edit_reason` là lần sửa gần nhất của quản lý |
+| `employee_leaves` | Đơn nghỉ phép: `PENDING`, `APPROVED`, `REJECTED`, `CANCELLED` (nhân viên tự rút) |
 | `audit_log` | Nhật ký thao tác |
 
 ```mermaid
@@ -299,6 +299,7 @@ erDiagram
     employees ||--o{ schedules : "employee_id"
     shift_types ||--o{ schedules : "shift_type_id"
     employees ||--o{ attendance : "employee_id"
+    employees |o--o{ attendance : "edited_by"
     employees |o--o{ employee_leaves : "approved_by"
     employees ||--o{ employee_leaves : "employee_id"
     employees |o--o{ audit_log : "employee_id"
@@ -310,7 +311,6 @@ erDiagram
         varchar(20) role
         varchar(15) phone UK
         varchar(100) email
-        character(64) barcode_hash UK
         varchar(10) status
         timestamptz created_at
         timestamptz updated_at
@@ -335,6 +335,8 @@ erDiagram
         date work_date
         timestamptz check_in
         timestamptz check_out
+        integer edited_by FK
+        varchar(200) edit_reason
     }
     employee_leaves {
         integer id PK
@@ -345,6 +347,8 @@ erDiagram
         varchar(10) status
         integer approved_by FK
         timestamptz created_at
+        timestamptz decided_at
+        varchar(200) decision_note
     }
     audit_log {
         bigint id PK

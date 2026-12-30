@@ -1,5 +1,6 @@
 package com.monstaring.service;
 
+import com.monstaring.dao.LeaveDao;
 import com.monstaring.dao.ScheduleDao;
 import com.monstaring.db.Database;
 import com.monstaring.dto.ScheduleRequest;
@@ -19,10 +20,12 @@ public class ScheduleService {
 
     private final Database db;
     private final ScheduleDao dao;
+    private final LeaveDao leaveDao;
 
-    public ScheduleService(Database db, ScheduleDao dao) {
+    public ScheduleService(Database db, ScheduleDao dao, LeaveDao leaveDao) {
         this.db = db;
         this.dao = dao;
+        this.leaveDao = leaveDao;
     }
 
     public List<ShiftType> shiftTypes() throws SQLException {
@@ -38,6 +41,9 @@ public class ScheduleService {
         int empId = Validate.required(r.employeeId(), "Nhân viên");
         int shiftId = Validate.required(r.shiftTypeId(), "Ca làm");
         LocalDate date = Validate.required(r.workDate(), "Ngày làm");
+        if (!Boolean.TRUE.equals(r.confirmed()) && !db.run(c -> leaveDao.findApproved(c, date, date, empId)).isEmpty()) {
+            throw ApiException.needsConfirmation("Nhân viên này đã được duyệt nghỉ phép ngày đó");
+        }
         int id = db.run(c -> dao.insert(c, empId, shiftId, date));
         return list(date, date, empId).stream().filter(s -> s.id() == id).findFirst().orElseThrow();
     }

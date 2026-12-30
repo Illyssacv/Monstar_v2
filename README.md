@@ -90,6 +90,8 @@ Hoặc trong IntelliJ: Run `Launcher`. App chỉ là client, không còn tự b�
 |---|---|
 | `VIETQR_BANK`, `VIETQR_ACCOUNT_NUMBER`, `VIETQR_ACCOUNT_NAME` | Tài khoản nhận tiền. Ngân hàng ghi tên (`Vietcombank`, `MBBank`...) hoặc 6 số BIN. Để trống thì không hiện mã QR |
 | `SHOP_NAME`, `SHOP_ADDRESS`, `SHOP_PHONE` | In ở đầu hóa đơn |
+| `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM` | Email gửi mã vào ca. Gmail: `smtp.gmail.com`, cổng `587`, mật khẩu là "mật khẩu ứng dụng". Trống `MAIL_HOST` thì không gửi được mã |
+| `ATTENDANCE_GRACE_MINUTES` | Trễ hoặc về sớm không quá số phút này thì bỏ qua (mặc định `5`) |
 | `RECEIPT_WIDTH_MM` | Khổ giấy máy in nhiệt: `80` (mặc định) hoặc `58` |
 | `SHOP_SHIPPING_FEE`, `SHOP_FREE_SHIPPING_FROM` | Phí giao đồng giá, và tiền hàng được miễn phí giao |
 | `LOYALTY_POINT_VALUE`, `LOYALTY_TIERS` | Một điểm đổi được bao nhiêu đồng, và các hạng thành viên. Xem [Khách hàng thân thiết](#khách-hàng-thân-thiết) |
@@ -122,6 +124,7 @@ Backend giới hạn số lượt theo IP bằng cửa sổ trượt (sliding wi
 | Cấu hình | Mặc định | Giới hạn |
 |---|---|---|
 | `rate-limit.login` | `10/900` | 10 lần đăng nhập sai trong 15 phút |
+| `rate-limit.attendance-code` | `5/900` | Mỗi nhân viên xin 5 mã vào ca trong 15 phút |
 | `rate-limit.shop-orders` | `5/600` | 5 đơn hàng trong 10 phút |
 | `rate-limit.shop` | `120/60` | 120 request bất kỳ của web khách trong 1 phút |
 | `rate-limit.client-logs` | `20/60` | 20 lỗi trình duyệt gửi về trong 1 phút |
@@ -351,7 +354,15 @@ docker compose exec backend grep -E "ERROR|PANIC" /logs/backend.log
 
 ### Chấm công
 
-`POST /api/attendance/scan {cardCode}` → băm **SHA-256** mã thẻ, tìm nhân viên → chưa check-in hôm nay thì check-in, đã check-in thì check-out, đã check-out rồi thì báo `409`.
+Nhân viên chọn tên, bấm **Gửi mã**, nhập mã 6 số nhận qua email để vào ca. Mã dùng một lần trong 5 phút, sai 5 lần thì bị hủy. Tự ra ca bằng tài khoản của mình thì không cần mã. Chưa cài email, hoặc nhân viên chưa có email, thì quản lý bấm **Ghi công tay**.
+
+- **Giờ công** chỉ tính phần nằm trong ca đã phân. Đến sớm, ở lại muộn, nghỉ giữa hai ca đều không tính. Ngày không có lịch ghi riêng ở cột **Ngoài lịch**.
+- **Đi trễ, về sớm** chỉ tính khi quá `ATTENDANCE_GRACE_MINUTES` phút, so với đầu ca đầu và cuối ca cuối mà nhân viên có mặt.
+- **Quên ra ca** thì ngày đó 0 giờ và bị đánh dấu, tới khi quản lý sửa. **Vắng** là có ca đã qua, không có mặt, không có đơn nghỉ được duyệt.
+- Bảng công tính lại từ dữ liệu gốc mỗi lần xem, nên sửa chấm công, lịch hay đơn nghỉ của tháng cũ thì bảng tháng đó đổi theo. Trả lương xong nên giữ file Excel.
+- Mã vào ca và số lần xin mã nằm trong RAM. Muốn gửi qua SMS thì viết thêm một lớp `CodeSender`.
+- Nghỉ phép tính theo ngày trọn. Duyệt đơn không tự xóa các ca đã phân.
+- App JavaFX chỉ có vào ca, ra ca, phân ca. Nghỉ phép, bảng công và sửa giờ công làm trên web.
 
 ## 4. Danh sách API & Swagger
 
@@ -389,8 +400,10 @@ Tiền tố `/api`. Cột quyền là vai trò tối thiểu.
 | Khuyến mãi | `GET /vouchers/check` | CASHIER |
 | | `GET/POST /vouchers`, `PUT/DELETE /vouchers/{id}` | MANAGER |
 | Nhân viên | `GET/POST /employees`, `GET/PUT/DELETE /employees/{id}` | MANAGER |
-| Chấm công | `POST /attendance/scan` | ASSISTANT |
-| | `GET /attendance` | MANAGER |
+| Chấm công | `GET /attendance/today`, `POST /attendance/code`, `POST /attendance/punch`, `GET /timesheet` | ASSISTANT |
+| | `GET/PUT /attendance`, `GET /timesheet.xlsx` | MANAGER |
+| Nghỉ phép | `GET/POST /leaves`, `POST /leaves/{id}/cancel` | ASSISTANT |
+| | `POST /leaves/{id}/decision` | MANAGER |
 | Lịch làm | `GET /shift-types`, `GET /schedules` | ASSISTANT |
 | | `POST /schedules`, `DELETE /schedules/{id}` | MANAGER |
 | Báo cáo | `GET /reports/sales`, `/reports/profit`, `/reports/sales.xlsx` | MANAGER |
@@ -415,8 +428,8 @@ Bản web nhân viên có đủ các màn hình này với tên `*Page` thay cho
 | `CashShiftView` | – | Mở ca, chốt ca, chênh lệch tiền mặt |
 | `OrdersView` | UC-07 | Lọc, xem chi tiết, in, trả hàng, hoàn tất / hủy đơn online, hủy (hoàn kho), xóa mềm |
 | `CustomersView` | UC-06 | CRUD, hạng, điểm, lịch sử mua hàng và lịch sử điểm |
-| `AttendanceView` | – | Quét thẻ, lịch 7 ngày, phân ca, bảng chấm công |
-| `EmployeesView` | UC-04 | Tài khoản, đổi mật khẩu/mã thẻ, khóa tài khoản |
+| `AttendanceView` | – | Vào ca bằng mã, ra ca, lịch 7 ngày, phân ca, bảng chấm công |
+| `EmployeesView` | UC-04 | Tài khoản, đổi mật khẩu, khóa tài khoản |
 | `ReportsView` | UC-01 | KPI, lãi gộp, biểu đồ doanh thu theo ngày, top sản phẩm. Lãi theo sản phẩm, theo ngày và file Excel chỉ có trên web |
 
 ## 6. Chạy test

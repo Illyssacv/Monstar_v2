@@ -38,7 +38,6 @@ public class EmployeesView extends VBox {
     private final ComboBox<Role> roleCombo = new ComboBox<>();
     private final TextField phoneField = new TextField();
     private final TextField emailField = new TextField();
-    private final TextField cardCodeField = new TextField();
     private final ComboBox<String> statusCombo = new ComboBox<>();
     private final VBox statusBox;
 
@@ -102,9 +101,8 @@ public class EmployeesView extends VBox {
         grid.add(UiHelper.field("Mật khẩu (để trống = giữ khi sửa)", passwordField), 2, 0);
         grid.add(UiHelper.field("Vai trò", roleCombo), 0, 1);
         grid.add(UiHelper.field("Số điện thoại", phoneField), 1, 1);
-        grid.add(UiHelper.field("Email", emailField), 2, 1);
-        grid.add(UiHelper.field("Mã thẻ chấm công (để trống = giữ)", cardCodeField), 0, 2);
-        grid.add(statusBox, 1, 2);
+        grid.add(UiHelper.field("Email (nhận mã vào ca)", emailField), 2, 1);
+        grid.add(statusBox, 0, 2);
 
         Button saveBtn = UiHelper.primaryBtn("Lưu");
         saveBtn.setOnAction(e -> save());
@@ -180,7 +178,6 @@ public class EmployeesView extends VBox {
             roleCombo.setValue(Role.ASSISTANT);
             phoneField.clear();
             emailField.clear();
-            cardCodeField.clear();
             statusCombo.setValue("ACTIVE");
             statusBox.setVisible(false);
             statusBox.setManaged(false);
@@ -193,7 +190,6 @@ public class EmployeesView extends VBox {
             roleCombo.setValue(e.role());
             phoneField.setText(e.phone() == null ? "" : e.phone());
             emailField.setText(e.email() == null ? "" : e.email());
-            cardCodeField.clear();
             statusCombo.setValue(e.status());
             statusBox.setVisible(true);
             statusBox.setManaged(true);
@@ -217,7 +213,6 @@ public class EmployeesView extends VBox {
                 roleCombo.getValue(),
                 phoneField.getText().trim().isEmpty() ? null : phoneField.getText().trim(),
                 emailField.getText().trim().isEmpty() ? null : emailField.getText().trim(),
-                cardCodeField.getText().trim().isEmpty() ? null : cardCodeField.getText().trim(),
                 editing == null ? "ACTIVE" : statusCombo.getValue()
         );
         FxAsync.run(

@@ -18,7 +18,6 @@ interface FormFields {
   role: Role
   phone: string
   email: string
-  cardCode: string
   status?: EmployeeStatus // chỉ có khi sửa
 }
 
@@ -37,7 +36,6 @@ export default function EmployeesPage() {
       role: values.role,
       phone: trimToNull(values.phone),
       email: trimToNull(values.email),
-      cardCode: trimToNull(values.cardCode), // null khi sửa = giữ mã thẻ cũ
       status: values.status ?? 'ACTIVE',
     }
     const saved = editing?.id
@@ -88,6 +86,7 @@ export default function EmployeesPage() {
           { header: 'Tài khoản', cell: (e) => e.username },
           { header: 'Vai trò', cell: (e) => ROLE_LABELS[e.role] },
           { header: 'SĐT', cell: (e) => e.phone, nowrap: true },
+          { header: 'Email', cell: (e) => e.email ?? <span className="badge badge-warn">Chưa có</span> },
           { header: 'Trạng thái', cell: (e) => <Badge of={EMPLOYEE_STATUS[e.status]} /> },
           {
             header: 'Thao tác',
@@ -133,9 +132,6 @@ export default function EmployeesPage() {
               required={!editing.id}
             />
           </Field>
-          <Field label="Mã thẻ chấm công" hint={editing.id ? 'Để trống = giữ mã cũ' : undefined}>
-            <input name="cardCode" autoComplete="off" />
-          </Field>
           <Field label="Vai trò">
             <select name="role" defaultValue={editing.role ?? 'ASSISTANT'}>
               {Object.entries(ROLE_LABELS).map(([value, label]) => (
@@ -148,7 +144,7 @@ export default function EmployeesPage() {
           <Field label="Số điện thoại">
             <input name="phone" type="tel" defaultValue={editing.phone ?? ''} />
           </Field>
-          <Field label="Email">
+          <Field label="Email" hint="Mã vào ca gửi về đây">
             <input name="email" type="email" defaultValue={editing.email ?? ''} />
           </Field>
           {editing.id && (

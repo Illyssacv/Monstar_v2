@@ -27,6 +27,10 @@ export function clock(iso: string | null) {
   return `${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
 
+/** 270 -> "4 giờ 30" */
+export const duration = (minutes: number) =>
+  `${number(Math.floor(minutes / 60))} giờ${minutes % 60 > 0 ? ` ${pad(minutes % 60)}` : ''}`
+
 /** LocalTime "07:30:00" -> "07:30" */
 export const localTime = (t: string) => t.slice(0, 5)
 

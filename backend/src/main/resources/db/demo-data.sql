@@ -42,11 +42,6 @@ INSERT INTO order_details (order_id, product_id, quantity, unit_price, subtotal)
 SELECT o.id, p.id, 1, p.price, p.price FROM orders o, products p
 WHERE o.code = 'HD-SAMPLE-0001' AND p.barcode IN ('8935000000011', '8935000000028', '8935000000042');
 
--- Mã thẻ chấm công mẫu: NV001 / NV002 / NV003 (lưu SHA-256, khớp HashUtil.sha256 bên Java)
-UPDATE employees e SET barcode_hash = encode(sha256(convert_to(d.card, 'UTF8')), 'hex')
-FROM (VALUES ('manager01', 'NV001'), ('cashier01', 'NV002'), ('assistant01', 'NV003')) AS d(username, card)
-WHERE e.username = d.username;
-
 INSERT INTO point_entries (customer_id, change, balance, reason)
 SELECT id, loyalty_points, loyalty_points, 'Số dư ban đầu' FROM customers WHERE loyalty_points > 0;
 

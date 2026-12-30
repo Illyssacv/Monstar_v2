@@ -10,13 +10,13 @@ import com.monstaring.security.PasswordHasher;
 import com.monstaring.security.PasswordRules;
 import com.monstaring.security.Session;
 import com.monstaring.security.SessionStore;
-import com.monstaring.util.HashUtil;
 
 import org.springframework.stereotype.Service;
 
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 /** UC-04 Staff Management (Manager). */
 @Service
@@ -49,11 +49,11 @@ public class EmployeeService {
         String password = PasswordRules.check(Validate.required(r.password(), "Mật khẩu"), username);
         Validate.required(r.role(), "Vai trò");
         String phone = Validate.phone(r.phone(), false);
-        String cardCode = Validate.trimToNull(r.cardCode());
+        String email = Validate.email(r.email());
 
         int id = db.tx(c -> {
             int newId = dao.insert(c, fullName, username, PasswordHasher.hash(password), r.role(),
-                    phone, Validate.trimToNull(r.email()), cardCode == null ? null : HashUtil.sha256(cardCode));
+                    phone, email);
             audit.record(c, "Thêm nhân viên", username, "vai trò " + r.role().label());
             return newId;
         });
@@ -71,21 +71,20 @@ public class EmployeeService {
         }
         String newPassword = Validate.trimToNull(r.password());
         if (newPassword != null) PasswordRules.check(newPassword, old.username());
-        String cardCode = Validate.trimToNull(r.cardCode());
+        String email = Validate.email(r.email());
 
         List<String> changes = new ArrayList<>();
         if (r.role() != old.role()) changes.add("vai trò " + old.role().label() + " → " + r.role().label());
         if (!status.equals(old.status())) changes.add("INACTIVE".equals(status) ? "khóa tài khoản" : "mở khóa tài khoản");
         if (newPassword != null) changes.add("đặt lại mật khẩu");
-        if (cardCode != null) changes.add("đổi mã thẻ chấm công");
+        if (!Objects.equals(email, old.email())) changes.add("đổi email nhận mã vào ca");
         if (!fullName.equals(old.fullName())) changes.add("họ tên " + old.fullName() + " → " + fullName);
 
         db.tx(c -> {
             dao.update(c, id, fullName, r.role(), Validate.phone(r.phone(), false),
-                    Validate.trimToNull(r.email()), status,
+                    email, status,
                     newPassword == null ? null : PasswordHasher.hash(newPassword),
-                    id != current.employeeId(),    // quản lý đặt hộ thì chỉ là mật khẩu tạm
-                    cardCode == null ? null : HashUtil.sha256(cardCode));
+                    id != current.employeeId());    // quản lý đặt hộ thì chỉ là mật khẩu tạm
             if (!changes.isEmpty()) audit.record(c, "Sửa nhân viên", old.username(), String.join(", ", changes));
             return null;
         });

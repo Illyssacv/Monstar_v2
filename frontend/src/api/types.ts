@@ -316,11 +316,67 @@ export interface Attendance {
   workDate: string
   checkIn: string | null
   checkOut: string | null
+  /** Có khi quản lý đã sửa hoặc ghi tay. */
+  editReason: string | null
 }
 
-export interface ScanResult {
-  action: 'CHECK_IN' | 'CHECK_OUT'
-  record: Attendance
+export interface StaffToday {
+  employeeId: number
+  fullName: string
+  /** Email nhận mã, đã che bớt; null nếu chưa đăng ký. */
+  contact: string | null
+  checkIn: string | null
+  checkOut: string | null
+}
+
+export type LeaveStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED'
+
+export interface Leave {
+  id: number
+  employeeId: number
+  employeeName: string
+  startDate: string
+  endDate: string
+  reason: string | null
+  status: LeaveStatus
+  decidedByName: string | null
+  decisionNote: string | null
+  /** Số ca đã phân trong những ngày xin nghỉ. */
+  scheduledShifts: number
+  createdAt: string
+}
+
+/** Thời lượng tính bằng phút. */
+export interface TimesheetDay {
+  date: string
+  shifts: string[]
+  checkIn: string | null
+  checkOut: string | null
+  workedMinutes: number
+  /** Giờ làm của ngày không có lịch. */
+  outsideMinutes: number
+  lateMinutes: number
+  earlyMinutes: number
+  missingCheckOut: boolean
+  absentShifts: number
+  onLeave: boolean
+  editReason: string | null
+}
+
+export interface Timesheet {
+  employeeId: number
+  employeeName: string
+  workDays: number
+  workedMinutes: number
+  outsideMinutes: number
+  lateCount: number
+  lateMinutes: number
+  earlyCount: number
+  earlyMinutes: number
+  missingCheckOuts: number
+  absentShifts: number
+  leaveDays: number
+  days: TimesheetDay[]
 }
 
 export interface ShiftType {

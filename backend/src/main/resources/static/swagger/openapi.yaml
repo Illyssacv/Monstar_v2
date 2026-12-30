@@ -25,6 +25,7 @@ tags:
   - name: Vouchers
   - name: Employees
   - name: Attendance
+  - name: Leaves
   - name: Schedules
   - name: Reports
   - name: Shop
@@ -726,7 +727,7 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
     put:
       tags: [Employees]
-      summary: Sửa nhân viên (password / cardCode để trống = giữ nguyên) – MANAGER
+      summary: Sửa nhân viên (password để trống = giữ nguyên) – MANAGER
       requestBody: { $ref: '#/components/requestBodies/Employee' }
       responses:
         '200': { $ref: '#/components/responses/EmployeeOk' }
@@ -739,30 +740,48 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
 
   # ---------------- Attendance ----------------
-  /attendance/scan:
+  /attendance/today:
+    get:
+      tags: [Attendance]
+      summary: Nhân viên đang làm và giờ vào, ra hôm nay, để chọn tên ở máy chung – ASSISTANT
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/StaffToday' } } } } }
+  /attendance/code:
     post:
       tags: [Attendance]
-      summary: Quét thẻ check-in / check-out – ASSISTANT
+      summary: Gửi mã 6 số về email của nhân viên – ASSISTANT
+      description: Mã dùng một lần trong 5 phút, nhập sai 5 lần thì bị hủy. Mỗi nhân viên xin được 5 mã trong 15 phút.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [employeeId], properties: { employeeId: { type: integer } } }, example: { employeeId: 3 } } }
+      responses:
+        '200':
+          description: Đã gửi
+          content: { application/json: { schema: { type: object, properties: { sentTo: { type: string, example: 'c***@monstaring.vn' }, minutes: { type: integer, example: 5 } } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '502': { description: Máy chủ email không nhận }
+  /attendance/punch:
+    post:
+      tags: [Attendance]
+      summary: Vào ca hoặc ra ca – ASSISTANT
+      description: Cần mã, trừ khi nhân viên tự ra ca bằng tài khoản của mình.
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [cardCode]
+              required: [employeeId, action]
               properties:
-                cardCode: { type: string }
-            example: { cardCode: NV001 }
+                employeeId: { type: integer }
+                action: { type: string, enum: [CHECK_IN, CHECK_OUT] }
+                code: { type: string, nullable: true }
+            example: { employeeId: 3, action: CHECK_IN, code: '123456' }
       responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  action: { type: string, enum: [CHECK_IN, CHECK_OUT] }
-                  record: { $ref: '#/components/schemas/Attendance' }
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Attendance' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
   /attendance:
@@ -779,6 +798,102 @@ paths:
           content:
             application/json:
               schema: { type: array, items: { $ref: '#/components/schemas/Attendance' } }
+    put:
+      tags: [Attendance]
+      summary: Sửa giờ công, hoặc ghi tay cho ngày chưa có lượt nào – MANAGER
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [employeeId, workDate, checkIn, reason]
+              properties:
+                employeeId: { type: integer }
+                workDate: { type: string, format: date }
+                checkIn: { type: string, example: '07:30' }
+                checkOut: { type: string, nullable: true, example: '12:00' }
+                reason: { type: string, maxLength: 200 }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Attendance' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /timesheet:
+    get:
+      tags: [Attendance]
+      summary: Bảng công tháng (không phải MANAGER chỉ thấy của mình) – ASSISTANT
+      parameters:
+        - { name: month, in: query, schema: { type: string, example: '2026-12' }, description: 'Mặc định: tháng này' }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Timesheet' } } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+  /timesheet.xlsx:
+    get:
+      tags: [Attendance]
+      summary: Bảng công tháng dạng Excel – MANAGER
+      parameters:
+        - { name: month, in: query, required: true, schema: { type: string, example: '2026-12' } }
+      responses:
+        '200':
+          description: OK
+          content: { application/vnd.openxmlformats-officedocument.spreadsheetml.sheet: { schema: { type: string, format: binary } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+
+  # ---------------- Leaves ----------------
+  /leaves:
+    get:
+      tags: [Leaves]
+      summary: 200 đơn nghỉ gần nhất, đơn chờ duyệt lên trước (không phải MANAGER chỉ thấy của mình) – ASSISTANT
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Leave' } } } } }
+    post:
+      tags: [Leaves]
+      summary: Gửi đơn nghỉ cho chính mình – ASSISTANT
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [startDate, endDate, reason]
+              properties:
+                startDate: { type: string, format: date }
+                endDate: { type: string, format: date }
+                reason: { type: string, maxLength: 255 }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/Leave' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /leaves/{id}/cancel:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    post:
+      tags: [Leaves]
+      summary: Rút đơn của mình khi chưa duyệt – ASSISTANT
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Leave' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /leaves/{id}/decision:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    post:
+      tags: [Leaves]
+      summary: Duyệt, từ chối, hoặc hủy đơn đã duyệt – MANAGER
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [approved]
+              properties:
+                approved: { type: boolean }
+                note: { type: string, nullable: true, maxLength: 200, description: Bắt buộc khi từ chối }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Leave' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
 
   # ---------------- Schedules ----------------
   /shift-types:
@@ -822,6 +937,7 @@ paths:
               schema: { $ref: '#/components/schemas/Schedule' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '409': { $ref: '#/components/responses/Conflict' }
+        '428': { description: 'Trùng ngày nghỉ phép đã duyệt, gửi lại kèm confirmed: true nếu vẫn muốn phân ca' }
   /schedules/{id}:
     parameters: [ { $ref: '#/components/parameters/Id' } ]
     delete:
@@ -1125,7 +1241,7 @@ components:
       content:
         application/json:
           schema: { $ref: '#/components/schemas/EmployeeRequest' }
-          example: { fullName: Trần Thị B, username: cashier02, password: 'mat-khau-tam', role: CASHIER, phone: '0907654321', email: null, cardCode: NV004, status: ACTIVE }
+          example: { fullName: Trần Thị B, username: cashier02, password: 'mat-khau-tam', role: CASHIER, phone: '0907654321', email: null, status: ACTIVE }
 
   responses:
     BadRequest:
@@ -1604,7 +1720,6 @@ components:
         role: { $ref: '#/components/schemas/Role' }
         phone: { type: string, nullable: true }
         email: { type: string, nullable: true }
-        cardCode: { type: string, nullable: true, description: Lưu dạng SHA-256; để trống khi sửa = giữ nguyên }
         status: { type: string, enum: [ACTIVE, INACTIVE], default: ACTIVE }
 
     Attendance:
@@ -1616,6 +1731,61 @@ components:
         workDate: { type: string, format: date }
         checkIn: { type: string, format: date-time }
         checkOut: { type: string, format: date-time, nullable: true }
+        editReason: { type: string, nullable: true, description: Có khi quản lý đã sửa hoặc ghi tay }
+    StaffToday:
+      type: object
+      properties:
+        employeeId: { type: integer }
+        fullName: { type: string }
+        contact: { type: string, nullable: true, description: Email đã che bớt, example: 'c***@monstaring.vn' }
+        checkIn: { type: string, format: date-time, nullable: true }
+        checkOut: { type: string, format: date-time, nullable: true }
+    Timesheet:
+      type: object
+      description: Mọi thời lượng tính bằng phút
+      properties:
+        employeeId: { type: integer }
+        employeeName: { type: string }
+        workDays: { type: integer }
+        workedMinutes: { type: integer }
+        outsideMinutes: { type: integer }
+        lateCount: { type: integer }
+        lateMinutes: { type: integer }
+        earlyCount: { type: integer }
+        earlyMinutes: { type: integer }
+        missingCheckOuts: { type: integer }
+        absentShifts: { type: integer }
+        leaveDays: { type: integer }
+        days: { type: array, items: { $ref: '#/components/schemas/TimesheetDay' } }
+    TimesheetDay:
+      type: object
+      properties:
+        date: { type: string, format: date }
+        shifts: { type: array, items: { type: string } }
+        checkIn: { type: string, format: date-time, nullable: true }
+        checkOut: { type: string, format: date-time, nullable: true }
+        workedMinutes: { type: integer }
+        outsideMinutes: { type: integer }
+        lateMinutes: { type: integer }
+        earlyMinutes: { type: integer }
+        missingCheckOut: { type: boolean }
+        absentShifts: { type: integer }
+        onLeave: { type: boolean }
+        editReason: { type: string, nullable: true }
+    Leave:
+      type: object
+      properties:
+        id: { type: integer }
+        employeeId: { type: integer }
+        employeeName: { type: string }
+        startDate: { type: string, format: date }
+        endDate: { type: string, format: date }
+        reason: { type: string, nullable: true }
+        status: { type: string, enum: [PENDING, APPROVED, REJECTED, CANCELLED] }
+        decidedByName: { type: string, nullable: true }
+        decisionNote: { type: string, nullable: true }
+        scheduledShifts: { type: integer, description: Số ca đã phân trong những ngày xin nghỉ }
+        createdAt: { type: string, format: date-time }
 
     ShiftType:
       type: object
@@ -1642,6 +1812,7 @@ components:
         employeeId: { type: integer }
         shiftTypeId: { type: integer }
         workDate: { type: string, format: date }
+        confirmed: { type: boolean, default: false, description: Vẫn phân ca dù trùng ngày nghỉ đã duyệt }
 
     SalesReport:
       type: object
