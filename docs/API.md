@@ -291,17 +291,19 @@ Khách trả về có thêm `loyaltyPoints`, `totalSpent` (tiền hàng đã th�
 
 ---
 
-### 3.7. Chấm công, nghỉ phép & phân ca (`/attendance`, `/timesheet`, `/leaves`, `/schedules`)
+### 3.7. Chấm công, hộp thư, nghỉ phép & phân ca (`/attendance`, `/inbox`, `/timesheet`, `/leaves`, `/schedules`)
 
 | Method | Path | Quyền | Mô tả |
 |---|---|---|---|
 | `GET` | `/api/attendance/today` | `ASSISTANT` | Nhân viên đang làm, giờ vào, ra hôm nay và email đã che bớt |
-| `POST` | `/api/attendance/code` | `ASSISTANT` | Gửi mã 6 số về email của nhân viên: `{ "employeeId": 3 }`. Trả `{ "sentTo", "minutes" }` |
+| `POST` | `/api/attendance/code` | `ASSISTANT` | Gửi mã 6 số vào hộp thư của nhân viên, và email nếu có: `{ "employeeId": 3 }`. Trả `{ "email", "emailFailed", "minutes" }`, không bao giờ trả mã |
 | `POST` | `/api/attendance/punch` | `ASSISTANT` | Vào ca hoặc ra ca |
 | `GET` | `/api/attendance` | `MANAGER` | Lượt chấm công theo `?from=&to=&employeeId=` (mặc định 7 ngày gần nhất) |
 | `PUT` | `/api/attendance` | `MANAGER` | Sửa giờ, hoặc ghi tay cho ngày chưa có lượt nào. Giờ cũ và lý do vào nhật ký |
 | `GET` | `/api/timesheet?month=2026-12` | `ASSISTANT` | Bảng công tháng, mặc định tháng này. Nhân viên thường chỉ xem của mình |
 | `GET` | `/api/timesheet.xlsx?month=` | `MANAGER` | Bảng công dạng Excel: trang tổng hợp và trang chi tiết từng ngày |
+| `GET` | `/api/inbox` | `ASSISTANT` | Hộp thư của chính mình: mã vào ca còn dùng được và 100 thư mới nhất |
+| `POST` | `/api/inbox/{id}/read`, `/api/inbox/read` | `ASSISTANT` | Đánh dấu đã đọc một thư, hoặc mọi thư tới `{ "lastId": 42 }` |
 | `GET` | `/api/leaves` | `ASSISTANT` | 200 đơn nghỉ gần nhất. Nhân viên thường chỉ xem của mình |
 | `POST` | `/api/leaves` | `ASSISTANT` | Gửi đơn cho chính mình (`201 Created`) |
 | `POST` | `/api/leaves/{id}/cancel` | `ASSISTANT` | Rút đơn của mình khi chưa duyệt |

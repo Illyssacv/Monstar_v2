@@ -101,7 +101,7 @@ public class EmployeesView extends VBox {
         grid.add(UiHelper.field("Mật khẩu (để trống = giữ khi sửa)", passwordField), 2, 0);
         grid.add(UiHelper.field("Vai trò", roleCombo), 0, 1);
         grid.add(UiHelper.field("Số điện thoại", phoneField), 1, 1);
-        grid.add(UiHelper.field("Email (nhận mã vào ca)", emailField), 2, 1);
+        grid.add(UiHelper.field("Email (nhận thêm mã vào ca)", emailField), 2, 1);
         grid.add(statusBox, 0, 2);
 
         Button saveBtn = UiHelper.primaryBtn("Lưu");

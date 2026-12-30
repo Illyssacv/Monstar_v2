@@ -25,6 +25,7 @@ tags:
   - name: Vouchers
   - name: Employees
   - name: Attendance
+  - name: Inbox
   - name: Leaves
   - name: Schedules
   - name: Reports
@@ -749,7 +750,7 @@ paths:
   /attendance/code:
     post:
       tags: [Attendance]
-      summary: Gửi mã 6 số về email của nhân viên – ASSISTANT
+      summary: Gửi mã 6 số vào hộp thư của nhân viên, và email nếu có – ASSISTANT
       description: Mã dùng một lần trong 5 phút, nhập sai 5 lần thì bị hủy. Mỗi nhân viên xin được 5 mã trong 15 phút.
       requestBody:
         required: true
@@ -757,11 +758,9 @@ paths:
       responses:
         '200':
           description: Đã gửi
-          content: { application/json: { schema: { type: object, properties: { sentTo: { type: string, example: 'c***@monstaring.vn' }, minutes: { type: integer, example: 5 } } } } }
+          content: { application/json: { schema: { type: object, properties: { email: { type: string, nullable: true, description: 'Đã che bớt, null nếu không gửi qua email', example: 'c***@monstaring.vn' }, emailFailed: { type: boolean }, minutes: { type: integer, example: 5 } } } } }
         '404': { $ref: '#/components/responses/NotFound' }
-        '409': { $ref: '#/components/responses/Conflict' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
-        '502': { description: Máy chủ email không nhận }
   /attendance/punch:
     post:
       tags: [Attendance]
@@ -838,6 +837,31 @@ paths:
         '200':
           description: OK
           content: { application/vnd.openxmlformats-officedocument.spreadsheetml.sheet: { schema: { type: string, format: binary } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+
+  # ---------------- Inbox ----------------
+  /inbox:
+    get:
+      tags: [Inbox]
+      summary: Hộp thư của người đang đăng nhập, 100 thư mới nhất – ASSISTANT
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Inbox' } } } }
+  /inbox/{id}/read:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    post:
+      tags: [Inbox]
+      summary: Đánh dấu một thư của mình là đã đọc – ASSISTANT
+      responses:
+        '204': { description: Xong }
+  /inbox/read:
+    post:
+      tags: [Inbox]
+      summary: Đánh dấu đã đọc mọi thư tới lastId – ASSISTANT
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [lastId], properties: { lastId: { type: integer, format: int64 } } } } }
+      responses:
+        '204': { description: Xong }
         '400': { $ref: '#/components/responses/BadRequest' }
 
   # ---------------- Leaves ----------------
@@ -1737,7 +1761,7 @@ components:
       properties:
         employeeId: { type: integer }
         fullName: { type: string }
-        contact: { type: string, nullable: true, description: Email đã che bớt, example: 'c***@monstaring.vn' }
+        contact: { type: string, nullable: true, description: 'Email nhận thêm mã, đã che bớt', example: 'c***@monstaring.vn' }
         checkIn: { type: string, format: date-time, nullable: true }
         checkOut: { type: string, format: date-time, nullable: true }
     Timesheet:
@@ -1772,6 +1796,28 @@ components:
         absentShifts: { type: integer }
         onLeave: { type: boolean }
         editReason: { type: string, nullable: true }
+    Inbox:
+      type: object
+      properties:
+        code:
+          type: object
+          nullable: true
+          description: Mã vào ca của chính mình còn dùng được
+          properties:
+            value: { type: string, example: '123456' }
+            expiresAt: { type: string, format: date-time }
+        messages:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: integer, format: int64 }
+              kind: { type: string, enum: [ORDER, LEAVE, SCHEDULE, ATTENDANCE, CASH, REPORT] }
+              title: { type: string }
+              body: { type: string, nullable: true }
+              link: { type: string, nullable: true, description: Đường dẫn trên web nhân viên }
+              createdAt: { type: string, format: date-time }
+              read: { type: boolean }
     Leave:
       type: object
       properties:

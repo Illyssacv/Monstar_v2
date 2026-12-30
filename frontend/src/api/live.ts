@@ -3,7 +3,7 @@ import { logger } from '../lib/logger'
 import { ApiError, openEvents } from './client'
 
 /** Loại dữ liệu mà backend báo khi có thay đổi. */
-export type Topic = 'orders' | 'products' | 'staff'
+export type Topic = 'orders' | 'products' | 'staff' | 'inbox'
 
 const listeners = new Set<{ topics: string[]; onChange: () => void }>()
 
@@ -41,6 +41,9 @@ export function connectLive() {
   run()
   return () => controller.abort()
 }
+
+/** Tải lại các nơi đang hiện loại dữ liệu này, chỉ trên máy này. */
+export const refresh = (topic: Topic) => notify([topic])
 
 /** Gọi `onChange` khi một trong các loại dữ liệu ('orders', 'products') vừa đổi ở bất kỳ máy nào. */
 export function useLive(topics: Topic[], onChange: () => void) {

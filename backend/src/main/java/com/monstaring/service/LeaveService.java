@@ -10,6 +10,7 @@ import com.monstaring.live.LiveUpdates;
 import com.monstaring.live.LiveUpdates.Topic;
 import com.monstaring.log.Log;
 import com.monstaring.model.Leave;
+import com.monstaring.model.Role;
 
 import org.springframework.stereotype.Service;
 
@@ -33,13 +34,15 @@ public class LeaveService {
     private final LeaveDao dao;
     private final EmployeeDao employeeDao;
     private final Audit audit;
+    private final InboxService inbox;
 
-    public LeaveService(Database db, LiveUpdates live, LeaveDao dao, EmployeeDao employeeDao, Audit audit) {
+    public LeaveService(Database db, LiveUpdates live, LeaveDao dao, EmployeeDao employeeDao, Audit audit, InboxService inbox) {
         this.db = db;
         this.live = live;
         this.dao = dao;
         this.employeeDao = employeeDao;
         this.audit = audit;
+        this.inbox = inbox;
     }
 
     public List<Leave> list(Integer employeeId) throws SQLException {
@@ -55,9 +58,12 @@ public class LeaveService {
         int id = db.tx(c -> {
             employeeDao.lock(c, employeeId);        // hai đơn gửi cùng lúc thì đơn sau phải thấy đơn trước
             if (dao.overlaps(c, employeeId, from, to)) throw ApiException.conflict("Bạn đã có đơn nghỉ trùng những ngày này");
-            return dao.insert(c, employeeId, from, to, reason);
+            int newId = dao.insert(c, employeeId, from, to, reason);
+            inbox.toRole(c, Role.MANAGER, "LEAVE", employeeDao.findById(c, employeeId).orElseThrow().fullName() + " xin nghỉ phép",
+                    days(from, to) + ". Lý do: " + reason, "/attendance");
+            return newId;
         });
-        live.publish(Topic.STAFF);
+        live.publish(Topic.STAFF, Topic.INBOX);
         log.info("Nhân viên #{} gửi đơn nghỉ #{}", employeeId, id);
         return get(id);
     }
@@ -84,10 +90,13 @@ public class LeaveService {
                 throw ApiException.conflict("Đơn đã được xử lý hoặc đã rút, hãy tải lại");
             }
             audit.record(c, r.approved() ? "Duyệt nghỉ phép" : "Từ chối nghỉ phép", old.employeeName(),
-                    DATE.format(old.startDate()) + " – " + DATE.format(old.endDate()) + (note == null ? "" : ": " + note));
+                    days(old.startDate(), old.endDate()) + (note == null ? "" : ": " + note));
+            inbox.toEmployee(c, old.employeeId(), "LEAVE", r.approved() ? "Đơn nghỉ phép đã được duyệt"
+                    : "PENDING".equals(old.status()) ? "Đơn nghỉ phép bị từ chối" : "Đơn nghỉ phép đã duyệt bị hủy",
+                    days(old.startDate(), old.endDate()) + (note == null ? "" : ". Ghi chú: " + note), "/attendance");
             return null;
         });
-        live.publish(Topic.STAFF);
+        live.publish(Topic.STAFF, Topic.INBOX);
         log.info("Đơn nghỉ #{} chuyển sang {}", id, next);
         return get(id);
     }
@@ -95,6 +104,8 @@ public class LeaveService {
     private Leave get(int id) throws SQLException {
         return db.run(c -> dao.findById(c, id)).orElseThrow(() -> notFound(id));
     }
+
+    private static String days(LocalDate from, LocalDate to) { return from.equals(to) ? DATE.format(from) : DATE.format(from) + " – " + DATE.format(to); }
 
     private static ApiException notFound(int id) { return ApiException.notFound("Không tìm thấy đơn nghỉ #" + id); }
 }

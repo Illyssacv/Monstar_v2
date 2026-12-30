@@ -55,9 +55,9 @@ public class EmployeeDao {
         }
     }
 
-    /** Xếp hàng các thao tác của cùng một nhân viên tới hết transaction. */
+    /** Xếp hàng các thao tác của cùng một nhân viên tới hết transaction, vẫn cho ghi thư và lịch của người đó. */
     public void lock(Connection c, int id) throws SQLException {
-        try (PreparedStatement ps = c.prepareStatement("SELECT id FROM employees WHERE id = ? FOR UPDATE")) {
+        try (PreparedStatement ps = c.prepareStatement("SELECT id FROM employees WHERE id = ? FOR NO KEY UPDATE")) {
             ps.setInt(1, id);
             ps.executeQuery();
         }

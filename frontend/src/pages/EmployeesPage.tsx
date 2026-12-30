@@ -86,7 +86,7 @@ export default function EmployeesPage() {
           { header: 'Tài khoản', cell: (e) => e.username },
           { header: 'Vai trò', cell: (e) => ROLE_LABELS[e.role] },
           { header: 'SĐT', cell: (e) => e.phone, nowrap: true },
-          { header: 'Email', cell: (e) => e.email ?? <span className="badge badge-warn">Chưa có</span> },
+          { header: 'Email', cell: (e) => e.email },
           { header: 'Trạng thái', cell: (e) => <Badge of={EMPLOYEE_STATUS[e.status]} /> },
           {
             header: 'Thao tác',
@@ -144,7 +144,7 @@ export default function EmployeesPage() {
           <Field label="Số điện thoại">
             <input name="phone" type="tel" defaultValue={editing.phone ?? ''} />
           </Field>
-          <Field label="Email" hint="Mã vào ca gửi về đây">
+          <Field label="Email" hint="Nhận thêm mã vào ca, nếu cửa hàng đã cài email">
             <input name="email" type="email" defaultValue={editing.email ?? ''} />
           </Field>
           {editing.id && (

@@ -90,7 +90,7 @@ Hoặc trong IntelliJ: Run `Launcher`. App chỉ là client, không còn tự b�
 |---|---|
 | `VIETQR_BANK`, `VIETQR_ACCOUNT_NUMBER`, `VIETQR_ACCOUNT_NAME` | Tài khoản nhận tiền. Ngân hàng ghi tên (`Vietcombank`, `MBBank`...) hoặc 6 số BIN. Để trống thì không hiện mã QR |
 | `SHOP_NAME`, `SHOP_ADDRESS`, `SHOP_PHONE` | In ở đầu hóa đơn |
-| `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM` | Email gửi mã vào ca. Gmail: `smtp.gmail.com`, cổng `587`, mật khẩu là "mật khẩu ứng dụng". Trống `MAIL_HOST` thì không gửi được mã |
+| `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM` | Email gửi thêm mã vào ca (không bắt buộc). Gmail: `smtp.gmail.com`, cổng `587`, mật khẩu là "mật khẩu ứng dụng". Trống `MAIL_HOST` thì mã chỉ nằm trong hộp thư trên web |
 | `ATTENDANCE_GRACE_MINUTES` | Trễ hoặc về sớm không quá số phút này thì bỏ qua (mặc định `5`) |
 | `RECEIPT_WIDTH_MM` | Khổ giấy máy in nhiệt: `80` (mặc định) hoặc `58` |
 | `SHOP_SHIPPING_FEE`, `SHOP_FREE_SHIPPING_FROM` | Phí giao đồng giá, và tiền hàng được miễn phí giao |
@@ -354,7 +354,7 @@ docker compose exec backend grep -E "ERROR|PANIC" /logs/backend.log
 
 ### Chấm công
 
-Nhân viên chọn tên, bấm **Gửi mã**, nhập mã 6 số nhận qua email để vào ca. Mã dùng một lần trong 5 phút, sai 5 lần thì bị hủy. Tự ra ca bằng tài khoản của mình thì không cần mã. Chưa cài email, hoặc nhân viên chưa có email, thì quản lý bấm **Ghi công tay**.
+Nhân viên chọn tên, bấm **Gửi mã**, rồi nhập mã 6 số để vào ca. Mã nằm trong **Hộp thư** trên web của chính nhân viên đó (mở được bằng điện thoại), và gửi thêm qua email nếu đã cài `MAIL_HOST` và nhân viên có email. Mã dùng một lần trong 5 phút, sai 5 lần thì bị hủy. Tự ra ca bằng tài khoản của mình thì không cần mã. Không đăng nhập được thì quản lý bấm **Ghi công tay**.
 
 - **Giờ công** chỉ tính phần nằm trong ca đã phân. Đến sớm, ở lại muộn, nghỉ giữa hai ca đều không tính. Ngày không có lịch ghi riêng ở cột **Ngoài lịch**.
 - **Đi trễ, về sớm** chỉ tính khi quá `ATTENDANCE_GRACE_MINUTES` phút, so với đầu ca đầu và cuối ca cuối mà nhân viên có mặt.
@@ -363,6 +363,20 @@ Nhân viên chọn tên, bấm **Gửi mã**, nhập mã 6 số nhận qua email
 - Mã vào ca và số lần xin mã nằm trong RAM. Muốn gửi qua SMS thì viết thêm một lớp `CodeSender`.
 - Nghỉ phép tính theo ngày trọn. Duyệt đơn không tự xóa các ca đã phân.
 - App JavaFX chỉ có vào ca, ra ca, phân ca. Nghỉ phép, bảng công và sửa giờ công làm trên web.
+
+### Hộp thư
+
+Mỗi nhân viên có một hộp thư riêng trên web, thư mới hiện ngay không cần tải lại trang.
+
+| Ai nhận | Khi nào |
+|---|---|
+| Thu ngân, quản lý | Có đơn online mới, khách tự hủy đơn |
+| Quản lý | Có đơn xin nghỉ, chốt ca lệch tiền, báo cáo của ngày hôm trước (từ 6 giờ sáng) |
+| Nhân viên liên quan | Đơn nghỉ được duyệt, từ chối hoặc bị hủy; được phân ca hoặc bị xóa ca; quản lý sửa giờ công |
+
+- Thêm loại thư mới: gọi `InboxService.toRole` hoặc `toEmployee` trong transaction của việc đó, rồi `live.publish(Topic.INBOX)` sau khi commit. Loại mới phải thêm vào `CHECK` của cột `kind`.
+- Đừng ghi tên, số điện thoại hay địa chỉ khách vào thư. Mã vào ca không lưu vào database.
+- Thư tự xóa sau 90 ngày. App JavaFX chưa có hộp thư.
 
 ## 4. Danh sách API & Swagger
 
@@ -402,6 +416,7 @@ Tiền tố `/api`. Cột quyền là vai trò tối thiểu.
 | Nhân viên | `GET/POST /employees`, `GET/PUT/DELETE /employees/{id}` | MANAGER |
 | Chấm công | `GET /attendance/today`, `POST /attendance/code`, `POST /attendance/punch`, `GET /timesheet` | ASSISTANT |
 | | `GET/PUT /attendance`, `GET /timesheet.xlsx` | MANAGER |
+| Hộp thư | `GET /inbox`, `POST /inbox/{id}/read`, `POST /inbox/read` | ASSISTANT |
 | Nghỉ phép | `GET/POST /leaves`, `POST /leaves/{id}/cancel` | ASSISTANT |
 | | `POST /leaves/{id}/decision` | MANAGER |
 | Lịch làm | `GET /shift-types`, `GET /schedules` | ASSISTANT |

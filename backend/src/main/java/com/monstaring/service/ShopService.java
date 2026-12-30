@@ -12,6 +12,7 @@ import com.monstaring.dto.ShopOrderRequest;
 import com.monstaring.http.ApiException;
 import com.monstaring.live.LiveUpdates;
 import com.monstaring.live.LiveUpdates.Topic;
+import com.monstaring.model.Role;
 import com.monstaring.model.Customer;
 import com.monstaring.model.OnlineOrder;
 import com.monstaring.model.Order;
@@ -62,13 +63,14 @@ public class ShopService {
     private final CustomerDao customerDao;
     private final OrderService orderService;
     private final VoucherService vouchers;
+    private final InboxService inbox;
 
     /**
      * @param pendingHours đơn chờ xác nhận quá số giờ này thì tự hủy, 0 là không tự hủy
      * @param freeFrom     tiền hàng từ mức này được miễn phí giao, 0 là không miễn
      */
     public ShopService(Database db, LiveUpdates live, OnlineOrderDao dao, OrderDao orderDao, ProductDao productDao,
-                       CustomerDao customerDao, OrderService orderService, VoucherService vouchers,
+                       CustomerDao customerDao, OrderService orderService, VoucherService vouchers, InboxService inbox,
                        @Value("${orders.pending-expire-hours}") long pendingHours,
                        @Value("${shop.shipping-fee}") BigDecimal shippingFee,
                        @Value("${shop.free-shipping-from}") BigDecimal freeFrom) {
@@ -82,6 +84,7 @@ public class ShopService {
         this.customerDao = customerDao;
         this.orderService = orderService;
         this.vouchers = vouchers;
+        this.inbox = inbox;
     }
 
     public List<ShopProduct> products() throws SQLException {
@@ -132,15 +135,17 @@ public class ShopService {
             if (r.expectedTotal() != null && r.expectedTotal().compareTo(total) != 0) {
                 throw ApiException.conflict("Giá sản phẩm, khuyến mãi hoặc phí giao hàng vừa thay đổi, vui lòng kiểm tra lại giỏ hàng");
             }
-            int id = orderDao.insertOrder(c, OrderService.newCode(), customerId, employeeId, goods,
+            String code = OrderService.newCode();
+            int id = orderDao.insertOrder(c, code, customerId, employeeId, goods,
                     new Discounts(discount, voucher == null ? null : voucher.id(), discount, 0, BigDecimal.ZERO), BigDecimal.ONE, total, payment, "PENDING", note);
             orderDao.insertItems(c, id, items);
             orderService.recordSale(c, id, items, employeeId);
             dao.insert(c, id, token, name, phone, address);
             dao.addHistory(c, id, "PENDING", null, employeeId);
+            inbox.toRole(c, Role.CASHIER, "ORDER", "Đơn online mới " + code, Audit.vnd(total) + ", đang chờ xác nhận", "/online-orders");
             return null;
         });
-        live.publish(Topic.ORDERS, Topic.PRODUCTS);
+        live.publish(Topic.ORDERS, Topic.PRODUCTS, Topic.INBOX);
         OnlineOrder placed = track(token);
         log.info("Đơn online {}: {}, {}", placed.code(), Audit.vnd(placed.finalAmount()), placed.status());
         return placed;
@@ -154,10 +159,12 @@ public class ShopService {
     public OnlineOrder cancel(String token) throws SQLException {
         db.tx(c -> {
             Order o = orderDao.findById(c, find(c, token).orderId()).orElseThrow();
-            if (!"CANCELLED".equals(o.status())) cancelPending(c, o, "Khách tự hủy trên web");
+            if ("CANCELLED".equals(o.status())) return null;
+            cancelPending(c, o, "Khách tự hủy trên web");
+            inbox.toRole(c, Role.CASHIER, "ORDER", "Khách hủy đơn " + o.code(), Audit.vnd(o.finalAmount()) + ", hàng đã hoàn kho", "/online-orders");
             return null;
         });
-        live.publish(Topic.ORDERS, Topic.PRODUCTS);
+        live.publish(Topic.ORDERS, Topic.PRODUCTS, Topic.INBOX);
         OnlineOrder o = track(token);
         log.info("Khách tự hủy đơn {}", o.code());
         return o;

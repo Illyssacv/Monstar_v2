@@ -287,11 +287,12 @@ erDiagram
 
 | Bảng | Nội dung |
 |---|---|
-| `employees` | Nhân viên và tài khoản. `email` là nơi nhận mã vào ca. `online-shop` là tài khoản hệ thống đứng tên đơn online |
+| `employees` | Nhân viên và tài khoản. `email` là nơi nhận thêm mã vào ca. `online-shop` là tài khoản hệ thống đứng tên đơn online |
 | `shift_types` | Các loại ca |
 | `schedules` | Lịch phân ca |
 | `attendance` | Giờ vào, ra, mỗi người một dòng mỗi ngày. `edited_by`, `edit_reason` là lần sửa gần nhất của quản lý |
 | `employee_leaves` | Đơn nghỉ phép: `PENDING`, `APPROVED`, `REJECTED`, `CANCELLED` (nhân viên tự rút) |
+| `inbox_messages` | Hộp thư từng nhân viên, tự xóa sau 90 ngày. `min_role` là quyền tối thiểu để đọc, `source_key` chống gửi trùng |
 | `audit_log` | Nhật ký thao tác |
 
 ```mermaid
@@ -300,6 +301,7 @@ erDiagram
     shift_types ||--o{ schedules : "shift_type_id"
     employees ||--o{ attendance : "employee_id"
     employees |o--o{ attendance : "edited_by"
+    employees ||--o{ inbox_messages : "employee_id"
     employees |o--o{ employee_leaves : "approved_by"
     employees ||--o{ employee_leaves : "employee_id"
     employees |o--o{ audit_log : "employee_id"
@@ -349,6 +351,18 @@ erDiagram
         timestamptz created_at
         timestamptz decided_at
         varchar(200) decision_note
+    }
+    inbox_messages {
+        bigint id PK
+        integer employee_id FK
+        varchar(20) min_role
+        varchar(20) kind
+        varchar(150) title
+        varchar(1000) body
+        varchar(100) link
+        varchar(100) source_key
+        timestamptz created_at
+        timestamptz read_at
     }
     audit_log {
         bigint id PK
