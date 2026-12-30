@@ -173,7 +173,7 @@ Phân lớp backend: **Controller → Service → DAO → PostgreSQL**. Controll
 
 ### Giao diện sáng / tối
 
-Màu nằm hết trong các biến ở đầu `styles.css` của mỗi giao diện (`frontend`, `storefront`, `desktop`), cùng tên và cùng giá trị. Thành phần mới chỉ dùng biến, không viết mã màu trực tiếp, thì tự đúng ở cả hai chế độ. Chữ nhỏ màu nhấn dùng `--accent-text-small` để đủ tương phản trên nền sáng.
+Màu nằm hết trong các biến ở đầu `styles.css` của mỗi giao diện (`frontend`, `storefront`, `desktop`), cùng tên. `frontend` và `desktop` cùng giá trị; web khách có kiểu riêng: nền phẳng, tranh nét mực, thẻ màu phấn, đường kẻ thay cho đổ bóng. Thành phần mới chỉ dùng biến, không viết mã màu trực tiếp, thì tự đúng ở cả hai chế độ. Chữ nhỏ màu nhấn dùng `--accent-text-small` để đủ tương phản trên nền sáng.
 
 Sản phẩm chưa có ảnh thì web khách hiện hình minh họa chọn theo tên và danh mục, xem `storefront/src/components/ProductArt.tsx`. Nhãn **Bán chạy** tính từ số bán thật: tối đa 4 món bán nhiều nhất trong 30 ngày, từ 5 sản phẩm trở lên.
 

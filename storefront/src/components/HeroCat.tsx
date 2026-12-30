@@ -1,61 +1,55 @@
-/** Mèo đen ló lên từ mép dưới banner. Màu lông và nền theo giao diện sáng / tối, xem styles.css. */
+/** Chấm in trên góc thùng, to dần về bên phải: [x, y, bán kính]. */
+const DOTS = [330, 342, 354, 366, 378, 390].flatMap((y, row) =>
+  Array.from({ length: 5 - (row % 2) }, (_, i) => [396 + i * 12 + (row % 2) * 6, y, 1.2 + i * 0.55] as const),
+)
+
+/** Mèo đen thò đầu khỏi thùng giao hàng, vẽ nét mực. Màu lấy từ các biến trong styles.css. */
 export function HeroCat() {
   return (
-    <svg className="hero-cat" viewBox="0 0 620 330" preserveAspectRatio="xMaxYMax slice" aria-hidden="true">
-      <radialGradient id="cat-back" cx="55%" cy="60%" r="45%">
-        <stop offset="0" stopOpacity="0.75" style={{ stopColor: 'var(--hero-back)' }} />
-        <stop offset="0.55" stopOpacity="0.28" style={{ stopColor: 'var(--hero-back)' }} />
-        <stop offset="1" stopOpacity="0" style={{ stopColor: 'var(--hero-back)' }} />
-      </radialGradient>
-      <linearGradient id="cat-fur" x1="0" x2="0" y1="0" y2="1">
-        <stop offset="0" style={{ stopColor: 'var(--fur-top)' }} />
-        <stop offset="1" style={{ stopColor: 'var(--fur-bottom)' }} />
-      </linearGradient>
-      <linearGradient id="cat-rim" x1="0" x2="0" y1="0" y2="1">
-        <stop offset="0" stopColor="#ffc56a" />
-        <stop offset="0.65" stopColor="#f5a623" stopOpacity="0.14" />
-        <stop offset="1" stopColor="#f5a623" stopOpacity="0" />
-      </linearGradient>
-      <radialGradient id="cat-iris" cx="50%" cy="55%" r="62%">
-        <stop offset="0" stopColor="#ffe08a" />
-        <stop offset="0.42" stopColor="#ffb733" />
-        <stop offset="1" stopColor="#d97f06" />
-      </radialGradient>
-      <radialGradient id="cat-glow">
-        <stop offset="0" stopColor="#f5a623" stopOpacity="0.42" />
-        <stop offset="0.55" stopColor="#f5a623" stopOpacity="0.1" />
-        <stop offset="1" stopColor="#f5a623" stopOpacity="0" />
-      </radialGradient>
-      <rect width="620" height="330" fill="url(#cat-back)" />
-      <path
-        d="M150 340C140 282 146 226 170 182C166 136 174 92 190 60C194 52 203 51 209 57C236 82 262 108 282 134C318 125 352 125 388 134C408 108 434 82 461 57C467 51 476 52 480 60C496 92 504 136 500 182C524 226 530 282 520 340Z"
-        fill="url(#cat-fur)"
-        stroke="url(#cat-rim)"
-        strokeWidth="2"
-        style={{ strokeOpacity: 'var(--rim)' }}
-      />
-      <path
-        d="M194 168C190 134 194 106 203 84C224 104 243 124 258 143C234 148 212 156 194 168ZM476 168C480 134 476 106 467 84C446 104 427 124 412 143C436 148 458 156 476 168Z"
-        fillOpacity="0.75"
-        style={{ fill: 'var(--ear)' }}
-      />
-      <Eye x={262} />
-      <Eye x={408} mirrored />
-      <path d="M323 288C327 284 343 284 347 288C346 296 338 301 335 301C332 301 324 296 323 288Z" style={{ fill: 'var(--ear)' }} />
+    <svg
+      className="hero-cat"
+      viewBox="30 0 580 440"
+      fill="none"
+      stroke="var(--art-ink)"
+      strokeWidth="4"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M34 424H596" stroke="var(--art-rim)" strokeWidth="6"/>
+      <path d="M470 300c60 6 92-32 78-84-8-30-42-32-48-8-5 20 18 28 24 12" stroke="var(--art-rim)" strokeWidth="32"/>
+      <path d="M470 300c60 6 92-32 78-84-8-30-42-32-48-8-5 20 18 28 24 12" stroke="var(--art-ink)" strokeWidth="24"/>
+      <path d="M150 286L88 236 206 214 258 262Z" fill="#E9B877" strokeWidth="6"/>
+      <path d="M458 286l70-44-112-26-52 46Z" fill="#E9B877" strokeWidth="6"/>
+      <path d="M196 300C188 236 196 176 206 142 200 108 206 76 216 54c3-7 10-8 15-3 20 18 38 36 50 54 20-5 42-5 62 0 12-18 30-36 50-54 5-5 12-4 15 3 10 22 16 54 10 88 10 34 18 94 10 158Z" fill="var(--art-ink)" stroke="var(--art-rim)" strokeWidth="6"/>
+      <path d="M222 118c-1-18 3-34 7-44 11 10 21 21 29 32-14 3-26 7-36 12ZM402 118c1-18-3-34-7-44-11 10-21 21-29 32 14 3 26 7 36 12Z" fill="#FF9FAB" stroke="none"/>
+      <path d="M226 172c18-26 56-24 74 14-20 24-60 22-74-14ZM398 172c-18-26-56-24-74 14 20 24 60 22 74-14Z" fill="var(--accent-bg)" stroke="#fff" strokeWidth="4"/>
+      <path d="M264 156c10 14 10 30 0 46-10-16-10-32 0-46ZM360 156c10 14 10 30 0 46-10-16-10-32 0-46Z" fill="var(--art-ink)" stroke="none"/>
+      <circle cx="256" cy="168" r="5" fill="#fff" stroke="none"/>
+      <circle cx="352" cy="168" r="5" fill="#fff" stroke="none"/>
+      <path d="M303 214h18l-9 10Z" fill="#FF9FAB" stroke="none"/>
+      <path d="M312 226c-2 12-16 13-21 5M312 226c2 12 16 13 21 5" stroke="#fff" strokeWidth="4"/>
+      <path d="M214 214l-46-10M214 228l-48 6M410 214l46-10M410 228l48 6" stroke="var(--text-primary)" strokeWidth="4"/>
+      <path d="M150 286H458V424H150Z" fill="#F3CB90" strokeWidth="6"/>
+      <path d="M276 286h56v44l-14-9-14 9-14-9-14 9Z" fill="var(--accent-bg)" strokeWidth="5"/>
+      {DOTS.map(([x, y, r]) => (
+        <circle key={`${x}-${y}`} cx={x} cy={y} r={r} fill="var(--art-ink)" stroke="none" />
+      ))}
+      <path d="M176 392h54M176 376h34" strokeWidth="5"/>
+      <path d="M206 262c-22 0-28 18-26 40 1 12 14 16 26 16s25-4 26-16c2-22-4-40-26-40ZM402 262c-22 0-28 18-26 40 1 12 14 16 26 16s25-4 26-16c2-22-4-40-26-40Z" fill="var(--art-ink)" stroke="#fff" strokeWidth="4"/>
+      <path d="M198 300v12M212 300v12M394 300v12M408 300v12" stroke="#fff" strokeWidth="4"/>
+      <circle cx="90" cy="386" r="36" fill="var(--accent-bg)" strokeWidth="6"/>
+      <path d="M60 368c20 4 42 20 50 46M70 356c22 4 44 22 54 42M58 394c10 2 22 10 28 24" />
+      <path d="M118 410c14 12 24 14 34 13"/>
+      <path d="M494 372v44c0 10 72 10 72 0v-44" fill="#5B8CFF" strokeWidth="6"/>
+      <ellipse cx="530" cy="372" rx="36" ry="11" fill="#fff" strokeWidth="6"/>
+      <path d="M508 398h44" stroke="#fff" strokeWidth="6"/>
+      <path d="M118 96Q121.36 116.64 142 120Q121.36 123.36 118 144Q114.64 123.36 94 120Q114.64 116.64 118 96Z" fill="var(--accent-bg)" stroke="none"/>
+      <path d="M168 59Q169.82 70.18 181 72Q169.82 73.82 168 85Q166.18 73.82 155 72Q166.18 70.18 168 59Z" fill="var(--text-primary)" stroke="none"/>
+      <path d="M486 70Q489.08 88.92 508 92Q489.08 95.08 486 114Q482.92 95.08 464 92Q482.92 88.92 486 70Z" fill="var(--accent-bg)" stroke="none"/>
+      <path d="M540 132Q541.68 142.32 552 144Q541.68 145.68 540 156Q538.32 145.68 528 144Q538.32 142.32 540 132Z" fill="var(--text-primary)" stroke="none"/>
+      <path d="M74 179Q75.54 188.46 85 190Q75.54 191.54 74 201Q72.46 191.54 63 190Q72.46 188.46 74 179Z" fill="var(--text-primary)" stroke="none"/>
+      <path d="M452 50l12-18M470 62l18-10M152 36l-8-20M128 58l-20-8" stroke="var(--text-primary)" strokeWidth="5"/>
     </svg>
-  )
-}
-
-function Eye({ x, mirrored }: { x: number; mirrored?: boolean }) {
-  return (
-    <>
-      <ellipse cx={x} cy="236" rx="92" ry="66" fill="url(#cat-glow)" />
-      <g transform={`translate(${x} 236) scale(${mirrored ? -1 : 1} 1)`}>
-        <path d="M-50 -10C-32 -36 22 -34 50 11C22 33 -30 32 -50 -10Z" fill="url(#cat-iris)" />
-        <path d="M-50 -10C-32 -36 22 -34 50 11C24 -20 -26 -24 -50 -10Z" fill="#5a3000" fillOpacity="0.35" />
-        <path d="M0 -26C9 -12 9 13 0 27C-9 13 -9 -12 0 -26Z" fill="#0a0908" />
-      </g>
-      <ellipse cx={x - 13} cy="224" rx="5" ry="6.5" fill="#fff6e0" fillOpacity="0.9" />
-    </>
   )
 }

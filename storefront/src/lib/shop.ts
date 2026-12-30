@@ -17,6 +17,8 @@ interface Shop {
   total: number
   /** Phí giao của giỏ hiện tại. */
   shipping: number
+  /** Phí giao đồng giá của cửa hàng, null khi chưa tải xong. */
+  fee: number | null
   /** Mức tiền hàng được miễn phí giao, null nếu không có. */
   freeFrom: number | null
   payable: number
