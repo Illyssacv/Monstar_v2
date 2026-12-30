@@ -94,15 +94,39 @@ public class ReportDao {
         }
     }
 
+    /** Dịch vụ thú cưng đã thu tiền, nhiều tiền nhất trước. Giảm giá của hóa đơn chia theo giá trị giống như với hàng. */
+    public List<Map<String, Object>> services(Connection c, LocalDate from, LocalDate to) throws SQLException {
+        String sql = """
+                WITH paid AS (
+                    SELECT o.id, o.total_amount - (SELECT COALESCE(sum(i.quantity * d.unit_price), 0) FROM order_returns r JOIN order_return_items i ON i.return_id = r.id
+                                                   JOIN order_details d ON d.order_id = r.order_id AND d.product_id = i.product_id WHERE r.order_id = o.id) AS gross,
+                           o.total_amount - o.discount - (SELECT COALESCE(sum(r.refund_amount), 0) FROM order_returns r WHERE r.order_id = o.id) AS net
+                    FROM orders o WHERE""" + PAID_IN_RANGE + """
+                )
+                SELECT s.id, s.name, sum(x.quantity), round(sum(COALESCE(x.subtotal * p.net / NULLIF(p.gross, 0), 0))) AS revenue
+                FROM paid p JOIN order_services x ON x.order_id = p.id JOIN services s ON s.id = x.service_id
+                GROUP BY s.id, s.name ORDER BY revenue DESC, s.name
+                """;
+        return Sql.query(c, sql, rs -> {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("serviceId", rs.getInt(1));
+            m.put("name", rs.getString(2));
+            m.put("quantity", rs.getInt(3));
+            m.put("revenue", rs.getBigDecimal(4));
+            return m;
+        }, from, to);
+    }
+
     /**
      * Mỗi dòng hàng đã bán (trừ phần trả lại) với tiền thực thu và giá vốn. Giảm giá và tiền hoàn của hóa đơn được chia theo
-     * giá trị hàng, nên cộng các dòng lại đúng bằng tiền hàng khách đã trả. known: số món rõ giá nhập.
+     * giá trị hàng và dịch vụ, nên cộng các dòng cùng phần dịch vụ ({@link #services}) lại đúng bằng tiền hàng khách đã trả. known: số món rõ giá nhập.
      */
     private static final String SOLD = """
             WITH line AS (
                 SELECT o.updated_at::date AS day, d.product_id, d.quantity - t.returned AS qty,
                        (d.quantity - t.returned) * d.unit_price AS gross,
-                       sum((d.quantity - t.returned) * d.unit_price) OVER (PARTITION BY o.id) AS order_gross,
+                       sum((d.quantity - t.returned) * d.unit_price) OVER (PARTITION BY o.id)
+                           + (SELECT COALESCE(sum(x.subtotal), 0) FROM order_services x WHERE x.order_id = o.id) AS order_gross,
                        o.total_amount - o.discount
                            - (SELECT COALESCE(sum(r.refund_amount), 0) FROM order_returns r WHERE r.order_id = o.id) AS order_net,
                        b.known, b.cost

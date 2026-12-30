@@ -66,6 +66,7 @@ IMAGE=$(curl -s -H "Authorization: Bearer $TOKEN" -H 'Content-Type: image/png' -
 rm -f "$BACKUPS/anh.png"
 expect "ảnh tải lên hiện ở web khách" "200 image/jpeg" "$(curl -s -o /dev/null -w '%{http_code} %{content_type}' "$SHOP/api/shop/images/$IMAGE")"
 expect "robots.txt của web khách" 200 "$(http $SHOP/robots.txt)"
+expect "dịch vụ thú cưng trên web khách" 200 "$(http $SHOP/api/shop/services)"
 EVENT=$(timeout 5 curl -sN -H "Authorization: Bearer $TOKEN" $STAFF/api/events | head -1 || true)
 expect "luồng tự cập nhật qua proxy" "event:ready" "$EVENT"
 

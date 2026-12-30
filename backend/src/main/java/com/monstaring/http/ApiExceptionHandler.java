@@ -80,6 +80,7 @@ public class ApiExceptionHandler {
     ResponseEntity<?> database(SQLException e) {
         return switch (e.getSQLState() == null ? "" : e.getSQLState()) {
             case "23505" -> error(409, "Dữ liệu bị trùng (đã tồn tại): " + detail(e));
+            case "23P01" -> error(409, "Khoảng giờ này vừa có lịch khác, hãy tải lại rồi chọn giờ khác");
             case "23503" -> error(400, "Dữ liệu liên kết không hợp lệ: " + detail(e));
             case "23514" -> error(400, "Giá trị không hợp lệ: " + detail(e));
             case "22001" -> error(400, "Nội dung nhập quá dài");

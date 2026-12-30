@@ -1,7 +1,8 @@
-import type { OnlineOrderDetail, Order, OrderItem, PaymentQr } from '../api/types'
+import type { OnlineOrderDetail, Order, OrderItem, PaymentQr, ServiceLine } from '../api/types'
 import { discountRows } from './discount'
 import { number } from './format'
 import { PAYMENT_LABELS } from './labels'
+import { serviceName } from './pets'
 
 export interface Receipt {
   title: string
@@ -19,8 +20,18 @@ export interface Receipt {
   qr?: PaymentQr
 }
 
+/** Dịch vụ in cùng kiểu với sản phẩm; mã âm để không trùng mã sản phẩm. */
+const serviceItem = (s: ServiceLine, index: number): OrderItem => ({
+  productId: -1 - index,
+  productName: serviceName(s),
+  quantity: s.quantity,
+  unitPrice: s.unitPrice,
+  subtotal: s.subtotal,
+  returnedQuantity: 0,
+})
+
 export function orderReceipt(o: Order): Receipt {
-  const totals: Receipt['totals'] = [['Tiền hàng', o.totalAmount]]
+  const totals: Receipt['totals'] = [[o.services?.length ? 'Tổng' : 'Tiền hàng', o.totalAmount]]
   for (const [label, amount] of discountRows(o)) totals.push([label, -amount])
   if (o.shippingFee > 0) totals.push(['Phí giao hàng', o.shippingFee])
   if (o.refundedAmount > 0) totals.push(['Đã hoàn trả', -o.refundedAmount])
@@ -33,7 +44,7 @@ export function orderReceipt(o: Order): Receipt {
     code: o.code,
     createdAt: o.createdAt,
     people,
-    items: o.items ?? [],
+    items: [...(o.items ?? []), ...(o.services ?? []).map(serviceItem)],
     totals,
     finalLabel: 'Khách trả',
     finalAmount: o.finalAmount - o.refundedAmount,

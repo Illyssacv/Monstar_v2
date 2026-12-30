@@ -1,5 +1,7 @@
 import { useRef, useState, type SubmitEvent } from 'react'
 import { Link, Navigate } from 'react-router'
+import { MyAppointments } from '../components/MyAppointments'
+import { MyPets } from '../components/MyPets'
 import { OrderList } from '../components/OrderList'
 import { cleanPhone, PHONE_PATTERN, useAccount } from '../lib/account'
 import { errorMessage } from '../lib/api'
@@ -60,6 +62,8 @@ export default function AccountPage() {
 
       <div className="two-col">
         <section className="stack">
+          <MyAppointments />
+          <MyPets />
           <h2>Đơn gần đây</h2>
           {orders.length === 0 ? (
             <p className="muted">Bạn chưa có đơn nào.</p>
@@ -114,7 +118,7 @@ export default function AccountPage() {
       </p>
       <dialog ref={dialog} aria-labelledby="remove-title">
         <h2 id="remove-title">Xóa tài khoản?</h2>
-        <p>Email và thông tin giao hàng đã lưu sẽ bị xóa. Đơn đã đặt vẫn được giao, bạn xem lại bằng link của từng đơn.</p>
+        <p>Email và thông tin giao hàng đã lưu sẽ bị xóa. Đơn đã đặt vẫn được giao, bạn xem lại bằng link của từng đơn. Lịch hẹn đã đặt vẫn giữ, muốn hủy thì hủy trước khi xóa.</p>
         <div className="dialog-actions">
           <button type="button" className="btn btn-quiet" onClick={() => dialog.current?.close()}>
             Giữ lại

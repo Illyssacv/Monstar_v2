@@ -2,11 +2,12 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink, Outlet } from 'react-router'
 import { Inbox as InboxIcon, KeyRound, LogOut, Menu, X } from 'lucide-react'
 import { connectLive } from '../api/live'
-import type { Batch, Inbox, Leave, OnlineOrder, PackingOrder, ShiftCover } from '../api/types'
+import type { Appointment, Batch, Inbox, Leave, OnlineOrder, PackingOrder, ShiftCover } from '../api/types'
 import { useApi } from '../api/useApi'
 import { useAuth } from '../auth/AuthContext'
 import { ROLE_LABELS } from '../auth/roles'
 import { EXPIRY_DAYS } from '../lib/expiry'
+import { today } from '../lib/format'
 import { PasswordForm } from '../pages/ChangePasswordPage'
 import { SCREENS } from '../screens'
 import { Dialog } from './Dialog'
@@ -27,6 +28,8 @@ export function AppShell() {
   const pending = useApi<OnlineOrder[]>(can('CASHIER') ? '/online-orders?status=PENDING' : null, { live: ['orders'] })
   const packing = useApi<PackingOrder[]>('/packing', { live: ['orders'] })
   const expiring = useApi<Batch[]>(`/inventory/expiring?days=${EXPIRY_DAYS}`, { live: ['products'] })
+  const visits = useApi<Appointment[]>(can('CASHIER') ? '/appointments/pending' : null, { live: ['services'] })
+  const jobs = useApi<Appointment[]>(`/appointments/mine?date=${today()}`, { live: ['services'] })
   const leaves = useApi<Leave[]>(can('MANAGER') ? '/leaves' : null, { live: ['staff'] })
   const uncovered = useApi<ShiftCover[]>(can('MANAGER') ? '/schedules/uncovered' : null, { live: ['staff'] })
   const inbox = useApi<Inbox>('/inbox', { live: ['inbox'] })
@@ -34,6 +37,8 @@ export function AppShell() {
   const unread = inbox.data ? inbox.data.messages.filter((m) => !m.read).length + (inbox.data.code ? 1 : 0) : 0
   const badges: Record<string, { count?: number; title: string }> = {
     '/online-orders': { count: pending.data?.length, title: 'đơn chờ xác nhận' },
+    '/services': { count: visits.data?.length, title: 'lịch hẹn chờ xác nhận' },
+    '/my-work': { count: jobs.data?.filter((a) => a.status !== 'DONE').length, title: 'việc chưa xong' },
     '/packing': { count: packing.data?.filter((o) => !o.packedAt).length, title: 'đơn cần đóng gói' },
     '/inventory': { count: expiring.data?.length, title: 'lô hàng hết hạn hoặc sắp hết hạn' },
     '/attendance': {

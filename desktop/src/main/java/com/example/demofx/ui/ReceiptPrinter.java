@@ -6,6 +6,7 @@ import com.monstaring.model.OnlineOrder;
 import com.monstaring.model.Order;
 import com.monstaring.model.OrderItem;
 import com.monstaring.model.OrderStatus;
+import com.monstaring.model.ServiceLine;
 import com.monstaring.model.PaymentQr;
 import com.monstaring.model.ShopInfo;
 import javafx.geometry.Pos;
@@ -103,7 +104,11 @@ public final class ReceiptPrinter {
                     row(i.quantity() + " × " + FormatUtil.money(i.unitPrice()), FormatUtil.money(i.subtotal())));
             if (i.returnedQuantity() > 0) box.getChildren().add(text("Đã trả lại " + i.returnedQuantity()));
         }
-        box.getChildren().addAll(line(width), row("Tiền hàng", FormatUtil.money(o.totalAmount())));
+        for (ServiceLine s : o.services()) {
+            box.getChildren().addAll(text(s.name() + (s.petName() == null ? "" : " (" + s.petName() + ")")),
+                    row(s.quantity() + " × " + FormatUtil.money(s.unitPrice()), FormatUtil.money(s.subtotal())));
+        }
+        box.getChildren().addAll(line(width), row(o.services().isEmpty() ? "Tiền hàng" : "Tổng", FormatUtil.money(o.totalAmount())));
         FormatUtil.discounts(o).forEach((label, amount) -> box.getChildren().add(row(label, "-" + FormatUtil.money(amount))));
         if (o.shippingFee().signum() > 0) box.getChildren().add(row("Phí giao hàng", FormatUtil.money(o.shippingFee())));
         if (o.refundedAmount().signum() > 0) box.getChildren().add(row("Đã hoàn trả", "-" + FormatUtil.money(o.refundedAmount())));

@@ -14,6 +14,7 @@ import { discountRows } from '../lib/discount'
 import type { InputChange } from '../lib/form'
 import { dateTime, firstDayOfMonth, money, number, today } from '../lib/format'
 import { isOpen, ORDER_STATUS, PAYMENT_LABELS } from '../lib/labels'
+import { serviceName } from '../lib/pets'
 import { orderReceipt } from '../lib/receipt'
 import { canReturn } from '../lib/refund'
 
@@ -174,6 +175,13 @@ export default function OrdersPage() {
                     </span>
                     <span className="muted">x{i.quantity}</span>
                     <span>{money(i.subtotal)}</span>
+                  </li>
+                ))}
+                {order.services?.map((s, index) => (
+                  <li key={`service-${index}`}>
+                    <span>{serviceName(s)}</span>
+                    <span className="muted">x{s.quantity}</span>
+                    <span>{money(s.subtotal)}</span>
                   </li>
                 ))}
               </ul>

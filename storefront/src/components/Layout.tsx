@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { Link, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router'
-import { ReceiptText, Search, ShoppingBasket, UserRound } from 'lucide-react'
+import { CalendarHeart, ReceiptText, Search, ShoppingBasket, UserRound } from 'lucide-react'
 import { useAccount } from '../lib/account'
 import { useOrders } from '../lib/orders'
 import { useShop } from '../lib/shop'
@@ -8,7 +8,7 @@ import { Logo } from './Logo'
 import { ThemeToggle } from './ThemeToggle'
 
 export function Layout() {
-  const { count, error, reload } = useShop()
+  const { count, error, reload, petServices } = useShop()
   const { unseen } = useOrders()
   const { account, available } = useAccount()
   const { pathname } = useLocation()
@@ -26,6 +26,12 @@ export function Layout() {
             Mon Staring
           </Link>
           <SearchBox />
+          {petServices && petServices.services.length > 0 && (
+            <Link to="/booking" className="header-link header-book">
+              <CalendarHeart size={20} aria-hidden="true" />
+              <span>Đặt lịch</span>
+            </Link>
+          )}
           <Link
             to="/orders"
             className="header-link header-count"

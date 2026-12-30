@@ -47,7 +47,7 @@ public class SeoController {
     public String sitemap() throws SQLException {
         if (url.isEmpty()) throw ApiException.notFound("Chưa đặt SHOP_URL");
         String products = shop.products().stream().map(ShopProduct::id).map(id -> entry("/products/" + id)).collect(Collectors.joining());
-        return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n" + entry("/") + products + "</urlset>\n";
+        return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n" + entry("/") + entry("/booking") + products + "</urlset>\n";
     }
 
     private String entry(String path) { return "  <url><loc>" + url.replace("&", "&amp;") + path + "</loc></url>\n"; }

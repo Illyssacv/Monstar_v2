@@ -1,4 +1,4 @@
-import type { Department, EmployeeStatus, InventoryType, LeaveStatus, OrderStatus, PaymentMethod } from '../api/types'
+import type { AppointmentStatus, Department, EmployeeStatus, InventoryType, LeaveStatus, OrderStatus, PaymentMethod } from '../api/types'
 
 export interface StatusLabel {
   label: string
@@ -29,6 +29,7 @@ export const DEPARTMENT_LABELS: Record<Department, string> = {
   PACKING: 'Đóng gói',
   STOCK: 'Kiểm kho',
   DELIVERY: 'Giao hàng',
+  GROOMING: 'Chăm sóc thú cưng',
 }
 
 export const DEPARTMENTS = Object.keys(DEPARTMENT_LABELS) as Department[]
@@ -45,4 +46,12 @@ export const INVENTORY_LABELS: Record<InventoryType, string> = {
   EXPORT: 'Xuất kho',
   ADJUST: 'Điều chỉnh',
   SALE: 'Bán hàng',
+}
+
+export const APPOINTMENT_STATUS: Record<AppointmentStatus, StatusLabel> = {
+  PENDING: { label: 'Chờ xác nhận', tone: 'warn' },
+  CONFIRMED: { label: 'Đã xác nhận', tone: 'neutral' },
+  DOING: { label: 'Đang làm', tone: 'warn' },
+  DONE: { label: 'Xong', tone: 'ok' },
+  CANCELLED: { label: 'Đã hủy', tone: 'danger' },
 }

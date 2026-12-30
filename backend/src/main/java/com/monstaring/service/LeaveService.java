@@ -35,8 +35,9 @@ public class LeaveService {
     private final Audit audit;
     private final InboxService inbox;
     private final ShiftCoverService covers;
+    private final AppointmentService appointments;
 
-    public LeaveService(Database db, LiveUpdates live, LeaveDao dao, EmployeeDao employeeDao, Audit audit, InboxService inbox, ShiftCoverService covers) {
+    public LeaveService(Database db, LiveUpdates live, LeaveDao dao, EmployeeDao employeeDao, Audit audit, InboxService inbox, ShiftCoverService covers, AppointmentService appointments) {
         this.db = db;
         this.live = live;
         this.dao = dao;
@@ -44,6 +45,7 @@ public class LeaveService {
         this.audit = audit;
         this.inbox = inbox;
         this.covers = covers;
+        this.appointments = appointments;
     }
 
     public List<Leave> list(Integer employeeId) throws SQLException {
@@ -95,7 +97,10 @@ public class LeaveService {
             inbox.toEmployee(c, old.employeeId(), "LEAVE", r.approved() ? "Đơn nghỉ phép đã được duyệt"
                     : "PENDING".equals(old.status()) ? "Đơn nghỉ phép bị từ chối" : "Đơn nghỉ phép đã duyệt bị hủy",
                     days(old.startDate(), old.endDate()) + (note == null ? "" : ". Ghi chú: " + note), "/attendance?tab=leaves");
-            if (r.approved()) covers.leaveApproved(c, old);
+            if (r.approved()) {
+                covers.leaveApproved(c, old);
+                appointments.leaveApproved(c, old);
+            }
             return null;
         });
         live.publish(Topic.STAFF, Topic.INBOX);

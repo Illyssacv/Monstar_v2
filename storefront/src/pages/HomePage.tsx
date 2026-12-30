@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
-import { useSearchParams } from 'react-router'
-import { ArrowDown, ArrowRight, PackageOpen, PhoneCall, ShoppingCart, Truck } from 'lucide-react'
+import { Link, useSearchParams } from 'react-router'
+import { ArrowDown, ArrowRight, CalendarHeart, PackageOpen, PhoneCall, ShoppingCart, Truck } from 'lucide-react'
 import { HeroCat } from '../components/HeroCat'
 import { ProductCard } from '../components/ProductCard'
 import { useAccount } from '../lib/account'
 import { api } from '../lib/api'
 import { fold, money } from '../lib/format'
+import { fromPrice } from '../lib/pets'
 import { useShop } from '../lib/shop'
 
 const STEPS = [
@@ -15,7 +16,7 @@ const STEPS = [
 ]
 
 export default function HomePage() {
-  const { products, categories, error, fee, freeFrom } = useShop()
+  const { products, petServices, categories, error, fee, freeFrom } = useShop()
   const [params, setParams] = useSearchParams()
   const q = params.get('q') ?? ''
   const best = params.get('category') === 'best'
@@ -91,6 +92,20 @@ export default function HomePage() {
                 <h2>Miễn phí giao từ {money(freeFrom)}</h2>
                 <p>Đơn nhỏ hơn thì phí giao đồng giá {money(fee)}, thanh toán khi nhận hàng.</p>
               </div>
+            </section>
+          )}
+          {petServices && petServices.services.length > 0 && (
+            <section className="banner banner-services">
+              <CalendarHeart size={44} strokeWidth={1.6} aria-hidden="true" />
+              <div>
+                <h2>Tắm, cắt tỉa và khách sạn cho bé</h2>
+                <p>
+                  Từ {money(fromPrice(petServices.services))}. {petServices.bookable ? 'Chọn giờ còn trống ngay trên web.' : 'Gọi cửa hàng để đặt lịch.'}
+                </p>
+              </div>
+              <Link to="/booking" className="btn btn-main btn-large">
+                {petServices.bookable ? 'Đặt lịch' : 'Xem bảng giá'}
+              </Link>
             </section>
           )}
           {bought.length > 0 && (

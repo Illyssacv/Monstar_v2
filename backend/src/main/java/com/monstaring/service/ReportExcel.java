@@ -32,9 +32,10 @@ final class ReportExcel {
             date(overview, 1, 1, profit.to());
             Map<?, ?> summary = (Map<?, ?>) sales.get("summary");
             Totals t = profit.summary();
+            BigDecimal serviceRevenue = ((List<?>) sales.get("services")).stream().map(x -> (BigDecimal) ((Map<?, ?>) x).get("revenue")).reduce(BigDecimal.ZERO, BigDecimal::add);
             Object[][] rows = {
                     {"Doanh thu (gồm phí giao)", summary.get("revenue")}, {"Số hóa đơn", summary.get("orderCount")},
-                    {"Tiền hàng", t.revenue()}, {"Giá vốn", t.cost()}, {"Lãi gộp", t.profit()}, {"Món không rõ giá nhập", t.unknownQuantity()}};
+                    {"Tiền dịch vụ thú cưng", serviceRevenue}, {"Tiền hàng", t.revenue()}, {"Giá vốn", t.cost()}, {"Lãi gộp", t.profit()}, {"Món không rõ giá nhập", t.unknownQuantity()}};
             for (int i = 0; i < rows.length; i++) {
                 overview.value(i + 3, 0, (String) rows[i][0]);
                 number(overview, i + 3, 1, (Number) rows[i][1]);

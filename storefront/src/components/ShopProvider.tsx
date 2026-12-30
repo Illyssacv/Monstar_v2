@@ -3,13 +3,14 @@ import { api, errorMessage } from '../lib/api'
 import { ShopContext } from '../lib/shop'
 import { load, save } from '../lib/storage'
 import { useAutoRefresh } from '../lib/useAutoRefresh'
-import type { Product, ShippingPolicy } from '../lib/types'
+import type { Product, ShippingPolicy, ShopServices } from '../lib/types'
 
 const CART_KEY = 'monstaring.shop.cart'
 
 export function ShopProvider({ children }: { children: ReactNode }) {
   const [products, setProducts] = useState<Product[] | null>(null)
   const [policy, setPolicy] = useState<ShippingPolicy | null>(null)
+  const [petServices, setPetServices] = useState<ShopServices | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [quantities, setQuantities] = useState(() => load<Record<number, number>>(CART_KEY, {})) // mã sản phẩm → số lượng
 
@@ -34,6 +35,10 @@ export function ShopProvider({ children }: { children: ReactNode }) {
     reload()
   }, [reload])
   useAutoRefresh(() => refresh(true), 60)
+  useEffect(() => {
+    // Không tải được thì ẩn chỗ đặt lịch, việc mua hàng vẫn bình thường
+    api.get<ShopServices>('/shop/services').then(setPetServices, () => undefined)
+  }, [])
 
   useEffect(() => {
     save(CART_KEY, quantities)
@@ -57,6 +62,7 @@ export function ShopProvider({ children }: { children: ReactNode }) {
 
     return {
       products,
+      petServices,
       error,
       reload,
       categories: [...categories].map(([id, name]) => ({ id, name })).sort((a, b) => a.id - b.id),
@@ -72,7 +78,7 @@ export function ShopProvider({ children }: { children: ReactNode }) {
       gone: gone.length,
       dropGone: () => setQuantities((q) => Object.fromEntries(Object.entries(q).filter(([id]) => !gone.includes(id)))),
     }
-  }, [products, policy, error, reload, quantities])
+  }, [products, petServices, policy, error, reload, quantities])
 
   return <ShopContext value={value}>{children}</ShopContext>
 }

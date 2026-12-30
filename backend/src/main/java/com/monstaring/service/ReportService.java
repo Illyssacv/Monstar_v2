@@ -43,6 +43,7 @@ public class ReportService {
             m.put("summary", dao.summary(c, from, to));
             m.put("byDay", dao.revenueByDay(c, from, to));
             m.put("topProducts", dao.topProducts(c, from, to, 5));
+            m.put("services", dao.services(c, from, to));
             return m;
         });
     }

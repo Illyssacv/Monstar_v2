@@ -30,7 +30,7 @@ INSERT INTO customers (full_name, phone, email, address, loyalty_points) VALUES
 ('Phạm Ngọc Anh',  '0934567890', 'ngocanh@gmail.com',  'Thanh Xuân, Hà Nội', 0);
 
 UPDATE employees SET departments = '{SALES,ONLINE}' WHERE username = 'cashier01';
-UPDATE employees SET departments = '{PACKING,STOCK,DELIVERY}' WHERE username = 'assistant01';
+UPDATE employees SET departments = '{PACKING,STOCK,DELIVERY,GROOMING}' WHERE username = 'assistant01';
 
 INSERT INTO schedules (employee_id, shift_type_id, work_date)
 SELECT e.id, s.id, CURRENT_DATE + d.day
@@ -62,3 +62,22 @@ SELECT p.id, r.id, round(p.price * 0.7, -3), p.stock_quantity, p.stock_quantity,
 FROM products p, stock_receipts r;
 INSERT INTO order_batches (order_id, product_id, batch_id, quantity, unit_cost)
 SELECT d.order_id, d.product_id, b.id, d.quantity, b.unit_cost FROM order_details d JOIN stock_batches b ON b.product_id = d.product_id;
+
+-- Dịch vụ thú cưng: giá theo cân nặng dưới 5 kg, 5 tới 15 kg, trên 15 kg
+INSERT INTO services (name, kind, minutes, price_small, price_medium, price_large) VALUES
+('Tắm và sấy',            'GROOM',  60, 180000, 250000, 350000),
+('Tắm, sấy và cắt tỉa',   'GROOM', 120, 430000, 550000, 700000),
+('Vệ sinh tai, cắt móng', 'GROOM',  30,  80000,  80000, 100000),
+('Khách sạn thú cưng',    'HOTEL', NULL, 200000, 250000, 350000);
+INSERT INTO hotel_rooms (name) VALUES ('Phòng 1'), ('Phòng 2'), ('Phòng 3');
+
+INSERT INTO pets (customer_id, name, species, breed, sex, birth_date, weight_kg, neutered, allergies, staff_note)
+SELECT cu.id, d.name, d.species, d.breed, d.sex, CURRENT_DATE - d.days, d.weight, d.neutered, d.allergies, d.note
+FROM (VALUES (1, '0912345678', 'Mochi', 'DOG', 'Poodle', 'MALE', 1200, 4.2, TRUE, 'Sữa tắm yến mạch', 'Hiền, sợ cắt móng'),
+             (2, '0912345678', 'Miu', 'CAT', 'Mèo ta', 'FEMALE', 700, 3.8, NULL, NULL, NULL),
+             (3, '0987654321', 'Lu', 'DOG', 'Corgi', 'MALE', 900, 11.0, FALSE, NULL, NULL)) AS d(no, phone, name, species, breed, sex, days, weight, neutered, allergies, note)
+JOIN customers cu ON cu.phone = d.phone ORDER BY d.no;
+INSERT INTO pet_vaccinations (pet_id, name, given_on, next_on, employee_id)
+SELECT p.id, d.vaccine, CURRENT_DATE - d.ago, CURRENT_DATE + d.next, e.id
+FROM (VALUES ('Mochi', 'Dại', 352, 13), ('Mochi', '5 bệnh', 190, 175), ('Lu', 'Dại', 100, 265)) AS d(pet, vaccine, ago, next)
+JOIN pets p ON p.name = d.pet CROSS JOIN employees e WHERE e.username = 'cashier01';
