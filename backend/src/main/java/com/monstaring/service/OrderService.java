@@ -5,8 +5,8 @@ import com.monstaring.dao.CashDao;
 import com.monstaring.dao.CustomerDao;
 import com.monstaring.dao.OnlineOrderDao;
 import com.monstaring.dao.OrderDao;
-import com.monstaring.dao.PackingDao;
 import com.monstaring.dao.OrderDao.Discounts;
+import com.monstaring.dao.PackingDao;
 import com.monstaring.dao.ReturnDao;
 import com.monstaring.db.Database;
 import com.monstaring.dto.CheckoutRequest;
@@ -216,11 +216,9 @@ public class OrderService {
             }
         }
         if (o.online() && to == OrderStatus.CONFIRMED) {
-            inbox.toDepartments(c, List.of(Department.PACKING), "PACKING", "Đóng gói đơn " + o.code(), packingList(o), "/packing");
-        } else if (from == OrderStatus.CONFIRMED && to == OrderStatus.CANCELLED) {
-            boolean packed = packingDao.isPacked(c, o.id());        // gói rồi thì bộ phận giao hàng cũng đã được báo
-            inbox.toDepartments(c, packed ? List.of(Department.PACKING, Department.DELIVERY) : List.of(Department.PACKING), "PACKING",
-                    "Đơn " + o.code() + (packed ? " đã hủy, không giao nữa" : " đã hủy, ngừng đóng gói"), packingList(o), "/packing");
+            inbox.toDepartments(c, List.of(Department.PACKING), employeeId, "PACKING", "Đóng gói đơn " + o.code(), packingList(o), "/packing");
+        } else if (o.online() && to == OrderStatus.CANCELLED) {
+            tellCancelled(c, o, from, employeeId);
         }
         if (to == OrderStatus.PAID || from == OrderStatus.PAID) {
             BigDecimal amount = o.finalAmount().subtract(o.refundedAmount());
@@ -308,6 +306,15 @@ public class OrderService {
         Order o = get(id);
         if (!OrderStatus.isOpen(o.status())) throw ApiException.conflict("Hóa đơn này không còn chờ thanh toán");
         return vietQr.create(o.code(), o.finalAmount());
+    }
+
+    /** Báo những bộ phận đang giữ hàng: chưa gói thì đóng gói, gói rồi thì cả hai, đang giao thì giao hàng. */
+    private void tellCancelled(Connection c, Order o, OrderStatus from, int employeeId) throws SQLException {
+        if (from != OrderStatus.CONFIRMED && from != OrderStatus.SHIPPING) return;
+        boolean shipping = from == OrderStatus.SHIPPING, packed = !shipping && packingDao.isPacked(c, o.id());
+        List<Department> holders = shipping ? List.of(Department.DELIVERY) : packed ? List.of(Department.PACKING, Department.DELIVERY) : List.of(Department.PACKING);
+        inbox.toDepartments(c, holders, employeeId, "PACKING", "Đơn " + o.code() + (shipping || packed ? " đã hủy, không giao nữa" : " đã hủy, ngừng đóng gói"),
+                packingList(o), "/packing");
     }
 
     /** Chỉ có món và số lượng: người đóng gói không cần quyền xem thông tin khách. */

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { api, errorMessage } from '../api/client'
 import type { PackingItem, PackingOrder } from '../api/types'
 import { useApi } from '../api/useApi'
@@ -6,11 +6,23 @@ import { useFeedback } from '../components/FeedbackContext'
 import { Badge, Card, LoadError, PageHeader } from '../components/ui'
 import { dateTime, number } from '../lib/format'
 
+const STORAGE_KEY = 'packing.picked'
+
+/** Các món đã lấy, dạng "mã đơn:mã sản phẩm". Nhớ trên máy này tới khi đóng tab, để xem thư rồi quay lại không phải tích lại. */
+function loadPicked(): ReadonlySet<string> {
+  try {
+    return new Set(JSON.parse(sessionStorage.getItem(STORAGE_KEY) ?? '[]') as string[])
+  } catch {
+    return new Set()
+  }
+}
+
 /** Đơn online đã xác nhận: lấy đủ món, gói xong thì đánh dấu. Không có thông tin khách (Assistant+). */
 export default function PackingPage() {
   const feedback = useFeedback()
   const orders = useApi<PackingOrder[]>('/packing', { live: ['orders'] })
-  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set()) // "mã đơn:mã sản phẩm" đã lấy, chỉ nhớ trên máy này
+  const [picked, setPicked] = useState(loadPicked)
+  useEffect(() => sessionStorage.setItem(STORAGE_KEY, JSON.stringify([...picked])), [picked])
   const [busyId, setBusyId] = useState<number | null>(null)
 
   const waiting = orders.data?.filter((o) => !o.packedAt) ?? []

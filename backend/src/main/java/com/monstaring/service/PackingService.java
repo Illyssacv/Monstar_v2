@@ -46,7 +46,7 @@ public class PackingService {
             if (!"CONFIRMED".equals(o.status())) throw ApiException.conflict("Đơn " + o.code() + " không còn chờ đóng gói, hãy tải lại");
             if (dao.isPacked(c, orderId) == packed) return false;
             dao.setPacked(c, orderId, packed ? employeeId : null);
-            inbox.toDepartments(c, List.of(Department.DELIVERY), "PACKING",
+            inbox.toDepartments(c, List.of(Department.DELIVERY), employeeId, "PACKING",
                     "Đơn " + o.code() + (packed ? " đã gói xong, chờ giao" : " đang gói lại, khoan đem giao"), OrderService.packingList(o), "/packing");
             return true;
         });

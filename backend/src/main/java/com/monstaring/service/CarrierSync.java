@@ -135,6 +135,7 @@ public class CarrierSync {
 
     private boolean applyOnce(int orderId, String carrier, CarrierEvent event) throws SQLException {
         return db.tx(c -> {
+            orderDao.lock(c, orderId);      // khóa hóa đơn trước online_orders, cùng thứ tự với đóng gói, để không deadlock
             Order order = orderDao.findById(c, orderId).orElse(null);
             if (order == null || !OrderStatus.isOpen(order.status())) return false;
             int system = dao.findSystemEmployeeId(c).orElseThrow();

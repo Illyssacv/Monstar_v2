@@ -80,6 +80,7 @@ public class DailyReport {
 
     /** @return số quản lý vừa nhận báo cáo này */
     int send(LocalDate day) throws SQLException {
+        if (db.run(c -> inboxDao.countBySource(c, "REPORT:" + day)) > 0) return 0;     // tính cả tháng công khá nặng, gửi rồi thì thôi
         String body = write(day);
         int sent = db.run(c -> inboxDao.insert(c, null, Role.MANAGER, "REPORT", "Báo cáo ngày " + DATE.format(day), body, "/reports", "REPORT:" + day));
         if (sent > 0) {
@@ -97,7 +98,7 @@ public class DailyReport {
             batchDao.findExpiring(c, EXPIRY_DAYS).forEach(b -> lines.add((b.expiresOn().isBefore(day) ? "Đã hết hạn: " : "Sắp hết hạn: ")
                     + b.productName() + ", " + b.remaining() + " " + b.unit() + ", hạn " + DATE.format(b.expiresOn())));
             if (lines.isEmpty()) return 0;
-            return inboxDao.insertForDepartments(c, List.of(Department.STOCK), "STOCK", "Kiểm kho ngày " + DATE.format(day), Audit.cut(String.join("\n", lines), 1000), "/inventory", "STOCK:" + day);
+            return inboxDao.insertForDepartments(c, List.of(Department.STOCK), null, "STOCK", "Kiểm kho ngày " + DATE.format(day), Audit.cut(String.join("\n", lines), 1000), "/inventory", "STOCK:" + day);
         });
         if (sent > 0) live.publish(Topic.INBOX);
         return sent;

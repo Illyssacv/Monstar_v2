@@ -374,7 +374,7 @@ Mỗi nhân viên có một hộp thư riêng trên web, thư mới hiện ngay 
 |---|---|
 | Thu ngân, quản lý | Có đơn online mới, khách tự hủy đơn |
 | Quản lý | Có đơn xin nghỉ, chốt ca lệch tiền, báo cáo của ngày hôm trước (từ 6 giờ sáng) |
-| Bộ phận giao hàng | Đơn đã gói xong, đang gói lại, hoặc đã gói mà bị hủy |
+| Bộ phận giao hàng | Đơn đã gói xong, đang gói lại, hoặc đã gói hay đang giao mà bị hủy |
 | Bộ phận đóng gói | Đơn online được xác nhận (kèm danh sách món), đơn đã xác nhận bị hủy |
 | Bộ phận kiểm kho | Mỗi sáng nếu có hàng sắp hết, hết hạn hoặc còn dưới 30 ngày |
 | Người được chọn, hoặc mọi nhân viên | Quản lý bấm **Tạo thông báo** trong Hộp thư. Các dòng khác đều tự gửi |
