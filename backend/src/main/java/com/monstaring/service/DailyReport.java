@@ -6,6 +6,7 @@ import com.monstaring.dao.LeaveDao;
 import com.monstaring.dao.OnlineOrderDao;
 import com.monstaring.dao.ProductDao;
 import com.monstaring.dao.ReportDao;
+import com.monstaring.dao.ScheduleDao;
 import com.monstaring.db.Database;
 import com.monstaring.live.LiveUpdates;
 import com.monstaring.live.LiveUpdates.Topic;
@@ -48,11 +49,12 @@ public class DailyReport {
     private final BatchDao batchDao;
     private final OnlineOrderDao onlineOrderDao;
     private final LeaveDao leaveDao;
+    private final ScheduleDao scheduleDao;
     private final TimesheetService timesheets;
     private final InboxService inbox;
 
     public DailyReport(Database db, LiveUpdates live, InboxDao inboxDao, ReportDao reportDao, ProductDao productDao, BatchDao batchDao,
-                       OnlineOrderDao onlineOrderDao, LeaveDao leaveDao, TimesheetService timesheets, InboxService inbox) {
+                       OnlineOrderDao onlineOrderDao, LeaveDao leaveDao, ScheduleDao scheduleDao, TimesheetService timesheets, InboxService inbox) {
         this.db = db;
         this.live = live;
         this.inboxDao = inboxDao;
@@ -61,6 +63,7 @@ public class DailyReport {
         this.batchDao = batchDao;
         this.onlineOrderDao = onlineOrderDao;
         this.leaveDao = leaveDao;
+        this.scheduleDao = scheduleDao;
         this.timesheets = timesheets;
         this.inbox = inbox;
     }
@@ -119,6 +122,8 @@ public class DailyReport {
                     productDao.findLowStock(c).size(), batchDao.findExpiring(c, EXPIRY_DAYS).size(), EXPIRY_DAYS));
             lines.add("Đang chờ xử lý: %d đơn online, %d đơn nghỉ phép.".formatted(onlineOrderDao.findRecent(c, "PENDING", 200).size(),
                     leaveDao.findRecent(c, null, 200).stream().filter(l -> "PENDING".equals(l.status())).count()));
+            int uncovered = scheduleDao.findUncovered(c, LocalDate.now()).size();
+            if (uncovered > 0) lines.add("Còn " + uncovered + " ca sắp tới chưa có người thay.");
             return String.join("\n", lines);
         });
     }

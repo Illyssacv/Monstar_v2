@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink, Outlet } from 'react-router'
 import { Inbox as InboxIcon, KeyRound, LogOut, Menu, X } from 'lucide-react'
 import { connectLive } from '../api/live'
-import type { Batch, Inbox, Leave, OnlineOrder, PackingOrder } from '../api/types'
+import type { Batch, Inbox, Leave, OnlineOrder, PackingOrder, ShiftCover } from '../api/types'
 import { useApi } from '../api/useApi'
 import { useAuth } from '../auth/AuthContext'
 import { ROLE_LABELS } from '../auth/roles'
@@ -28,6 +28,7 @@ export function AppShell() {
   const packing = useApi<PackingOrder[]>('/packing', { live: ['orders'] })
   const expiring = useApi<Batch[]>(`/inventory/expiring?days=${EXPIRY_DAYS}`, { live: ['products'] })
   const leaves = useApi<Leave[]>(can('MANAGER') ? '/leaves' : null, { live: ['staff'] })
+  const uncovered = useApi<ShiftCover[]>(can('MANAGER') ? '/schedules/uncovered' : null, { live: ['staff'] })
   const inbox = useApi<Inbox>('/inbox', { live: ['inbox'] })
   useNewMessageToast(inbox.data)
   const unread = inbox.data ? inbox.data.messages.filter((m) => !m.read).length + (inbox.data.code ? 1 : 0) : 0
@@ -35,7 +36,10 @@ export function AppShell() {
     '/online-orders': { count: pending.data?.length, title: 'đơn chờ xác nhận' },
     '/packing': { count: packing.data?.filter((o) => !o.packedAt).length, title: 'đơn cần đóng gói' },
     '/inventory': { count: expiring.data?.length, title: 'lô hàng hết hạn hoặc sắp hết hạn' },
-    '/attendance': { count: leaves.data?.filter((l) => l.status === 'PENDING').length, title: 'đơn nghỉ phép chờ duyệt' },
+    '/attendance': {
+      count: (leaves.data?.filter((l) => l.status === 'PENDING').length ?? 0) + (uncovered.data?.length ?? 0),
+      title: 'đơn nghỉ phép chờ duyệt và ca cần người thay',
+    },
     '/inbox': { count: unread, title: 'thư chưa đọc' },
   }
 

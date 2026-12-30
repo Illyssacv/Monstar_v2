@@ -689,6 +689,11 @@ dd.total-big .text-ok, dd.total-big .text-danger { font-size: 19px; }
 .packing-item b { margin-left: auto; white-space: nowrap; }
 .packing-barcode { display: block; }
 
+/* Xếp người thay ca */
+.cover { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.cover select { flex: 1 1 160px; min-width: 0; }
+.cover .small { flex-basis: 100%; }
+
 /* Hộp thư */
 .inbox-code { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; }
 .inbox-code b { font-size: 32px; font-variant-numeric: tabular-nums; letter-spacing: 0.15em; }
@@ -757,6 +762,7 @@ dd.total-big .text-ok, dd.total-big .text-danger { font-size: 19px; }
 
 /* Bảng thành thẻ: mỗi dòng một thẻ, cột đầu là tiêu đề, cột trống thì ẩn */
 @media (max-width: 700px) {
+  .cover { justify-content: flex-end; }
   .table, .table tbody, .table tr, .table td { display: block; width: auto; }
   .table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .table tr { padding: 10px 14px; }

@@ -2,14 +2,17 @@ package com.monstaring.controller;
 
 import com.monstaring.dto.AttendanceRequest;
 import com.monstaring.dto.CodeRequest;
+import com.monstaring.dto.CoverRequest;
 import com.monstaring.dto.LeaveDecision;
 import com.monstaring.dto.LeaveRequest;
 import com.monstaring.dto.PunchRequest;
 import com.monstaring.http.ApiException;
 import com.monstaring.model.Leave;
+import com.monstaring.model.ShiftCover;
 import com.monstaring.model.StaffToday;
 import com.monstaring.model.Timesheet;
 import com.monstaring.service.LeaveService;
+import com.monstaring.service.ShiftCoverService;
 import com.monstaring.service.TimesheetService;
 import com.monstaring.dto.ScheduleRequest;
 import com.monstaring.model.Attendance;
@@ -52,12 +55,15 @@ public class StaffOpsController {
     private final ScheduleService schedules;
     private final LeaveService leaves;
     private final TimesheetService timesheets;
+    private final ShiftCoverService covers;
 
-    public StaffOpsController(AttendanceService attendance, ScheduleService schedules, LeaveService leaves, TimesheetService timesheets) {
+    public StaffOpsController(AttendanceService attendance, ScheduleService schedules, LeaveService leaves, TimesheetService timesheets,
+                              ShiftCoverService covers) {
         this.attendance = attendance;
         this.schedules = schedules;
         this.leaves = leaves;
         this.timesheets = timesheets;
+        this.covers = covers;
     }
 
     /** Danh sách để chọn tên ở máy chung, kèm giờ vào, ra hôm nay. Không có email hay số điện thoại đầy đủ. */
@@ -164,6 +170,19 @@ public class StaffOpsController {
     @PreAuthorize("hasRole('MANAGER')")
     public Schedule createSchedule(@RequestBody ScheduleRequest body) throws SQLException {
         return schedules.create(body);
+    }
+
+    /** Các ca sắp tới bị trống vì người làm được duyệt nghỉ, kèm người có thể thay. */
+    @GetMapping("/schedules/uncovered")
+    @PreAuthorize("hasRole('MANAGER')")
+    public List<ShiftCover> uncoveredShifts() throws SQLException {
+        return covers.uncovered();
+    }
+
+    @PutMapping("/schedules/{id}/cover")
+    @PreAuthorize("hasRole('MANAGER')")
+    public Schedule coverShift(@PathVariable int id, @RequestBody CoverRequest body) throws SQLException {
+        return covers.assign(id, body.employeeId());
     }
 
     @DeleteMapping("/schedules/{id}")

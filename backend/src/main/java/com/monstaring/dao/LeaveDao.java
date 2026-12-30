@@ -36,6 +36,11 @@ public class LeaveDao {
         return query(c, sql, employeeId == null ? List.of(to, from) : List.of(to, from, employeeId));
     }
 
+    /** Đơn đang chờ hoặc đã duyệt có ngày nằm trong khoảng, của mọi người. */
+    public List<Leave> findPendingOrApproved(Connection c, LocalDate from, LocalDate to) throws SQLException {
+        return query(c, SELECT + " WHERE l.status IN ('PENDING', 'APPROVED') AND l.start_date <= ? AND l.end_date >= ?", List.of(to, from));
+    }
+
     /** Có đơn đang chờ hoặc đã duyệt nào trùng ngày không. */
     public boolean overlaps(Connection c, int employeeId, LocalDate from, LocalDate to) throws SQLException {
         return !query(c, SELECT + " WHERE l.employee_id = ? AND l.status IN ('PENDING', 'APPROVED') AND l.start_date <= ? AND l.end_date >= ?",
@@ -61,7 +66,7 @@ public class LeaveDao {
 
     /** Đổi trạng thái chỉ khi đơn vẫn ở {@code from}, nên hai người bấm cùng lúc thì chỉ một người thành công. */
     public boolean changeStatus(Connection c, int id, String from, String to, Integer managerId, String note) throws SQLException {
-        String sql = "UPDATE employee_leaves SET status = ?, approved_by = ?, decision_note = ?, decided_at = now() WHERE id = ? AND status = ?";
+        String sql = "UPDATE employee_leaves SET status = ?, approved_by = ?, decision_note = ?, decided_at = clock_timestamp() WHERE id = ? AND status = ?";
         try (PreparedStatement ps = c.prepareStatement(sql)) {
             ps.setString(1, to);
             ps.setObject(2, managerId, Types.INTEGER);

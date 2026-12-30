@@ -363,7 +363,8 @@ Nhân viên chọn tên, bấm **Gửi mã**, rồi nhập mã 6 số để vào
 - **Quên ra ca** thì ngày đó 0 giờ và bị đánh dấu, tới khi quản lý sửa. **Vắng** là có ca đã qua, không có mặt, không có đơn nghỉ được duyệt.
 - Bảng công tính lại từ dữ liệu gốc mỗi lần xem, nên sửa chấm công, lịch hay đơn nghỉ của tháng cũ thì bảng tháng đó đổi theo. Trả lương xong nên giữ file Excel.
 - Mã vào ca và số lần xin mã nằm trong RAM. Muốn gửi qua SMS thì viết thêm một lớp `CodeSender`.
-- Nghỉ phép tính theo ngày trọn. Duyệt đơn không tự xóa các ca đã phân.
+- Nghỉ phép tính theo ngày trọn. Duyệt đơn không tự xóa hay tự chuyển các ca đã phân: ca từ hôm nay trở đi hiện ở mục **Ca cần người thay** (tab **Nghỉ phép**) để quản lý bấm **Xếp thay**, hai bên đều nhận thư.
+- **Gợi ý người thay:** đủ vai trò, chung ít nhất một bộ phận với người nghỉ, không nghỉ hay xin nghỉ hôm đó. Rảnh cả ngày lên trước, rồi tới người ít ca trong tuần. Chọn người khác vẫn được.
 - App JavaFX chỉ có vào ca, ra ca, phân ca. Nghỉ phép, bảng công và sửa giờ công làm trên web.
 
 ### Hộp thư
@@ -373,7 +374,7 @@ Mỗi nhân viên có một hộp thư riêng trên web, thư mới hiện ngay 
 | Ai nhận | Khi nào |
 |---|---|
 | Thu ngân, quản lý | Có đơn online mới, khách tự hủy đơn |
-| Quản lý | Có đơn xin nghỉ, chốt ca lệch tiền, báo cáo của ngày hôm trước (từ 6 giờ sáng) |
+| Quản lý | Có đơn xin nghỉ (kèm ca sẽ trống và gợi ý người thay), duyệt nghỉ xong mà còn ca trống, chốt ca lệch tiền, báo cáo của ngày hôm trước (từ 6 giờ sáng) |
 | Bộ phận giao hàng | Đơn đã gói xong, đang gói lại, hoặc đã gói hay đang giao mà bị hủy |
 | Bộ phận đóng gói | Đơn online được xác nhận (kèm danh sách món), đơn đã xác nhận bị hủy |
 | Bộ phận kiểm kho | Mỗi sáng nếu có hàng sắp hết, hết hạn hoặc còn dưới 30 ngày |
@@ -429,7 +430,7 @@ Tiền tố `/api`. Cột quyền là vai trò tối thiểu.
 | Nghỉ phép | `GET/POST /leaves`, `POST /leaves/{id}/cancel` | ASSISTANT |
 | | `POST /leaves/{id}/decision` | MANAGER |
 | Lịch làm | `GET /shift-types`, `GET /schedules` | ASSISTANT |
-| | `POST /schedules`, `DELETE /schedules/{id}` | MANAGER |
+| | `POST /schedules`, `DELETE /schedules/{id}`, `GET /schedules/uncovered`, `PUT /schedules/{id}/cover` | MANAGER |
 | Báo cáo | `GET /reports/sales`, `/reports/profit`, `/reports/sales.xlsx` | MANAGER |
 | Web khách | `GET /shop/products`, `GET /shop/shipping`, `GET /shop/voucher`, `POST /shop/logs`, `POST /shop/orders`, `GET /shop/orders/{token}`, `POST /shop/orders/{token}/cancel` | công khai |
 | Đóng gói | `GET /packing`, `PUT/DELETE /packing/{orderId}` | ASSISTANT |

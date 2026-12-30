@@ -984,6 +984,24 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '409': { $ref: '#/components/responses/Conflict' }
         '428': { description: 'Trùng ngày nghỉ phép đã duyệt, gửi lại kèm confirmed: true nếu vẫn muốn phân ca' }
+  /schedules/uncovered:
+    get:
+      tags: [Schedules]
+      summary: Ca sắp tới bị trống vì người làm được duyệt nghỉ, kèm người có thể thay (phù hợp nhất lên đầu) – MANAGER
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/ShiftCover' } } } } }
+  /schedules/{id}/cover:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    put:
+      tags: [Schedules]
+      summary: Chuyển ca đang trống cho người thay – MANAGER
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [employeeId], properties: { employeeId: { type: integer } } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Schedule' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
   /schedules/{id}:
     parameters: [ { $ref: '#/components/parameters/Id' } ]
     delete:
@@ -1923,6 +1941,23 @@ components:
         startTime: { type: string, example: '08:00:00' }
         endTime: { type: string, example: '12:00:00' }
         workDate: { type: string, format: date }
+    ShiftCover:
+      type: object
+      properties:
+        shift: { $ref: '#/components/schemas/Schedule' }
+        candidates:
+          type: array
+          items:
+            type: object
+            properties:
+              employeeId: { type: integer }
+              fullName: { type: string }
+              role: { $ref: '#/components/schemas/Role' }
+              departments: { type: array, items: { $ref: '#/components/schemas/Department' } }
+              suited: { type: boolean, description: 'Đủ quyền, cùng bộ phận với người nghỉ và không xin nghỉ hôm đó' }
+              otherShifts: { type: array, items: { type: string }, description: Các ca khác đã có trong ngày }
+              weekShifts: { type: integer, description: Số ca trong tuần đó }
+              askingLeave: { type: boolean }
     ScheduleRequest:
       type: object
       required: [employeeId, shiftTypeId, workDate]

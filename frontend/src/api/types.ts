@@ -432,6 +432,24 @@ export interface ShiftType {
   endTime: string
 }
 
+/** Người có thể thay ca. `suited`: đủ quyền, cùng bộ phận và không xin nghỉ hôm đó. */
+export interface CoverCandidate {
+  employeeId: number
+  fullName: string
+  role: Role
+  departments: Department[]
+  suited: boolean
+  otherShifts: string[]
+  weekShifts: number
+  askingLeave: boolean
+}
+
+/** Ca của người được duyệt nghỉ, chưa có ai thay. */
+export interface ShiftCover {
+  shift: Schedule
+  candidates: CoverCandidate[]
+}
+
 export interface Schedule {
   id: number
   employeeId: number

@@ -313,6 +313,8 @@ Khách trả về có thêm `loyaltyPoints`, `totalSpent` (tiền hàng đã th�
 | `GET` | `/api/schedules` | `ASSISTANT` | Lịch làm theo `?from=&to=&employeeId=` (nhân viên thường chỉ xem lịch của mình; Manager xem tất cả) |
 | `POST` | `/api/schedules` | `MANAGER` | Phân ca mới (`201 Created`). Trùng ngày nghỉ đã duyệt trả `428`, gửi lại kèm `"confirmed": true` nếu vẫn muốn |
 | `DELETE` | `/api/schedules/{id}` | `MANAGER` | Xóa phân ca (`204 No Content`) |
+| `GET` | `/api/schedules/uncovered` | `MANAGER` | Ca từ hôm nay bị trống vì người làm được duyệt nghỉ, kèm `candidates` phù hợp nhất lên đầu |
+| `PUT` | `/api/schedules/{id}/cover` | `MANAGER` | `{ "employeeId": 5 }`: chuyển ca cho người thay. `409` nếu ca đã có người thay, hoặc người này đang nghỉ hay đã có đúng ca đó |
 
 - **Request `POST /api/attendance/punch`:** `action` là `CHECK_IN` hoặc `CHECK_OUT`. Không cần `code` khi nhân viên tự ra ca bằng tài khoản của mình.
   ```json
