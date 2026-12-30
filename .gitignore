@@ -39,5 +39,6 @@ build/
 .DS_Store
 
 ### Triển khai ###
+logs/
 .env
 backups/

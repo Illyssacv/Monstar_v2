@@ -4,8 +4,7 @@ import com.monstaring.carrier.GhtkTracker;
 import com.monstaring.http.ApiException;
 import com.monstaring.model.CarrierInfo;
 import com.monstaring.service.CarrierSync;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import com.monstaring.log.Log;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -28,7 +27,7 @@ import java.util.Objects;
 @RequestMapping("/api/carriers")
 public class CarrierController {
 
-    private static final Logger log = LoggerFactory.getLogger(CarrierController.class);
+    private static final Log log = Log.of(CarrierController.class);
     private static final int MIN_SECRET_LENGTH = 16;
 
     private final CarrierSync sync;

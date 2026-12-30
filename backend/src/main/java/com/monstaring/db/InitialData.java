@@ -1,8 +1,7 @@
 package com.monstaring.db;
 
 import com.monstaring.security.PasswordHasher;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import com.monstaring.log.Log;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
@@ -21,7 +20,7 @@ import java.util.Base64;
 @Component
 public class InitialData implements ApplicationRunner {
 
-    private static final Logger log = LoggerFactory.getLogger(InitialData.class);
+    private static final Log log = Log.of(InitialData.class);
 
     private final Database db;
     private final boolean demoData;
@@ -49,14 +48,16 @@ public class InitialData implements ApplicationRunner {
         String username = count("SELECT count(*) FROM employees WHERE username = 'admin'") == 0 ? "admin"
                 : "admin-" + Long.toString(System.currentTimeMillis(), 36);
         db.run(c -> insertManager(c, username, PasswordHasher.hash(password)));
-        log.warn("""
+        log.info("Đã tạo tài khoản quản lý đầu tiên: {}", username);
+        // In thẳng ra màn hình, không qua logger, để mật khẩu không nằm lại trong file log
+        System.out.printf("""
 
                 =====================================================
                  Chưa có quản lý nào, đã tạo tài khoản đầu tiên:
-                   Tên đăng nhập: {}
-                   Mật khẩu:      {}
+                   Tên đăng nhập: %s
+                   Mật khẩu:      %s
                  Bạn sẽ được yêu cầu đổi mật khẩu khi đăng nhập.
-                =====================================================""", username, password);
+                =====================================================%n""", username, password);
     }
 
     private static int insertManager(Connection c, String username, String hash) throws SQLException {

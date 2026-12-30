@@ -33,7 +33,7 @@ public class AuthController {
 
     @PostMapping("/login")
     public LoginResponse login(@RequestBody LoginRequest body, HttpServletRequest request) throws Exception {
-        return limits.countFailedLogin(request, () -> service.login(body));
+        return limits.countFailedLogin(request, () -> service.login(body, limits.clientIp(request)));
     }
 
     /** Sai mật khẩu hiện tại cũng bị tính như đăng nhập sai, để không dò được bằng một phiên bị lộ. */

@@ -16,8 +16,7 @@ import com.monstaring.model.OnlineOrder;
 import com.monstaring.model.Order;
 import com.monstaring.model.OrderStatus;
 import com.monstaring.model.Shipment;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import com.monstaring.log.Log;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
@@ -37,7 +36,7 @@ import java.util.stream.Collectors;
 @Service
 public class CarrierSync {
 
-    private static final Logger log = LoggerFactory.getLogger(CarrierSync.class);
+    private static final Log log = Log.of(CarrierSync.class);
 
     private final Database db;
     private final LiveUpdates live;
@@ -129,7 +128,9 @@ public class CarrierSync {
         } catch (ApiException e) {      // nhân viên vừa đổi trạng thái đúng lúc này: đọc lại rồi làm lại
             changed = applyOnce(orderId, carrier, event);
         }
-        if (changed) live.publish(Topic.ORDERS, Topic.PRODUCTS);
+        if (!changed) return;
+        log.info("{} báo đơn #{}: {}", carrier, orderId, event.step());
+        live.publish(Topic.ORDERS, Topic.PRODUCTS);
     }
 
     private boolean applyOnce(int orderId, String carrier, CarrierEvent event) throws SQLException {

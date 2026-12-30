@@ -63,6 +63,13 @@ expect "tạo mã VietQR" 200 "$(http -X POST -H "Authorization: Bearer $TOKEN" 
 EVENT=$(timeout 5 curl -sN -H "Authorization: Bearer $TOKEN" $STAFF/api/events | head -1 || true)
 expect "luồng tự cập nhật qua proxy" "event:ready" "$EVENT"
 
+# Log: đăng nhập sai và lỗi trình duyệt phải vào được file, và không lộ số điện thoại
+curl -s -o /dev/null $STAFF/api/auth/login -H 'Content-Type: application/json' -d '{"username":"manager01","password":"sai"}'
+expect "web gửi được lỗi về" 204 "$(http -X POST $STAFF/api/shop/logs -H 'Content-Type: application/json' -d '{"app":"STAFF","level":"PANIC","message":"thu log 0912345678"}')"
+LOGS=$(dc exec -T backend cat /logs/backend.log)
+expect "log ghi đăng nhập sai" 1 "$(grep -c 'WARN .*sai mật khẩu của manager01' <<< "$LOGS")"
+expect "log có tầng PANIC, đã che số điện thoại" 1 "$(grep -c 'PANIC .*thu log 0\*\{9\}' <<< "$LOGS")"
+
 # Mỗi khách một giới hạn riêng: IP thật phải đi qua được proxy, còn IP khách tự điền thì không
 for i in $(seq 121); do LAST=$(http -H "X-Forwarded-For: 9.9.9.$i" $SHOP/api/shop/products); done
 expect "giới hạn số lượt không né được bằng header giả" 429 "$LAST"

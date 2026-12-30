@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Log của app nằm ở thư mục người dùng: .monstaring/logs/app.log. Đặt LOG_LEVEL=DEBUG để ghi chi tiết hơn -->
+<configuration>
+    <property name="DIR" value="${LOG_DIR:-${user.home}/.monstaring/logs}"/>
+    <!-- Cột tầng: ERROR kèm dấu PANIC thì in PANIC, dấu của thư viện khác thì bỏ -->
+    <property name="PATTERN" value="%d{yyyy-MM-dd HH:mm:ss.SSS} %replace(%replace(%-5level %marker){' (?!PANIC$)[A-Z_-]+$',' '}){'ERROR PANIC','PANIC '}%logger{0} : %msg%n%ex"/>
+
+    <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder><pattern>${PATTERN}</pattern></encoder>
+    </appender>
+
+    <!-- Mỗi ngày một file, đủ 5 MB thì sang file mới. Giữ 14 ngày, tối đa 50 MB -->
+    <appender name="FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
+        <file>${DIR}/app.log</file>
+        <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+            <fileNamePattern>${DIR}/app.%d{yyyy-MM-dd}.%i.log.gz</fileNamePattern>
+            <maxFileSize>5MB</maxFileSize>
+            <maxHistory>14</maxHistory>
+            <totalSizeCap>50MB</totalSizeCap>
+        </rollingPolicy>
+        <encoder>
+            <pattern>${PATTERN}</pattern>
+            <charset>UTF-8</charset>
+        </encoder>
+    </appender>
+
+    <logger name="com.example.demofx" level="${LOG_LEVEL:-INFO}"/>
+    <root level="WARN">
+        <appender-ref ref="CONSOLE"/>
+        <appender-ref ref="FILE"/>
+    </root>
+</configuration>

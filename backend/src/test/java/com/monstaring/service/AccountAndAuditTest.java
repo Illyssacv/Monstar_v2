@@ -40,7 +40,7 @@ class AccountAndAuditTest extends DatabaseTest {
     @BeforeEach
     void loginManager() throws Exception {
         execute("DELETE FROM audit_log");
-        manager = session(auth.login(new LoginRequest("manager01", "123456")));
+        manager = session(auth.login(new LoginRequest("manager01", "123456"), "127.0.0.1"));
         SecurityContextHolder.getContext().setAuthentication(UsernamePasswordAuthenticationToken.authenticated(manager, null, List.of()));
     }
 
@@ -50,29 +50,29 @@ class AccountAndAuditTest extends DatabaseTest {
     @Test
     void newEmployeeMustChangeTemporaryPassword() throws Exception {
         employees.create(employee("nv-moi", "tam-thoi-1"));
-        LoginResponse first = auth.login(new LoginRequest("nv-moi", "tam-thoi-1"));
+        LoginResponse first = auth.login(new LoginRequest("nv-moi", "tam-thoi-1"), "127.0.0.1");
         assertTrue(first.mustChangePassword());
 
         Session s = session(first);
         assertThrows(ApiException.class, () -> auth.changePassword(new PasswordRequest("sai", "mat-khau-moi"), s));
         assertThrows(ApiException.class, () -> auth.changePassword(new PasswordRequest("tam-thoi-1", "tam-thoi-1"), s), "phải khác mật khẩu cũ");
         assertThrows(ApiException.class, () -> auth.changePassword(new PasswordRequest("tam-thoi-1", "12345678"), s), "quá dễ đoán");
-        String otherDevice = auth.login(new LoginRequest("nv-moi", "tam-thoi-1")).token();
+        String otherDevice = auth.login(new LoginRequest("nv-moi", "tam-thoi-1"), "127.0.0.1").token();
         auth.changePassword(new PasswordRequest("tam-thoi-1", "mat-khau-moi"), s);
 
         assertFalse(session(first).mustChangePassword(), "phiên đang dùng được mở đủ quyền ngay");
         assertTrue(sessions.find(otherDevice).isEmpty(), "máy khác bị đăng xuất");
-        assertFalse(auth.login(new LoginRequest("nv-moi", "mat-khau-moi")).mustChangePassword());
+        assertFalse(auth.login(new LoginRequest("nv-moi", "mat-khau-moi"), "127.0.0.1").mustChangePassword());
     }
 
     @Test
     void passwordResetByManagerIsTemporary() throws Exception {
         int id = employees.create(employee("nv-quen", "tam-thoi-1")).id();
-        auth.changePassword(new PasswordRequest("tam-thoi-1", "mat-khau-moi"), session(auth.login(new LoginRequest("nv-quen", "tam-thoi-1"))));
+        auth.changePassword(new PasswordRequest("tam-thoi-1", "mat-khau-moi"), session(auth.login(new LoginRequest("nv-quen", "tam-thoi-1"), "127.0.0.1")));
         employees.update(id, employee("nv-quen", null), manager);
-        assertFalse(auth.login(new LoginRequest("nv-quen", "mat-khau-moi")).mustChangePassword(), "sửa thông tin khác thì giữ nguyên");
+        assertFalse(auth.login(new LoginRequest("nv-quen", "mat-khau-moi"), "127.0.0.1").mustChangePassword(), "sửa thông tin khác thì giữ nguyên");
         employees.update(id, employee("nv-quen", "dat-lai-222"), manager);
-        assertTrue(auth.login(new LoginRequest("nv-quen", "dat-lai-222")).mustChangePassword());
+        assertTrue(auth.login(new LoginRequest("nv-quen", "dat-lai-222"), "127.0.0.1").mustChangePassword());
     }
 
     @Test

@@ -124,6 +124,7 @@ Backend giới hạn số lượt theo IP bằng cửa sổ trượt (sliding wi
 | `rate-limit.login` | `10/900` | 10 lần đăng nhập sai trong 15 phút |
 | `rate-limit.shop-orders` | `5/600` | 5 đơn hàng trong 10 phút |
 | `rate-limit.shop` | `120/60` | 120 request bất kỳ của web khách trong 1 phút |
+| `rate-limit.client-logs` | `20/60` | 20 lỗi trình duyệt gửi về trong 1 phút |
 
 Triển khai bằng Docker thì Caddy đã lo sẵn phần này. Tự dựng reverse proxy khác thì phải dùng HTTPS và gửi `X-Forwarded-For` (nginx: `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`), nếu không mọi khách bị tính chung một IP. Proxy ở máy khác thì thêm IP của nó vào `rate-limit.trusted-proxies`.
 
@@ -135,7 +136,7 @@ compose.yaml         chạy cả hệ thống bằng Docker; compose.prod.yaml t
 deploy/              Caddyfile, Dockerfile của web, sao lưu / khôi phục, kiểm tra cả hệ thống
 .github/workflows/   CI: test, lint, build và chạy thử Docker cho mỗi pull request
 docs/                API.md, DATABASE.md (các bảng và sơ đồ quan hệ)
-shared/              ── model/ (dữ liệu trả về) và dto/ (body request), backend và app JavaFX cùng dùng
+shared/              ── model/ (dữ liệu trả về), dto/ (body request), log/ (logger 5 tầng), backend và app JavaFX cùng dùng
 backend/             ── REST API (Spring Boot), package com.monstaring
   BackendApplication   điểm khởi động
   config/              SecurityConfig (endpoint nào công khai, CORS), WebConfig
@@ -312,6 +313,35 @@ Lãi gộp = tiền hàng thực thu (đã trừ giảm giá, điểm và hàng 
 
 Quản lý xem ở **Báo cáo** và tải về file Excel gồm ba trang: tổng quan, theo ngày, theo sản phẩm.
 
+### Log
+
+Backend, app JavaFX và hai web dùng chung 5 tầng. Chọn tầng theo việc người đọc log phải làm:
+
+| Tầng | Khi nào dùng | Ví dụ |
+|---|---|---|
+| `debug` | Chi tiết để dò lỗi, bình thường tắt | Từng request, lý do từ chối, transaction bị hủy |
+| `info` | Việc đáng ghi lại, mọi thứ bình thường | Đăng nhập, bán hóa đơn, nhập kho |
+| `warn` | Bất thường nhưng hệ thống tự xử lý được | Đăng nhập sai, request chậm quá 3 giây, hãng vận chuyển chưa trả lời |
+| `error` | Một thao tác thất bại, cần có người xem | Lỗi máy chủ, máy in không nhận hóa đơn, lỗi JavaScript |
+| `panic` | Hệ thống ngừng phục vụ được hoặc dữ liệu có thể sai, **cần xử lý ngay** | Mất database, kho lệch với lô hàng, giao diện không vẽ được |
+
+`panic` chỉ ghi log, không tự tắt chương trình.
+
+| Nơi ghi | Xem ở đâu |
+|---|---|
+| Backend, và lỗi của hai web gửi về | Docker: lệnh bên dưới. Chạy tay: `logs/backend.log` (`LOG_DIR`) |
+| App JavaFX | `.monstaring/logs/app.log` trong thư mục người dùng |
+| Ai đã sửa, hủy, xóa gì | Màn hình **Nhật ký**, lưu trong database |
+
+```bash
+docker compose exec backend grep -E "ERROR|PANIC" /logs/backend.log
+```
+
+- Mỗi request có một mã 8 ký tự. Người dùng gặp "Lỗi máy chủ, mã lỗi `21389912`" thì tìm mã đó trong log là ra đúng chỗ.
+- Backend giữ file 14 ngày, tối đa 500 MB; app JavaFX tối đa 50 MB. Log màn hình của mỗi container Docker tối đa 50 MB.
+- Cần dò lỗi thì tạm đặt `LOG_LEVEL=DEBUG` rồi khởi động lại.
+- Trong code: `Log.of(TenLop.class)` (module `shared`) hoặc `logger` (`src/lib/logger.ts`), không dùng `System.out`, `console` hay SLF4J trực tiếp. Truyền giá trị qua `{}`. Không ghi mật khẩu, token, tên, số điện thoại hay địa chỉ của khách.
+
 ### Bảo mật web
 
 - **SQL injection:** mọi giá trị đi vào câu SQL qua tham số của `PreparedStatement`. Đừng nối chuỗi người dùng nhập vào SQL.
@@ -364,13 +394,13 @@ Tiền tố `/api`. Cột quyền là vai trò tối thiểu.
 | Lịch làm | `GET /shift-types`, `GET /schedules` | ASSISTANT |
 | | `POST /schedules`, `DELETE /schedules/{id}` | MANAGER |
 | Báo cáo | `GET /reports/sales`, `/reports/profit`, `/reports/sales.xlsx` | MANAGER |
-| Web khách | `GET /shop/products`, `GET /shop/shipping`, `GET /shop/voucher`, `POST /shop/orders`, `GET /shop/orders/{token}`, `POST /shop/orders/{token}/cancel` | công khai |
+| Web khách | `GET /shop/products`, `GET /shop/shipping`, `GET /shop/voucher`, `POST /shop/logs`, `POST /shop/orders`, `GET /shop/orders/{token}`, `POST /shop/orders/{token}/cancel` | công khai |
 | Đơn online | `GET /online-orders`, `/online-orders/{id}`, `PUT /online-orders/{id}/shipment`, `POST /online-orders/{id}/shipment/refresh`, `POST /online-orders/{id}/updates` | CASHIER |
 | Hãng vận chuyển | `GET /carriers` | CASHIER |
 | | `POST /carriers/ghtk/webhook?hash=` | GHTK gọi, cần mã bảo mật |
 | Tự cập nhật | `GET /events` (SSE) | ASSISTANT |
 
-Lỗi luôn trả `{"error": "..."}`. Lỗi ràng buộc DB: trùng → `409`, sai khóa ngoại / CHECK → `400`.
+Lỗi luôn trả `{"error": "..."}`, lỗi `500` kèm `requestId`. Mọi response có header `X-Request-Id`. Lỗi ràng buộc DB: trùng → `409`, sai khóa ngoại / CHECK → `400`.
 
 ## 5. Màn hình
 
@@ -412,7 +442,7 @@ GitHub Actions chạy toàn bộ test này cho mỗi pull request, kèm một l�
 1. **DB:** thêm file `backend/src/main/resources/db/migration/V<số tiếp theo>__ten.sql`. Không sửa file đã phát hành: máy đã chạy rồi sẽ báo lỗi. Thêm bảng thì cập nhật `docs/DATABASE.md`.
 2. **Model/DTO:** `com.monstaring.model` (dữ liệu trả về), `com.monstaring.dto` (body request).
 3. **DAO:** viết SQL trong `dao/XxxDao`.
-4. **Service:** nghiệp vụ + `Validate` + transaction trong `service/XxxService`.
+4. **Service:** nghiệp vụ + `Validate` + transaction trong `service/XxxService`. Việc đáng nhớ thì ghi `log.info` sau khi transaction xong.
 5. **Controller:** thêm method trong `controller/XxxController` với `@PreAuthorize("hasRole('...')")` là quyền tối thiểu. Spring tự ráp DAO → Service → Controller.
 6. **Swagger:** thêm path + schema vào `backend/src/main/resources/static/swagger/openapi.yaml`.
 7. **Web:** khai báo kiểu dữ liệu trong `frontend/src/api/types.ts`, tạo `frontend/src/pages/XxxPage.tsx` (đọc bằng `useApi<Kiểu>`, ghi bằng `api.post/put/delete`) và thêm một dòng vào `frontend/src/screens.ts`.

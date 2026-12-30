@@ -1,3 +1,5 @@
+import { logger } from './logger'
+
 const BASE_URL = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/+$/, '')
 
 export class ApiError extends Error {
@@ -21,15 +23,18 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
       headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
       body: body === undefined ? undefined : JSON.stringify(body),
     })
-  } catch {
+  } catch (err) {
+    logger.warn(`${method} không gọi được cửa hàng`, err)
     throw new ApiError(0, 'Không kết nối được cửa hàng. Bạn kiểm tra mạng rồi thử lại nhé.')
   }
   const data = await res.json().catch(() => null)
   if (res.ok && data) return data
 
   // Lỗi 5xx là chuyện của máy chủ, không đưa chi tiết kỹ thuật cho khách
-  const message = res.status < 500 && data?.error
-  throw new ApiError(res.status, message || 'Cửa hàng đang gặp sự cố. Bạn thử lại sau ít phút nhé.')
+  if (res.status < 500 && data?.error) throw new ApiError(res.status, data.error)
+  logger.warn(`${method} trả ${res.status}, mã lỗi ${data?.requestId ?? 'không có'}`)
+  const code = data?.requestId ? ` (mã lỗi ${data.requestId})` : ''
+  throw new ApiError(res.status, `Cửa hàng đang gặp sự cố${code}. Bạn thử lại sau ít phút nhé.`)
 }
 
 export const api = {

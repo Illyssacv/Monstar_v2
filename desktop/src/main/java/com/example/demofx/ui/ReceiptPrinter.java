@@ -1,5 +1,6 @@
 package com.example.demofx.ui;
 
+import com.monstaring.log.Log;
 import com.example.demofx.api.FormatUtil;
 import com.monstaring.model.OnlineOrder;
 import com.monstaring.model.Order;
@@ -29,6 +30,8 @@ import java.math.BigDecimal;
 /** In hóa đơn thẳng ra máy in mặc định của máy tính, không hỏi lại. */
 public final class ReceiptPrinter {
 
+    private static final Log log = Log.of(ReceiptPrinter.class);
+
     private static final double POINTS_PER_MM = 72 / 25.4;
     private static final double MARGIN_MM = 4;      // phần mép đầu in nhiệt không in tới
 
@@ -42,7 +45,10 @@ public final class ReceiptPrinter {
      */
     public static String print(Order order, OnlineOrder delivery, PaymentQr qr, ShopInfo shop) {
         PrinterJob job = PrinterJob.createPrinterJob();
-        if (job == null) throw new IllegalStateException("Không tìm thấy máy in. Cài máy in nhiệt làm máy in mặc định rồi thử lại.");
+        if (job == null) {
+            log.warn("Không in được {}: máy tính chưa có máy in", order.code());
+            throw new IllegalStateException("Không tìm thấy máy in. Cài máy in nhiệt làm máy in mặc định rồi thử lại.");
+        }
         job.getJobSettings().setJobName(order.code());
         Printer printer = job.getPrinter();
         PageLayout page = printer.createPageLayout(job.getJobSettings().getPageLayout().getPaper(), PageOrientation.PORTRAIT,
@@ -58,7 +64,12 @@ public final class ReceiptPrinter {
             receipt.setLayoutY(-y);
             ok = job.printPage(page, window);
         }
-        if (!ok || !job.endJob()) throw new IllegalStateException("Máy in " + printer.getName() + " không nhận hóa đơn, hãy kiểm tra máy in.");
+        boolean printed = ok && job.endJob();
+        if (!printed) {
+            log.error("Máy in {} không nhận hóa đơn {}", printer.getName(), order.code());
+            throw new IllegalStateException("Máy in " + printer.getName() + " không nhận hóa đơn, hãy kiểm tra máy in.");
+        }
+        log.info("Đã gửi hóa đơn {} tới máy in {}", order.code(), printer.getName());
         return printer.getName();
     }
 

@@ -1,5 +1,6 @@
 package com.monstaring.service;
 
+import com.monstaring.log.Log;
 import com.monstaring.dao.BatchDao;
 import com.monstaring.dao.InventoryDao;
 import com.monstaring.dao.ProductDao;
@@ -30,6 +31,8 @@ import java.util.List;
 /** UC-08 Inventory Stock Management: phiếu nhập, xuất / điều chỉnh, lô hàng; luôn ghi lịch sử. */
 @Service
 public class InventoryService {
+
+    private static final Log log = Log.of(InventoryService.class);
 
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy");
     private static final int MAX_LINES = 200;
@@ -166,7 +169,9 @@ public class InventoryService {
             return newId;
         });
         live.publish(Topic.PRODUCTS);
-        return receipt(id);
+        Receipt saved = receipt(id);
+        log.info("Nhập kho {}: {} dòng", saved.code(), saved.itemCount());
+        return saved;
     }
 
     /** Hủy phiếu nhập sai: chỉ được khi chưa bán hay xuất món nào của phiếu. */
