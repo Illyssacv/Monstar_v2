@@ -103,7 +103,7 @@ class LoggingTest {
 
     @Test
     void browserErrorsAreCleanedAndLimited() {
-        var logs = new ClientLogs(new RateLimits("10/60", "10/60", "10/60", "2/60", Set.of()));
+        var logs = new ClientLogs(new RateLimits("10/60", "10/60", "10/60", "2/60", "10/60", Set.of()));
         var request = new MockHttpServletRequest();
         logs.write(new ClientLogRequest("SHOP", "PANIC", "Khách 0912345678\nxem đơn", "x".repeat(20) + " ".repeat(5000), "/orders/abcdefghijklmnopqrstuvwxyz012345"), request);
         String line = lines.list.getFirst().getFormattedMessage();

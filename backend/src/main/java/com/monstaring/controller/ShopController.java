@@ -4,8 +4,10 @@ import com.monstaring.dto.ShopOrderRequest;
 import com.monstaring.http.RateLimits;
 import com.monstaring.model.OnlineOrder;
 import com.monstaring.model.ShippingPolicy;
+import com.monstaring.model.ShopAccount;
 import com.monstaring.model.ShopProduct;
 import com.monstaring.model.Voucher;
+import com.monstaring.service.ShopAccountService;
 import com.monstaring.service.ShopService;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpStatus;
@@ -27,10 +29,12 @@ import java.util.List;
 public class ShopController {
 
     private final ShopService service;
+    private final ShopAccountService accounts;
     private final RateLimits limits;
 
-    public ShopController(ShopService service, RateLimits limits) {
+    public ShopController(ShopService service, ShopAccountService accounts, RateLimits limits) {
         this.service = service;
+        this.accounts = accounts;
         this.limits = limits;
     }
 
@@ -52,7 +56,8 @@ public class ShopController {
     @PostMapping("/orders")
     @ResponseStatus(HttpStatus.CREATED)
     public OnlineOrder placeOrder(@RequestBody ShopOrderRequest body, HttpServletRequest request) throws Exception {
-        return limits.countShopOrder(request, () -> service.placeOrder(body));
+        ShopAccount account = accounts.find(request.getHeader("Authorization"));
+        return limits.countShopOrder(request, () -> service.placeOrder(body, account));
     }
 
     @GetMapping("/orders/{token}")

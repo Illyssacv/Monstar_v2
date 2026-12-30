@@ -1,4 +1,5 @@
 import { createContext, useContext } from 'react'
+import { load, save } from './storage'
 import type { Order, OrderStatus } from './types'
 
 /** Đơn đặt trên trình duyệt này, lưu trong localStorage. Đơn lưu từ bản web cũ thiếu các trường không bắt buộc. */
@@ -21,7 +22,15 @@ interface Orders {
   unseen: number
   remember: (order: Order) => void
   markSeen: (order: Order) => void
+  /** Xóa danh sách trên trình duyệt này, khi khách đăng xuất. */
+  forget: () => void
 }
+
+const KEY = 'monstaring.shop.orders'
+
+export const loadOrders = () => load<SavedOrder[]>(KEY, [])
+export const saveOrders = (orders: SavedOrder[]) => save(KEY, orders)
+export const savedTokens = () => loadOrders().map((o) => o.token)
 
 export const OrdersContext = createContext<Orders | null>(null)
 

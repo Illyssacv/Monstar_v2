@@ -237,7 +237,7 @@ class LoyaltyTest extends DatabaseTest {
     void webOrderUsesVoucherAndShowsIt() throws Exception {
         create("WEB20", "AMOUNT", 20_000, null, 0, 5, null);
         assertNull(shop.voucher("web20").maxUses(), "không lộ số lượt cho khách");
-        var o = shop.placeOrder(order("0922000009", "WEB20", new BigDecimal(140_000), line(OTHER_PRODUCT, 1)));   // 135 − 20 + 25
+        var o = shop.placeOrder(order("0922000009", "WEB20", new BigDecimal(140_000), line(OTHER_PRODUCT, 1)), null);   // 135 − 20 + 25
         assertEquals("WEB20", o.voucherCode());
         assertMoney(20_000, o.discount());
         assertMoney(25_000, o.shippingFee());
@@ -283,7 +283,7 @@ class LoyaltyTest extends DatabaseTest {
     }
 
     private int online(String phone, String voucher, CheckoutRequest.Line line) throws Exception {
-        return shop.placeOrder(order(phone, voucher, null, line)).orderId();
+        return shop.placeOrder(order(phone, voucher, null, line), null).orderId();
     }
 
     private static ShopOrderRequest order(String phone, String voucher, BigDecimal expected, CheckoutRequest.Line line) {

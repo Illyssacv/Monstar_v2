@@ -46,7 +46,7 @@ class SalesConcurrencyTest extends DatabaseTest {
         var ab = List.of(new CheckoutRequest.Line(PRODUCT, 2), new CheckoutRequest.Line(OTHER_PRODUCT, 2));
         var results = together(16, i -> i % 2 == 0
                 ? () -> orders.checkout(new CheckoutRequest(null, ab, null, "CASH", null, null, null, null, null, null), EMPLOYEE)
-                : () -> shop.placeOrder(online("09110000" + (10 + i), null, ab.reversed())));
+                : () -> shop.placeOrder(online("09110000" + (10 + i), null, ab.reversed()), null));
         assertEquals(10, results.stream().filter(r -> r == null).count());
         assertEquals(0, stock(PRODUCT));
         assertEquals(0, stock(OTHER_PRODUCT));
@@ -76,7 +76,7 @@ class SalesConcurrencyTest extends DatabaseTest {
         setStock(1);   // chỉ đủ cho một đơn: lần gửi lại không được báo hết hàng
         String token = "a".repeat(32);
         var line = List.of(new CheckoutRequest.Line(PRODUCT, 1));
-        var results = together(10, i -> () -> shop.placeOrder(online("0912000000", token, line)));
+        var results = together(10, i -> () -> shop.placeOrder(online("0912000000", token, line), null));
         assertTrue(results.stream().allMatch(r -> r == null), results.toString());
         assertEquals(1, count("orders"));
         assertEquals(0, stock(PRODUCT));
@@ -85,7 +85,7 @@ class SalesConcurrencyTest extends DatabaseTest {
     @Test
     void pendingLimitHoldsUnderConcurrency() throws Exception {
         var line = List.of(new CheckoutRequest.Line(PRODUCT, 1));
-        var results = together(10, i -> () -> shop.placeOrder(online("0913000000", null, line)));
+        var results = together(10, i -> () -> shop.placeOrder(online("0913000000", null, line), null));
         assertEquals(3, results.stream().filter(r -> r == null).count());
         assertEquals(17, stock(PRODUCT));
     }
@@ -94,7 +94,7 @@ class SalesConcurrencyTest extends DatabaseTest {
     void expiredOrdersReturnStockExactlyOnce() throws Exception {
         var line = List.of(new CheckoutRequest.Line(PRODUCT, 2));
         List<Integer> ids = new ArrayList<>();
-        for (int i = 0; i < 6; i++) ids.add(shop.placeOrder(online("091400000" + i, null, line)).orderId());
+        for (int i = 0; i < 6; i++) ids.add(shop.placeOrder(online("091400000" + i, null, line), null).orderId());
         execute("UPDATE orders SET created_at = now() - interval '100 hours' WHERE id <> " + ids.getLast());
         assertEquals(8, stock(PRODUCT));
 
@@ -111,7 +111,7 @@ class SalesConcurrencyTest extends DatabaseTest {
     void confirmedOrderIsNeverAutoCancelled() throws Exception {
         var line = List.of(new CheckoutRequest.Line(PRODUCT, 1));
         List<Integer> ids = new ArrayList<>();
-        for (int i = 0; i < 10; i++) ids.add(shop.placeOrder(online("091500000" + i, null, line)).orderId());
+        for (int i = 0; i < 10; i++) ids.add(shop.placeOrder(online("091500000" + i, null, line), null).orderId());
         execute("UPDATE orders SET created_at = now() - interval '100 hours'");
 
         // Nhân viên xác nhận từng đơn đúng lúc tác vụ tự hủy đang chạy
@@ -130,7 +130,7 @@ class SalesConcurrencyTest extends DatabaseTest {
 
     @Test
     void orderGoesThroughDeliverySteps() throws Exception {
-        var placed = shop.placeOrder(online("0916000000", null, List.of(new CheckoutRequest.Line(OTHER_PRODUCT, 2))));
+        var placed = shop.placeOrder(online("0916000000", null, List.of(new CheckoutRequest.Line(OTHER_PRODUCT, 2))), null);
         int id = placed.orderId();
         assertEquals(new BigDecimal(25_000), placed.shippingFee());
         assertEquals(new BigDecimal(44_000 + 25_000), placed.finalAmount());
@@ -156,7 +156,7 @@ class SalesConcurrencyTest extends DatabaseTest {
     void cancellingAtAnyStepReturnsStockOnce() throws Exception {
         var line = List.of(new CheckoutRequest.Line(PRODUCT, 3));
         for (String step : List.of("PENDING", "CONFIRMED", "SHIPPING", "PAID")) {
-            int id = shop.placeOrder(online("0917000000", null, line)).orderId();
+            int id = shop.placeOrder(online("0917000000", null, line), null).orderId();
             orders.changeStatus(id, step, null, EMPLOYEE);
             assertEquals(17, stock(PRODUCT));
             together(6, i -> () -> orders.changeStatus(id, "CANCELLED", "thử", EMPLOYEE));
@@ -166,7 +166,7 @@ class SalesConcurrencyTest extends DatabaseTest {
 
     @Test
     void customerSeesShipmentAndProgress() throws Exception {
-        var placed = shop.placeOrder(online("0919000000", null, List.of(new CheckoutRequest.Line(PRODUCT, 1))));
+        var placed = shop.placeOrder(online("0919000000", null, List.of(new CheckoutRequest.Line(PRODUCT, 1))), null);
         int id = placed.orderId();
         assertNull(placed.shipment());
         assertThrows(ApiException.class, () -> shop.updateShipment(id, new Shipment("GHN", null, null, "javascript:alert(1)")));
@@ -185,7 +185,7 @@ class SalesConcurrencyTest extends DatabaseTest {
 
     @Test
     void largeOrderShipsFree() throws Exception {
-        var o = shop.placeOrder(online("0918000000", null, List.of(new CheckoutRequest.Line(PRODUCT, 2))));
+        var o = shop.placeOrder(online("0918000000", null, List.of(new CheckoutRequest.Line(PRODUCT, 2))), null);
         assertEquals(0, o.shippingFee().signum());
         assertEquals(new BigDecimal(840_000), o.finalAmount());
     }

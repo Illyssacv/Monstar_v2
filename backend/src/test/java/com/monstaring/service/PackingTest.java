@@ -152,7 +152,7 @@ class PackingTest extends DatabaseTest {
 
     private OnlineOrder place() throws Exception {
         return shop.placeOrder(new ShopOrderRequest("Khách Bí Mật", "0" + phone++, "1 Phố Vắng", "Giao sau 18h", "CASH", null,
-                List.of(new CheckoutRequest.Line(PRODUCT, 2), new CheckoutRequest.Line(OTHER_PRODUCT, 1)), null, null));
+                List.of(new CheckoutRequest.Line(PRODUCT, 2), new CheckoutRequest.Line(OTHER_PRODUCT, 1)), null, null), null);
     }
 
     private OnlineOrder confirm(OnlineOrder o) throws Exception {

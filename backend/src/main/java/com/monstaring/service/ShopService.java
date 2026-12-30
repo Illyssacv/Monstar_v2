@@ -19,6 +19,7 @@ import com.monstaring.model.Order;
 import com.monstaring.model.OrderItem;
 import com.monstaring.model.Shipment;
 import com.monstaring.model.ShippingPolicy;
+import com.monstaring.model.ShopAccount;
 import com.monstaring.model.ShopProduct;
 import com.monstaring.model.Voucher;
 
@@ -108,8 +109,10 @@ public class ShopService {
     /**
      * Đặt hàng trong một transaction: trừ kho để giữ hàng, tạo đơn PENDING, lưu thông tin giao hàng.
      * Client tự sinh mã theo dõi và gửi lại đúng mã đó khi thử lại, nên đơn đã tạo rồi thì trả về đơn cũ.
+     *
+     * @param account khách đang đăng nhập, null nếu là khách vãng lai
      */
-    public OnlineOrder placeOrder(ShopOrderRequest r) throws SQLException {
+    public OnlineOrder placeOrder(ShopOrderRequest r, ShopAccount account) throws SQLException {
         String name = Validate.maxLength(Validate.required(r.recipientName(), "Họ tên"), "Họ tên", 100);
         String phone = Validate.phone(r.phone(), true);
         String address = Validate.maxLength(Validate.required(r.address(), "Địa chỉ"), "Địa chỉ", 255);
@@ -140,7 +143,7 @@ public class ShopService {
                     new Discounts(discount, voucher == null ? null : voucher.id(), discount, 0, BigDecimal.ZERO), BigDecimal.ONE, total, payment, "PENDING", note);
             orderDao.insertItems(c, id, items);
             orderService.recordSale(c, id, items, employeeId);
-            dao.insert(c, id, token, name, phone, address);
+            dao.insert(c, id, token, name, phone, address, account == null ? null : account.id());
             dao.addHistory(c, id, "PENDING", null, employeeId);
             inbox.toRole(c, Role.CASHIER, "ORDER", "Đơn online mới " + code, Audit.vnd(total) + ", đang chờ xác nhận", "/online-orders");
             return null;

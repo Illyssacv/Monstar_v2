@@ -12,6 +12,7 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Types;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -33,15 +34,16 @@ public class OnlineOrderDao {
             WHERE o.deleted = FALSE
             """;
 
-    public void insert(Connection c, int orderId, String token, String recipientName, String phone, String address)
+    public void insert(Connection c, int orderId, String token, String recipientName, String phone, String address, Long accountId)
             throws SQLException {
-        String sql = "INSERT INTO online_orders (order_id, tracking_token, recipient_name, phone, address) VALUES (?, ?, ?, ?, ?)";
+        String sql = "INSERT INTO online_orders (order_id, tracking_token, recipient_name, phone, address, account_id) VALUES (?, ?, ?, ?, ?, ?)";
         try (PreparedStatement ps = c.prepareStatement(sql)) {
             ps.setInt(1, orderId);
             ps.setString(2, token);
             ps.setString(3, recipientName);
             ps.setString(4, phone);
             ps.setString(5, address);
+            ps.setObject(6, accountId, Types.BIGINT);
             ps.executeUpdate();
         }
     }

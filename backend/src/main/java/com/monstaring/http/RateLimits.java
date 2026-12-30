@@ -19,17 +19,20 @@ public class RateLimits {
     private final RateLimiter shopOrders;
     private final RateLimiter shopRequests;
     private final RateLimiter clientLogs;
+    private final RateLimiter shopCodes;
     private final Set<String> trustedProxies;
 
     public RateLimits(@Value("${rate-limit.login}") String login,
                       @Value("${rate-limit.shop-orders}") String shopOrders,
                       @Value("${rate-limit.shop}") String shop,
                       @Value("${rate-limit.client-logs}") String clientLogs,
+                      @Value("${rate-limit.shop-code-ip}") String shopCodes,
                       @Value("${rate-limit.trusted-proxies}") Set<String> trustedProxies) {
         this.failedLogins = RateLimiter.parse(login);
         this.shopOrders = RateLimiter.parse(shopOrders);
         this.shopRequests = RateLimiter.parse(shop);
         this.clientLogs = RateLimiter.parse(clientLogs);
+        this.shopCodes = RateLimiter.parse(shopCodes);
         this.trustedProxies = trustedProxies.stream().map(ClientIp::normalize).collect(Collectors.toSet());
     }
 
@@ -39,6 +42,11 @@ public class RateLimits {
 
     public void clientLog(HttpServletRequest request) {
         acquire(clientLogs, clientIp(request));
+    }
+
+    /** Mỗi mã đăng nhập là một email gửi đi, nên một máy không gửi được tới quá nhiều địa chỉ. */
+    public void shopCode(HttpServletRequest request) {
+        acquire(shopCodes, clientIp(request));
     }
 
     @FunctionalInterface

@@ -1,8 +1,10 @@
-import { Link, useSearchParams } from 'react-router'
+import { useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router'
 import { ArrowDown, ArrowRight, PackageOpen, PhoneCall, ShoppingCart, Truck } from 'lucide-react'
 import { HeroCat } from '../components/HeroCat'
-import { ProductImage } from '../components/ProductImage'
-import { QuantityPicker } from '../components/QuantityPicker'
+import { ProductCard } from '../components/ProductCard'
+import { useAccount } from '../lib/account'
+import { api } from '../lib/api'
 import { fold, money } from '../lib/format'
 import { useShop } from '../lib/shop'
 
@@ -17,6 +19,17 @@ export default function HomePage() {
   const [params, setParams] = useSearchParams()
   const q = params.get('q') ?? ''
   const categoryId = Number(params.get('category')) || null
+
+  const accountId = useAccount().account?.id
+  const [boughtIds, setBoughtIds] = useState<{ accountId: number; ids: number[] } | null>(null)
+  useEffect(() => {
+    if (accountId) api.get<number[]>('/shop/account/products').then((ids) => setBoughtIds({ accountId, ids }), () => undefined)
+  }, [accountId])
+  // Món khách từng mua còn bán; đang tìm hoặc lọc thì không chen vào kết quả
+  const bought =
+    boughtIds && boughtIds.accountId === accountId && !categoryId
+      ? boughtIds.ids.flatMap((id) => products?.find((p) => p.id === id && p.available > 0) ?? []).slice(0, 4)
+      : []
 
   const words = fold(q).split(/\s+/).filter(Boolean)
   const found = products
@@ -79,6 +92,16 @@ export default function HomePage() {
               </div>
             </section>
           )}
+          {bought.length > 0 && (
+            <section>
+              <h2 className="row-title">Mua lại</h2>
+              <ul className="grid">
+                {bought.map((p) => (
+                  <ProductCard key={p.id} product={p} />
+                ))}
+              </ul>
+            </section>
+          )}
         </>
       )}
 
@@ -106,24 +129,7 @@ export default function HomePage() {
       )}
       <ul className="grid">
         {found?.map((p) => (
-          <li key={p.id} className={`product ${p.available === 0 ? 'is-out' : ''}`}>
-            <ProductImage product={p} badge />
-            <div className="product-info">
-              <small>
-                {p.categoryName} • {p.unit}
-              </small>
-              <h3>
-                <Link to={`/products/${p.id}`}>{p.name}</Link>
-              </h3>
-              <div className="product-row">
-                <span className="price">
-                  {p.originalPrice !== null && <s>{money(p.originalPrice)}</s>}
-                  {money(p.price)}
-                </span>
-                <QuantityPicker product={p} />
-              </div>
-            </div>
-          </li>
+          <ProductCard key={p.id} product={p} />
         ))}
       </ul>
 
