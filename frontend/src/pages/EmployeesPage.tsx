@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Plus } from 'lucide-react'
 import { api, errorMessage } from '../api/client'
-import type { Employee, EmployeeStatus, Role } from '../api/types'
+import type { Department, Employee, EmployeeStatus, Role } from '../api/types'
 import { useApi } from '../api/useApi'
 import { ROLE_LABELS } from '../auth/roles'
 import { DataTable } from '../components/DataTable'
@@ -9,7 +9,7 @@ import { FormDialog } from '../components/Dialog'
 import { useFeedback } from '../components/FeedbackContext'
 import { Badge, Field, LoadError, PageHeader, RowActions } from '../components/ui'
 import { trimToNull } from '../lib/format'
-import { EMPLOYEE_STATUS } from '../lib/labels'
+import { DEPARTMENT_LABELS, DEPARTMENTS, EMPLOYEE_STATUS } from '../lib/labels'
 
 interface FormFields {
   fullName: string
@@ -21,6 +21,8 @@ interface FormFields {
   status?: EmployeeStatus // chỉ có khi sửa
 }
 
+type Checked = Partial<Record<Department, string>> // ô không tích thì không có trong form
+
 /** UC-04 Quản lý nhân viên & tài khoản (Manager). */
 export default function EmployeesPage() {
   const feedback = useFeedback()
@@ -28,7 +30,7 @@ export default function EmployeesPage() {
   const [editing, setEditing] = useState<Partial<Employee> | null>(null)
   const employees = useApi<Employee[]>(showAll ? '/employees?all=true' : '/employees')
 
-  async function save(values: FormFields) {
+  async function save(values: FormFields & Checked) {
     const body = {
       fullName: values.fullName.trim(),
       username: values.username.trim(),
@@ -37,6 +39,7 @@ export default function EmployeesPage() {
       phone: trimToNull(values.phone),
       email: trimToNull(values.email),
       status: values.status ?? 'ACTIVE',
+      departments: DEPARTMENTS.filter((d) => values[d]),
     }
     const saved = editing?.id
       ? await api.put<Employee>(`/employees/${editing.id}`, body)
@@ -85,6 +88,7 @@ export default function EmployeesPage() {
           { header: 'Họ tên', cell: (e) => <span className="strong">{e.fullName}</span> },
           { header: 'Tài khoản', cell: (e) => e.username },
           { header: 'Vai trò', cell: (e) => ROLE_LABELS[e.role] },
+          { header: 'Bộ phận', cell: (e) => e.departments.map((d) => DEPARTMENT_LABELS[d]).join(', ') || null },
           { header: 'SĐT', cell: (e) => e.phone, nowrap: true },
           { header: 'Email', cell: (e) => e.email },
           { header: 'Trạng thái', cell: (e) => <Badge of={EMPLOYEE_STATUS[e.status]} /> },
@@ -132,7 +136,7 @@ export default function EmployeesPage() {
               required={!editing.id}
             />
           </Field>
-          <Field label="Vai trò">
+          <Field label="Vai trò" hint="Quyền dùng các màn hình">
             <select name="role" defaultValue={editing.role ?? 'ASSISTANT'}>
               {Object.entries(ROLE_LABELS).map(([value, label]) => (
                 <option key={value} value={value}>
@@ -141,6 +145,15 @@ export default function EmployeesPage() {
               ))}
             </select>
           </Field>
+          <fieldset className="field field-wide checks">
+            <legend>Bộ phận</legend>
+            {DEPARTMENTS.map((d) => (
+              <label key={d} className="check">
+                <input name={d} type="checkbox" defaultChecked={editing.departments?.includes(d)} />
+                {DEPARTMENT_LABELS[d]}
+              </label>
+            ))}
+          </fieldset>
           <Field label="Số điện thoại">
             <input name="phone" type="tel" defaultValue={editing.phone ?? ''} />
           </Field>

@@ -4,6 +4,7 @@ import com.monstaring.dao.EmployeeDao;
 import com.monstaring.db.Database;
 import com.monstaring.dto.EmployeeRequest;
 import com.monstaring.http.ApiException;
+import com.monstaring.model.Department;
 import com.monstaring.model.Employee;
 import com.monstaring.model.Role;
 import com.monstaring.security.PasswordHasher;
@@ -17,6 +18,7 @@ import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.stream.Collectors;
 
 /** UC-04 Staff Management (Manager). */
 @Service
@@ -53,7 +55,7 @@ public class EmployeeService {
 
         int id = db.tx(c -> {
             int newId = dao.insert(c, fullName, username, PasswordHasher.hash(password), r.role(),
-                    phone, email);
+                    phone, email, clean(r.departments(), List.of()));
             audit.record(c, "Thêm nhân viên", username, "vai trò " + r.role().label());
             return newId;
         });
@@ -73,18 +75,21 @@ public class EmployeeService {
         if (newPassword != null) PasswordRules.check(newPassword, old.username());
         String email = Validate.email(r.email());
 
+        List<Department> departments = clean(r.departments(), old.departments());
+
         List<String> changes = new ArrayList<>();
         if (r.role() != old.role()) changes.add("vai trò " + old.role().label() + " → " + r.role().label());
         if (!status.equals(old.status())) changes.add("INACTIVE".equals(status) ? "khóa tài khoản" : "mở khóa tài khoản");
         if (newPassword != null) changes.add("đặt lại mật khẩu");
         if (!Objects.equals(email, old.email())) changes.add("đổi email nhận mã vào ca");
+        if (!departments.equals(old.departments())) changes.add("bộ phận " + labels(old.departments()) + " → " + labels(departments));
         if (!fullName.equals(old.fullName())) changes.add("họ tên " + old.fullName() + " → " + fullName);
 
         db.tx(c -> {
             dao.update(c, id, fullName, r.role(), Validate.phone(r.phone(), false),
                     email, status,
                     newPassword == null ? null : PasswordHasher.hash(newPassword),
-                    id != current.employeeId());    // quản lý đặt hộ thì chỉ là mật khẩu tạm
+                    id != current.employeeId(), departments);    // quản lý đặt hộ thì chỉ là mật khẩu tạm
             if (!changes.isEmpty()) audit.record(c, "Sửa nhân viên", old.username(), String.join(", ", changes));
             return null;
         });
@@ -93,6 +98,15 @@ public class EmployeeService {
             sessions.removeByEmployeeExcept(id, current.token());
         }
         return get(id);
+    }
+
+    /** Bỏ trùng và xếp theo thứ tự cố định; null là giữ {@code current}. */
+    private static List<Department> clean(List<Department> departments, List<Department> current) {
+        return departments == null ? current : departments.stream().filter(Objects::nonNull).distinct().sorted().toList();
+    }
+
+    private static String labels(List<Department> departments) {
+        return departments.isEmpty() ? "chưa có" : departments.stream().map(Department::label).collect(Collectors.joining(", "));
     }
 
     public void deactivate(int id, int currentEmployeeId) throws SQLException {

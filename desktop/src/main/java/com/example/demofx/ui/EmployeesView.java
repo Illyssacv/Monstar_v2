@@ -5,19 +5,23 @@ import com.example.demofx.api.FxAsync;
 import com.example.demofx.api.SessionContext;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.monstaring.dto.EmployeeRequest;
+import com.monstaring.model.Department;
 import com.monstaring.model.Employee;
 import com.monstaring.model.Role;
 import javafx.collections.FXCollections;
 import javafx.geometry.Pos;
 import javafx.scene.control.*;
+import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 import javafx.util.StringConverter;
 
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 /**
  * UC-04 Quản lý nhân viên (Manager).
@@ -35,6 +39,7 @@ public class EmployeesView extends VBox {
     private final TextField fullNameField = new TextField();
     private final TextField usernameField = new TextField();
     private final PasswordField passwordField = new PasswordField();
+    private final Map<Department, CheckBox> departmentChecks = new EnumMap<>(Department.class);
     private final ComboBox<Role> roleCombo = new ComboBox<>();
     private final TextField phoneField = new TextField();
     private final TextField emailField = new TextField();
@@ -103,6 +108,13 @@ public class EmployeesView extends VBox {
         grid.add(UiHelper.field("Số điện thoại", phoneField), 1, 1);
         grid.add(UiHelper.field("Email (nhận thêm mã vào ca)", emailField), 2, 1);
         grid.add(statusBox, 0, 2);
+        FlowPane departments = new FlowPane(14, 8);
+        for (Department d : Department.values()) {
+            CheckBox box = new CheckBox(d.label());
+            departmentChecks.put(d, box);
+            departments.getChildren().add(box);
+        }
+        grid.add(new VBox(4, new Label("Bộ phận"), departments), 1, 2, 2, 1);
 
         Button saveBtn = UiHelper.primaryBtn("Lưu");
         saveBtn.setOnAction(e -> save());
@@ -118,6 +130,7 @@ public class EmployeesView extends VBox {
         table.getColumns().add(UiHelper.textCol("Họ tên", Employee::fullName, 180));
         table.getColumns().add(UiHelper.textCol("Tài khoản", Employee::username, 130));
         table.getColumns().add(UiHelper.textCol("Vai trò", e -> SessionContext.roleLabel(e.role()), 110));
+        table.getColumns().add(UiHelper.textCol("Bộ phận", e -> e.departments().stream().map(Department::label).collect(Collectors.joining(", ")), 180));
         table.getColumns().add(UiHelper.textCol("SĐT", Employee::phone, 120));
 
         TableColumn<Employee, String> statusCol = new TableColumn<>("Trạng thái");
@@ -169,6 +182,7 @@ public class EmployeesView extends VBox {
     private void openForm(Employee e) {
         UiHelper.hideBanner(banner);
         this.editing = e;
+        departmentChecks.forEach((d, box) -> box.setSelected(e != null && e.departments().contains(d)));
         if (e == null) {
             formTitle.setText("Thêm nhân viên");
             fullNameField.clear();
@@ -213,7 +227,8 @@ public class EmployeesView extends VBox {
                 roleCombo.getValue(),
                 phoneField.getText().trim().isEmpty() ? null : phoneField.getText().trim(),
                 emailField.getText().trim().isEmpty() ? null : emailField.getText().trim(),
-                editing == null ? "ACTIVE" : statusCombo.getValue()
+                editing == null ? "ACTIVE" : statusCombo.getValue(),
+                departmentChecks.entrySet().stream().filter(d -> d.getValue().isSelected()).map(Map.Entry::getKey).toList()
         );
         FxAsync.run(
                 () -> editing == null

@@ -97,11 +97,15 @@ export interface Voucher {
   used: number
 }
 
+/** Bộ phận: lo việc gì, không cấp thêm quyền. */
+export type Department = 'SALES' | 'ONLINE' | 'PACKING' | 'STOCK' | 'DELIVERY'
+
 export interface Employee {
   id: number
   fullName: string
   username: string
   role: Role
+  departments: Department[]
   phone: string | null
   email: string | null
   status: EmployeeStatus
@@ -329,7 +333,7 @@ export interface StaffToday {
   checkOut: string | null
 }
 
-export type InboxKind = 'ORDER' | 'LEAVE' | 'SCHEDULE' | 'ATTENDANCE' | 'CASH' | 'REPORT' | 'NOTICE'
+export type InboxKind = 'ORDER' | 'LEAVE' | 'SCHEDULE' | 'ATTENDANCE' | 'CASH' | 'REPORT' | 'NOTICE' | 'PACKING' | 'STOCK'
 
 export interface InboxMessage {
   id: number

@@ -10,6 +10,7 @@ import com.monstaring.db.Database;
 import com.monstaring.live.LiveUpdates;
 import com.monstaring.live.LiveUpdates.Topic;
 import com.monstaring.log.Log;
+import com.monstaring.model.Department;
 import com.monstaring.model.Role;
 import com.monstaring.model.Timesheet;
 
@@ -29,8 +30,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 /**
- * Sáng nào cũng gửi quản lý báo cáo của ngày hôm trước. Kiểm tra định kỳ thay vì hẹn đúng giờ, nên máy chủ tắt lúc sáng
- * thì bật lên vẫn gửi; mỗi quản lý chỉ nhận một lần cho mỗi ngày.
+ * Sáng nào cũng gửi quản lý báo cáo của ngày hôm trước, và gửi bộ phận kiểm kho hàng cần xem. Kiểm tra định kỳ thay vì hẹn đúng giờ, nên máy chủ tắt lúc sáng
+ * thì bật lên vẫn gửi; mỗi người chỉ nhận một lần cho mỗi ngày.
  */
 @Component
 public class DailyReport {
@@ -70,6 +71,7 @@ public class DailyReport {
         if (now.getHour() < FROM_HOUR) return;
         try {
             send(now.toLocalDate().minusDays(1));
+            sendStockList(now.toLocalDate());
             inbox.deleteOld();
         } catch (Exception e) {
             log.warn("Chưa gửi được báo cáo ngày, sẽ thử lại sau", e);
@@ -84,6 +86,20 @@ public class DailyReport {
             live.publish(Topic.INBOX);
             log.info("Đã gửi báo cáo ngày {} cho {} quản lý", day, sent);
         }
+        return sent;
+    }
+
+    /** Danh sách hàng cần xem cho bộ phận kiểm kho, không có gì thì không gửi. */
+    int sendStockList(LocalDate day) throws SQLException {
+        int sent = db.run(c -> {
+            List<String> lines = new ArrayList<>();
+            productDao.findLowStock(c).forEach(p -> lines.add("Sắp hết: " + p.name() + ", còn " + p.sellableQuantity() + " " + p.unit()));
+            batchDao.findExpiring(c, EXPIRY_DAYS).forEach(b -> lines.add((b.expiresOn().isBefore(day) ? "Đã hết hạn: " : "Sắp hết hạn: ")
+                    + b.productName() + ", " + b.remaining() + " " + b.unit() + ", hạn " + DATE.format(b.expiresOn())));
+            if (lines.isEmpty()) return 0;
+            return inboxDao.insertForDepartment(c, Department.STOCK, "STOCK", "Kiểm kho ngày " + DATE.format(day), Audit.cut(String.join("\n", lines), 1000), "/inventory", "STOCK:" + day);
+        });
+        if (sent > 0) live.publish(Topic.INBOX);
         return sent;
     }
 

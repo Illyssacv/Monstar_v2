@@ -1,18 +1,14 @@
 import { useRef, useState } from 'react'
 import { api, newRequestId } from '../../api/client'
-import type { StaffToday } from '../../api/types'
-import { useApi } from '../../api/useApi'
-import { useAuth } from '../../auth/AuthContext'
 import { trimToNull } from '../../lib/format'
 import { FormDialog } from '../Dialog'
 import { useFeedback } from '../FeedbackContext'
-import { Field, LoadError } from '../ui'
+import { Field } from '../ui'
+import { RecipientPicker } from './RecipientPicker'
 
 /** Quản lý viết thông báo cho mọi nhân viên hoặc vài người. */
 export function NoticeDialog({ onClose }: { onClose: () => void }) {
-  const me = useAuth().user?.employeeId
   const feedback = useFeedback()
-  const staff = useApi<StaffToday[]>('/attendance/today')
   const [everyone, setEveryone] = useState(true)
   const [picked, setPicked] = useState<number[]>([])
   const attempt = useRef<{ content: string; requestId: string } | null>(null) // lần gửi chưa rõ kết quả
@@ -40,22 +36,7 @@ export function NoticeDialog({ onClose }: { onClose: () => void }) {
           <input type="checkbox" checked={everyone} onChange={(e) => setEveryone(e.target.checked)} />
           Tất cả nhân viên
         </label>
-        <LoadError of={staff} />
-        {!everyone &&
-          staff.data
-            ?.filter((s) => s.employeeId !== me)
-            .map((s) => (
-              <label key={s.employeeId} className="check">
-                <input
-                  type="checkbox"
-                  checked={picked.includes(s.employeeId)}
-                  onChange={(e) =>
-                    setPicked((ids) => (e.target.checked ? [...ids, s.employeeId] : ids.filter((id) => id !== s.employeeId)))
-                  }
-                />
-                {s.fullName}
-              </label>
-            ))}
+        {!everyone && <RecipientPicker picked={picked} onChange={setPicked} />}
       </fieldset>
     </FormDialog>
   )

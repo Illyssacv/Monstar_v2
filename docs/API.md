@@ -340,7 +340,7 @@ Khách trả về có thêm `loyaltyPoints`, `totalSpent` (tiền hàng đã th�
 | `GET` | `/api/employees` | `MANAGER` | Danh sách nhân viên (`?q=&all=true` để hiện cả tài khoản `INACTIVE`) |
 | `GET` | `/api/employees/{id}` | `MANAGER` | Chi tiết nhân viên |
 | `POST` | `/api/employees` | `MANAGER` | Tạo tài khoản nhân viên (`201 Created`) |
-| `PUT` | `/api/employees/{id}` | `MANAGER` | Cập nhật (`password` để trống = giữ nguyên). Đổi vai trò, mật khẩu hoặc khóa thì nhân viên đó bị đăng xuất. Tự khóa / tự hạ quyền chính mình trả `400` |
+| `PUT` | `/api/employees/{id}` | `MANAGER` | Cập nhật (`password` để trống, `departments` là `null` = giữ nguyên). Đổi vai trò, mật khẩu hoặc khóa thì nhân viên đó bị đăng xuất. Tự khóa / tự hạ quyền chính mình trả `400` |
 | `DELETE` | `/api/employees/{id}` | `MANAGER` | Khóa tài khoản (`status = INACTIVE`) và thu hồi session (`204 No Content`) |
 
 - **Request body (`POST` / `PUT`):**
@@ -350,6 +350,7 @@ Khách trả về có thêm `loyaltyPoints`, `totalSpent` (tiền hàng đã th�
     "username": "staff02",
     "password": "secret",
     "role": "CASHIER",
+    "departments": ["SALES", "PACKING"],
     "phone": "0901234567",
     "email": "staff02@monstaring.vn",
     "status": "ACTIVE"

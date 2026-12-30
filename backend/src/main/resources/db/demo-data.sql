@@ -29,6 +29,9 @@ INSERT INTO customers (full_name, phone, email, address, loyalty_points) VALUES
 ('Lê Văn Hùng',    '0987654321', NULL,                 'Cầu Giấy, Hà Nội', 40),
 ('Phạm Ngọc Anh',  '0934567890', 'ngocanh@gmail.com',  'Thanh Xuân, Hà Nội', 0);
 
+UPDATE employees SET departments = '{SALES,ONLINE}' WHERE username = 'cashier01';
+UPDATE employees SET departments = '{PACKING,STOCK}' WHERE username = 'assistant01';
+
 INSERT INTO schedules (employee_id, shift_type_id, work_date)
 SELECT e.id, s.id, CURRENT_DATE + d.day
 FROM (VALUES ('cashier01', 'Ca sáng', 0), ('assistant01', 'Ca chiều', 0), ('cashier01', 'Ca chiều', 1)) AS d(username, shift, day)

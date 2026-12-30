@@ -1751,10 +1751,15 @@ components:
         fullName: { type: string }
         username: { type: string }
         role: { $ref: '#/components/schemas/Role' }
+        departments: { type: array, items: { $ref: '#/components/schemas/Department' } }
         phone: { type: string, nullable: true }
         email: { type: string, nullable: true }
         status: { type: string, enum: [ACTIVE, INACTIVE] }
         createdAt: { type: string, format: date-time }
+    Department:
+      type: string
+      enum: [SALES, ONLINE, PACKING, STOCK, DELIVERY]
+      description: Bán hàng, Đơn online, Đóng gói, Kiểm kho, Giao hàng. Không cấp thêm quyền
     EmployeeRequest:
       type: object
       required: [fullName, username, role]
@@ -1763,6 +1768,7 @@ components:
         username: { type: string }
         password: { type: string, format: password, description: Bắt buộc khi thêm; để trống khi sửa = giữ nguyên }
         role: { $ref: '#/components/schemas/Role' }
+        departments: { type: array, nullable: true, items: { $ref: '#/components/schemas/Department' }, description: null khi sửa = giữ nguyên }
         phone: { type: string, nullable: true }
         email: { type: string, nullable: true }
         status: { type: string, enum: [ACTIVE, INACTIVE], default: ACTIVE }
@@ -1833,7 +1839,7 @@ components:
             type: object
             properties:
               id: { type: integer, format: int64 }
-              kind: { type: string, enum: [ORDER, LEAVE, SCHEDULE, ATTENDANCE, CASH, REPORT, NOTICE] }
+              kind: { type: string, enum: [ORDER, LEAVE, SCHEDULE, ATTENDANCE, CASH, REPORT, NOTICE, PACKING, STOCK] }
               title: { type: string }
               body: { type: string, nullable: true }
               link: { type: string, nullable: true, description: Đường dẫn trên web nhân viên }

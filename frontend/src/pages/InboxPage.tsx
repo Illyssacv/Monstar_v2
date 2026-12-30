@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router'
-import { Banknote, CalendarDays, ChartColumn, Clock, Globe, Megaphone, Plane, type LucideIcon } from 'lucide-react'
+import { Banknote, CalendarDays, ChartColumn, Clock, Globe, Megaphone, PackageCheck, Plane, Warehouse, type LucideIcon } from 'lucide-react'
 import { api, errorMessage } from '../api/client'
 import { refresh } from '../api/live'
 import type { Inbox, InboxKind, InboxMessage } from '../api/types'
@@ -19,6 +19,8 @@ const ICONS: Record<InboxKind, LucideIcon> = {
   CASH: Banknote,
   REPORT: ChartColumn,
   NOTICE: Megaphone,
+  PACKING: PackageCheck,
+  STOCK: Warehouse,
 }
 
 /** Hộp thư riêng của người đang đăng nhập: mã vào ca, hoạt động mới, báo cáo ngày và thông báo của quản lý. */

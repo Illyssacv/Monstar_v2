@@ -2,12 +2,16 @@ package com.monstaring.service;
 
 import com.monstaring.dao.AuditDao;
 import com.monstaring.dto.AttendanceRequest;
+import com.monstaring.dto.CheckoutRequest;
+import com.monstaring.dto.EmployeeRequest;
 import com.monstaring.dto.LeaveDecision;
 import com.monstaring.dto.LeaveRequest;
 import com.monstaring.dto.NoticeRequest;
 import com.monstaring.dto.PunchRequest;
 import com.monstaring.dto.ScheduleRequest;
+import com.monstaring.dto.ShopOrderRequest;
 import com.monstaring.http.ApiException;
+import com.monstaring.model.Department;
 import com.monstaring.model.Employee;
 import com.monstaring.model.Inbox;
 import com.monstaring.model.Leave;
@@ -70,6 +74,9 @@ class StaffTest extends DatabaseTest {
     @Autowired ScheduleService schedules;
     @Autowired TimesheetService timesheets;
     @Autowired InboxService inbox;
+    @Autowired EmployeeService employees;
+    @Autowired ShopService shop;
+    @Autowired OrderService orders;
     @Autowired DailyReport report;
     @Autowired FakeSender email;
     @Autowired AuditDao audit;
@@ -245,6 +252,54 @@ class StaffTest extends DatabaseTest {
             for (var f : pool.invokeAll(work)) assertEquals(2, f.get());
         }
         assertEquals(2, count("inbox_messages"));
+    }
+
+    // ---------- Bộ phận ----------
+
+    @Test
+    void confirmedOrderGoesToPackingWithoutCustomerData() throws Exception {
+        var placed = shop.placeOrder(new ShopOrderRequest("Khách Bí Mật", "0977123456", "1 Phố Vắng", null, "CASH", null,
+                List.of(new CheckoutRequest.Line(PRODUCT, 2)), null, null));
+        assertEquals(List.of(), kinds(ASSISTANT, Role.ASSISTANT), "chưa xác nhận thì chưa đóng gói");
+        orders.changeStatus(placed.orderId(), "CONFIRMED", null, CASHIER);
+        var m = inboxOf(ASSISTANT, Role.ASSISTANT).messages().getFirst();
+        assertEquals("PACKING", m.kind());
+        assertTrue(m.body().startsWith("2 × ") && !m.body().contains("null"), m.body());
+        assertFalse((m.title() + m.body()).contains("Bí Mật") || m.body().contains("0977123456"));
+        orders.changeStatus(placed.orderId(), "CANCELLED", null, CASHIER);
+        assertTrue(inboxOf(ASSISTANT, Role.ASSISTANT).messages().getFirst().title().contains("ngừng đóng gói"));
+        assertFalse(kinds(CASHIER, Role.CASHIER).contains("PACKING"));
+    }
+
+    @Test
+    void stockListGoesToStockDepartmentOnce() throws Exception {
+        assertEquals(0, report.sendStockList(LocalDate.now()), "không có gì cần xem thì không gửi");
+        int before = number("SELECT low_stock_at FROM products WHERE id = 1");
+        execute("UPDATE products SET low_stock_at = 1000 WHERE id = 1");
+        try {
+            assertEquals(1, report.sendStockList(LocalDate.now()));
+            assertEquals(0, report.sendStockList(LocalDate.now()));
+            assertTrue(inboxOf(ASSISTANT, Role.ASSISTANT).messages().getFirst().body().contains("Sắp hết: "));
+        } finally {
+            execute("UPDATE products SET low_stock_at = " + before + " WHERE id = 1");
+        }
+    }
+
+    @Test
+    void departmentsAreSavedKeptAndLogged() throws Exception {
+        var manager = new Session("t", MANAGER, "manager01", "QL", Role.MANAGER, false);
+        Employee e = employees.get(CASHIER);
+        var edited = employees.update(CASHIER, request(e, List.of(Department.STOCK, Department.SALES, Department.STOCK)), manager);
+        assertEquals(List.of(Department.SALES, Department.STOCK), edited.departments());
+        assertEquals(edited.departments(), employees.update(CASHIER, request(e, null), manager).departments(), "app cũ không gửi thì giữ nguyên");
+        assertEquals(List.of(), employees.update(CASHIER, request(e, List.of()), manager).departments());
+        assertTrue(db.run(c -> audit.search(c, LocalDate.now(), LocalDate.now(), "bộ phận")).getFirst().detail().contains("Bán hàng, Kiểm kho → chưa có"));
+        assertThrows(Exception.class, () -> execute("UPDATE employees SET departments = '{BOSS}' WHERE id = 3"));
+        employees.update(CASHIER, request(e, e.departments()), manager);
+    }
+
+    private static EmployeeRequest request(Employee e, List<Department> departments) {
+        return new EmployeeRequest(e.fullName(), e.username(), null, e.role(), e.phone(), e.email(), e.status(), departments);
     }
 
     @Test

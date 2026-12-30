@@ -7,6 +7,7 @@ import com.monstaring.http.ApiException;
 import com.monstaring.live.LiveUpdates;
 import com.monstaring.live.LiveUpdates.Topic;
 import com.monstaring.log.Log;
+import com.monstaring.model.Department;
 import com.monstaring.model.Inbox;
 import com.monstaring.model.Role;
 import com.monstaring.security.Session;
@@ -45,6 +46,10 @@ public class InboxService {
     /** Gửi mọi nhân viên đang làm có quyền {@code minRole} trở lên. */
     void toRole(Connection c, Role minRole, String kind, String title, String body, String link) throws SQLException {
         dao.insert(c, null, minRole, kind, title, body, link, null);
+    }
+
+    void toDepartment(Connection c, Department department, String kind, String title, String body, String link) throws SQLException {
+        dao.insertForDepartment(c, department, kind, title, Audit.cut(body, 1000), link, null);
     }
 
     void toEmployee(Connection c, int employeeId, String kind, String title, String body, String link) throws SQLException {

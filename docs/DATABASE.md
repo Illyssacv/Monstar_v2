@@ -287,7 +287,7 @@ erDiagram
 
 | Bảng | Nội dung |
 |---|---|
-| `employees` | Nhân viên và tài khoản. `email` là nơi nhận thêm mã vào ca. `online-shop` là tài khoản hệ thống đứng tên đơn online |
+| `employees` | Nhân viên và tài khoản. `email` là nơi nhận thêm mã vào ca. `role` là quyền, `departments` là các bộ phận. `online-shop` là tài khoản hệ thống đứng tên đơn online |
 | `shift_types` | Các loại ca |
 | `schedules` | Lịch phân ca |
 | `attendance` | Giờ vào, ra, mỗi người một dòng mỗi ngày. `edited_by`, `edit_reason` là lần sửa gần nhất của quản lý |
@@ -312,6 +312,7 @@ erDiagram
         varchar(50) username UK
         varchar(255) password_hash
         varchar(20) role
+        varchar(20)[] departments
         varchar(15) phone UK
         varchar(100) email
         varchar(10) status

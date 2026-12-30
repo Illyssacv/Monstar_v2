@@ -6,7 +6,7 @@ CREATE TABLE inbox_messages (
     employee_id  INTEGER       NOT NULL REFERENCES employees(id),
     -- Quyền tối thiểu để đọc: nhân viên bị hạ quyền thì không còn thấy thư cũ của quyền cao hơn
     min_role     VARCHAR(20)   NOT NULL CHECK (min_role IN ('MANAGER', 'CASHIER', 'ASSISTANT')),
-    kind         VARCHAR(20)   NOT NULL CHECK (kind IN ('ORDER', 'LEAVE', 'SCHEDULE', 'ATTENDANCE', 'CASH', 'REPORT', 'NOTICE')),
+    kind         VARCHAR(20)   NOT NULL CHECK (kind IN ('ORDER', 'LEAVE', 'SCHEDULE', 'ATTENDANCE', 'CASH', 'REPORT', 'NOTICE', 'PACKING', 'STOCK')),
     title        VARCHAR(150)  NOT NULL,
     body         VARCHAR(1000),
     link         VARCHAR(100),                 -- màn hình liên quan trên web nhân viên

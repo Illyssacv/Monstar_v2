@@ -1,5 +1,6 @@
 package com.monstaring.dao;
 
+import com.monstaring.model.Department;
 import com.monstaring.model.Inbox.Message;
 import com.monstaring.model.Role;
 
@@ -32,6 +33,25 @@ public class InboxDao {
             for (int i = 0; i < text.length; i++) ps.setString(i + 1, text[i]);
             ps.setArray(7, c.createArrayOf("varchar", Arrays.stream(Role.values()).filter(r -> r.atLeast(minRole)).map(Role::name).toArray()));
             if (employeeId != null) ps.setInt(8, employeeId);
+            return ps.executeUpdate();
+        }
+    }
+
+    /**
+     * Gửi mọi người đang làm trong một bộ phận.
+     *
+     * @param sourceKey null, hoặc khóa để mỗi người chỉ nhận một lần
+     * @return số người nhận được
+     */
+    public int insertForDepartment(Connection c, Department department, String kind, String title, String body, String link, String sourceKey) throws SQLException {
+        String sql = """
+                INSERT INTO inbox_messages (employee_id, min_role, kind, title, body, link, source_key)
+                SELECT id, 'ASSISTANT', ?, ?, ?, ?, ? FROM employees
+                WHERE status = 'ACTIVE' AND ? = ANY(departments) ORDER BY id ON CONFLICT (employee_id, source_key) DO NOTHING
+                """;
+        try (PreparedStatement ps = c.prepareStatement(sql)) {
+            String[] text = {kind, title, body, link, sourceKey, department.name()};
+            for (int i = 0; i < text.length; i++) ps.setString(i + 1, text[i]);
             return ps.executeUpdate();
         }
     }
