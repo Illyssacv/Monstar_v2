@@ -260,8 +260,7 @@ public class AppointmentService {
     }
 
     public boolean roomFree(LocalDate from, LocalDate to) throws SQLException {
-        int nights = nights(from, to);
-        if (nights > MAX_NIGHTS) throw ApiException.badRequest("Mỗi lần ở tối đa " + MAX_NIGHTS + " đêm");
+        nights(from, to);
         return db.run(c -> {
             Set<Integer> busy = dao.findBusy(c, true, at(from, CHECK_IN), at(to, CHECK_OUT), 0);
             return serviceDao.findRooms(c).stream().anyMatch(x -> !busy.contains(x.id()));
@@ -335,7 +334,6 @@ public class AppointmentService {
         Integer employeeId = null, roomId = null;
         if (hotel) {
             quantity = nights(date, Validate.required(r.endDate(), "Ngày trả"));
-            if (quantity > MAX_NIGHTS) throw ApiException.badRequest("Mỗi lần ở tối đa " + MAX_NIGHTS + " đêm");
             from = at(date, CHECK_IN);
             to = at(r.endDate(), CHECK_OUT);
             if (byCustomer && from.isBefore(OffsetDateTime.now().plusHours(LEAD_HOURS))) throw tooSoon();
@@ -464,9 +462,10 @@ public class AppointmentService {
     private static OffsetDateTime startOf(LocalDate date) { return at(date, LocalTime.MIN); }
 
     private static int nights(LocalDate from, LocalDate to) {
-        int nights = Math.toIntExact(ChronoUnit.DAYS.between(from, to));
+        long nights = ChronoUnit.DAYS.between(from, to);
         if (nights < 1) throw ApiException.badRequest("Ngày trả phải sau ngày nhận");
-        return nights;
+        if (nights > MAX_NIGHTS) throw ApiException.badRequest("Mỗi lần ở tối đa " + MAX_NIGHTS + " đêm");
+        return (int) nights;
     }
 
     private static String key(String who, String requestId) {

@@ -179,6 +179,8 @@ class PetServicesTest extends DatabaseTest {
         assertEquals(409, status(() -> catalog.deleteRoom(next.roomId())));
         assertEquals(400, status(() -> appointments.create(stay(LU, DAY, 0), CASHIER)));
         assertEquals(400, status(() -> appointments.create(stay(LU, DAY, 61), CASHIER)));
+        assertEquals(400, status(() -> appointments.roomFree(DAY, DAY.plusDays(61))));
+        assertEquals(400, status(() -> appointments.roomFree(DAY, java.time.LocalDate.MAX)), "ngày quá xa thì từ chối, không lỗi máy chủ");
     }
 
     // ---------- Người làm ----------
