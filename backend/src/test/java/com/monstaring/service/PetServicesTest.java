@@ -51,7 +51,7 @@ class PetServicesTest extends DatabaseTest {
         final List<String> sent = new CopyOnWriteArrayList<>();
         boolean broken;
 
-        FakeMailer() { super("", 587, "", "", "", true, "Mon Staring"); }
+        FakeMailer() { super("", 587, "", "", "", true, "", "", "Mon Staring"); }
 
         @Override public boolean configured() { return true; }
         @Override public void send(String to, String subject, String text) throws Exception {

@@ -46,6 +46,7 @@ Hai web ở Vercel, backend và PostgreSQL ở Railway. Chỉ để demo: không
    | `DEMO_DATA` | `true` |
    | `TZ` | `Asia/Ho_Chi_Minh` |
    | `JAVA_TOOL_OPTIONS` | `-Xmx384m` |
+   | `MAIL_BREVO_KEY`, `MAIL_FROM` | Khóa API của Brevo và địa chỉ người gửi đã xác minh ở đó. Railway chỉ mở SMTP từ gói Pro |
    | `CORS_ALLOWED_ORIGINS` | Địa chỉ của hai web trên Vercel, cách nhau dấu phẩy |
 
    Chỉ chạy một bản (replica). Tạo tên miền công khai trỏ vào cổng 8080.
@@ -88,7 +89,7 @@ App JavaFX:
 
 Chạy Docker thì đặt trong `.env`, các biến chính được giải thích trong [`.env.example`](.env.example). Chạy tay thì mọi key trong `application.properties` đều đổi được bằng biến môi trường: `db.password` → `DB_PASSWORD`.
 
-- **`MAIL_*`**: chưa cài thì khách không đăng nhập và tự đặt lịch dịch vụ được, nhưng vẫn đặt hàng được.
+- **`MAIL_*`**: chưa cài thì khách không đăng nhập và tự đặt lịch dịch vụ được, nhưng vẫn đặt hàng được. Gửi bằng SMTP (`MAIL_HOST`...), hoặc qua API của Brevo (`MAIL_BREVO_KEY`, `MAIL_FROM`) khi nơi chạy chặn cổng SMTP.
 - **Dịch vụ thú cưng**: quản lý thêm dịch vụ và phòng ở **Lịch dịch vụ > Bảng giá**, rồi đặt bộ phận **Chăm sóc thú cưng** cho người làm ở **Nhân viên**. Giờ nhận khách: `SERVICES_OPEN`, `SERVICES_CLOSE`.
 - **`VIETQR_*`**: tài khoản nhận tiền. Cài xong hãy tự quét thử với số tiền nhỏ.
 - **`GHTK_TOKEN`**, **`TRACKINGMORE_API_KEY`**: để tự cập nhật trạng thái giao hàng.

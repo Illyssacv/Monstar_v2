@@ -42,7 +42,7 @@ class ShopAccountTest extends DatabaseTest {
         final Map<String, String> codes = new ConcurrentHashMap<>();
         boolean broken;
 
-        FakeMailer() { super("", 587, "", "", "", true, "Mon Staring"); }
+        FakeMailer() { super("", 587, "", "", "", true, "", "", "Mon Staring"); }
 
         @Override public boolean configured() { return true; }
         @Override public void send(String to, String subject, String text) throws Exception {
