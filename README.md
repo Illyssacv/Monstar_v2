@@ -31,6 +31,29 @@ docker compose -f compose.yaml -f compose.prod.yaml up -d --build
 
 Database được sao lưu mỗi ngày vào `backups/`.
 
+## Bản demo trên Vercel và Railway
+
+Hai web ở Vercel, backend và PostgreSQL ở Railway. Chỉ để demo: không có sao lưu tự động.
+
+1. **Railway:** tạo project, thêm **PostgreSQL**, rồi thêm service từ repo này. Để trống Root Directory và đặt các biến:
+
+   | Biến | Giá trị |
+   |---|---|
+   | `RAILWAY_DOCKERFILE_PATH` | `backend/Dockerfile` |
+   | `PORT` | `8080` |
+   | `DB_URL` | `jdbc:postgresql://${{Postgres.PGHOST}}:${{Postgres.PGPORT}}/${{Postgres.PGDATABASE}}` |
+   | `DB_USERNAME`, `DB_PASSWORD` | `${{Postgres.PGUSER}}`, `${{Postgres.PGPASSWORD}}` |
+   | `DEMO_DATA` | `true` |
+   | `TZ` | `Asia/Ho_Chi_Minh` |
+   | `JAVA_TOOL_OPTIONS` | `-Xmx384m` |
+   | `CORS_ALLOWED_ORIGINS` | Địa chỉ của hai web trên Vercel, cách nhau dấu phẩy |
+
+   Chỉ chạy một bản (replica). Tạo tên miền công khai trỏ vào cổng 8080.
+2. **Vercel:** tạo hai project từ repo này, Root Directory là `frontend` và `storefront`. Mỗi project đặt `VITE_API_BASE_URL` = `https://<backend>/api`, đổi biến này thì phải deploy lại.
+3. **Đổi ngay mật khẩu của cả ba tài khoản mẫu**, vì mật khẩu mẫu là công khai.
+
+Backend chưa nhận ra IP của từng khách sau proxy của Railway, nên các giới hạn số lượt tính chung cho mọi người.
+
 ## Chạy để lập trình
 
 Cần JDK 21+, PostgreSQL 14+, Node.js 22+. Tạo một database trống và cấu hình kết nối theo tài liệu nội bộ. Backend tự tạo bảng khi khởi động; muốn có dữ liệu mẫu thì đặt `DEMO_DATA=true` trước lần chạy đầu.
