@@ -57,7 +57,7 @@ Backend chưa nhận ra IP của từng khách sau proxy của Railway, nên cá
 
 ## Chạy để lập trình
 
-Cần JDK 21+, PostgreSQL 14+, Node.js 22+. Tạo một database trống và cấu hình kết nối theo tài liệu nội bộ. Backend tự tạo bảng khi khởi động; muốn có dữ liệu mẫu thì đặt `DEMO_DATA=true` trước lần chạy đầu.
+Cần JDK 21+, PostgreSQL 14+, Node.js 22+. Tạo một database trống và cấu hình kết nối theo tài liệu nội bộ. Backend tự tạo bảng khi khởi động; muốn có dữ liệu mẫu (28 món có ảnh, 60 ngày bán hàng, đơn online, lịch hẹn) thì đặt `DEMO_DATA=true` trước lần chạy đầu. Đã bán thật một đơn thì không nạp thêm nữa.
 
 Backend (cổng 8080):
 

@@ -62,7 +62,7 @@ expect "địa chỉ in hóa đơn giữ đúng dấu tiếng Việt" "$SHOP_ADD
 expect "tạo mã VietQR" 200 "$(http -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{"amount":45000}' $STAFF/api/orders/qr)"
 # Ảnh: bản Java trong container phải giải mã, thu nhỏ và ghi lại được
 base64 -d > "$BACKUPS/anh.png" <<< iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==
-IMAGE=$(curl -s -H "Authorization: Bearer $TOKEN" -H 'Content-Type: image/png' --data-binary @"$BACKUPS/anh.png" $STAFF/api/products/1/images | tr -d '[]')
+IMAGE=$(curl -s -H "Authorization: Bearer $TOKEN" -H 'Content-Type: image/png' --data-binary @"$BACKUPS/anh.png" $STAFF/api/products/1/images | tr -d '[]' | sed 's/.*,//')     # ảnh mẫu có sẵn đứng trước
 rm -f "$BACKUPS/anh.png"
 expect "ảnh tải lên hiện ở web khách" "200 image/jpeg" "$(curl -s -o /dev/null -w '%{http_code} %{content_type}' "$SHOP/api/shop/images/$IMAGE")"
 expect "robots.txt của web khách" 200 "$(http $SHOP/robots.txt)"
@@ -81,13 +81,15 @@ expect "log có tầng PANIC, đã che số điện thoại" 1 "$(grep -c 'PANIC
 for i in $(seq 121); do LAST=$(http -H "X-Forwarded-For: 9.9.9.$i" $SHOP/api/shop/products); done
 expect "giới hạn số lượt không né được bằng header giả" 429 "$LAST"
 
+IMAGES=$(sql 'SELECT count(*) FROM product_images') ORDER_LINES=$(sql 'SELECT count(*) FROM order_details')
+expect "dữ liệu mẫu có ảnh và hóa đơn" yes "$([ "$IMAGES" -gt 28 ] && [ "$ORDER_LINES" -gt 100 ] && echo yes)"
 dc run --rm backup now
 sql "UPDATE products SET name = 'BỊ SỬA NHẦM'; DELETE FROM order_details" > /dev/null
 dc stop backend > /dev/null 2>&1
 dc run --rm backup restore "$(ls "$BACKUPS" | grep dump | tail -1)"
 expect "khôi phục đủ sản phẩm" 0 "$(sql "SELECT count(*) FROM products WHERE name = 'BỊ SỬA NHẦM'")"
-expect "khôi phục đủ ảnh sản phẩm" 1 "$(sql 'SELECT count(*) FROM product_images')"
-expect "khôi phục đủ hóa đơn" 3 "$(sql 'SELECT count(*) FROM order_details')"
+expect "khôi phục đủ ảnh sản phẩm" "$IMAGES" "$(sql 'SELECT count(*) FROM product_images')"
+expect "khôi phục đủ hóa đơn" "$ORDER_LINES" "$(sql 'SELECT count(*) FROM order_details')"
 dc up -d --wait backend > /dev/null 2>&1
 expect "chạy lại sau khôi phục" 200 "$(http -X POST $STAFF/api/auth/login -H 'Content-Type: application/json' -d '{"username":"manager01","password":"123456"}')"
 echo "Tất cả đều đạt"

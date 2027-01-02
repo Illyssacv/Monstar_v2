@@ -36,6 +36,7 @@ abstract class DatabaseTest {
         String url = System.getenv("TEST_DB_URL");
         registry.add("spring.datasource.url", () -> url + (url.contains("?") ? "&" : "?") + "currentSchema=" + SCHEMA);
         registry.add("demo-data", () -> "true");
+        registry.add("demo-data-full", () -> "false");
         registry.add("shop.shipping-fee", () -> "25000");
         registry.add("shop.free-shipping-from", () -> "500000");
     }

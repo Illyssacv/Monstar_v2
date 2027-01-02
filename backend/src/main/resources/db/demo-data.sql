@@ -25,9 +25,9 @@ INSERT INTO products (category_id, name, barcode, price, stock_quantity, unit) V
 (4, 'Sữa tắm SOS 530ml',              '8935000000080',  95000, 20, 'chai');
 
 INSERT INTO customers (full_name, phone, email, address, loyalty_points) VALUES
-('Trần Thị Mai',   '0912345678', 'mai.tran@gmail.com', 'Hà Đông, Hà Nội', 120),
+('Trần Thị Mai',   '0912345678', 'mai.tran@example.com', 'Hà Đông, Hà Nội', 120),
 ('Lê Văn Hùng',    '0987654321', NULL,                 'Cầu Giấy, Hà Nội', 40),
-('Phạm Ngọc Anh',  '0934567890', 'ngocanh@gmail.com',  'Thanh Xuân, Hà Nội', 0);
+('Phạm Ngọc Anh',  '0934567890', 'ngocanh@example.com',  'Thanh Xuân, Hà Nội', 0);
 
 UPDATE employees SET departments = '{SALES,ONLINE}' WHERE username = 'cashier01';
 UPDATE employees SET departments = '{PACKING,STOCK,DELIVERY,GROOMING}' WHERE username = 'assistant01';
