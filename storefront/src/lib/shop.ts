@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react'
-import type { PaymentMethod, Product, Voucher } from './types'
+import type { PaymentMethod, Product, ShopServices, Voucher } from './types'
 
 export interface CartLine {
   product: Product
@@ -9,6 +9,8 @@ export interface CartLine {
 interface Shop {
   /** null khi chưa tải xong. */
   products: Product[] | null
+  /** Dịch vụ thú cưng, null khi chưa tải xong hoặc không tải được. */
+  petServices: ShopServices | null
   categories: { id: number; name: string }[]
   error: string | null
   reload: () => void

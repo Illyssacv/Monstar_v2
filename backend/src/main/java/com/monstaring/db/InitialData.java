@@ -1,11 +1,14 @@
 package com.monstaring.db;
 
+import com.monstaring.dao.ProductImageDao;
 import com.monstaring.security.PasswordHasher;
 import com.monstaring.log.Log;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.core.io.Resource;
+import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import org.springframework.stereotype.Component;
 
 import java.nio.charset.StandardCharsets;
@@ -13,6 +16,8 @@ import java.security.SecureRandom;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.Base64;
+import java.util.Map;
+import java.util.TreeMap;
 
 /**
  * Chuẩn bị database mới: nạp dữ liệu mẫu nếu bật {@code demo-data}, và bảo đảm luôn có một quản lý đăng nhập được.
@@ -22,12 +27,26 @@ public class InitialData implements ApplicationRunner {
 
     private static final Log log = Log.of(InitialData.class);
 
-    private final Database db;
-    private final boolean demoData;
+    /**
+     * 1 khi database mới chỉ có bộ mẫu nhỏ: đủ hóa đơn và tài khoản mẫu, chưa thêm món nào, chưa bán thật đơn nào.
+     * Cửa hàng đã chạy thật mà quên tắt demo-data thì không bị chèn đơn giả vào doanh thu.
+     */
+    private static final String ONLY_SAMPLES = """
+            SELECT count(*) FROM orders s WHERE s.code = 'HD-SAMPLE-0001'
+              AND (SELECT count(*) FROM employees WHERE username IN ('manager01', 'cashier01', 'assistant01')) = 3
+              AND NOT EXISTS (SELECT 1 FROM products WHERE barcode IS NULL OR barcode NOT BETWEEN '8935000000011' AND '8935000000080')
+              AND NOT EXISTS (SELECT 1 FROM orders WHERE status = 'PAID' AND id <> s.id)
+            """;
 
-    public InitialData(Database db, @Value("${demo-data}") boolean demoData) {
+    private final Database db;
+    private final ProductImageDao imageDao;
+    private final boolean demoData, demoDataFull;
+
+    public InitialData(Database db, ProductImageDao imageDao, @Value("${demo-data}") boolean demoData, @Value("${demo-data-full}") boolean demoDataFull) {
         this.db = db;
+        this.imageDao = imageDao;
         this.demoData = demoData;
+        this.demoDataFull = demoDataFull;
     }
 
     @Override
@@ -37,7 +56,32 @@ public class InitialData implements ApplicationRunner {
             db.tx(c -> c.createStatement().execute(sql));
             log.warn("Đã nạp dữ liệu mẫu. Các tài khoản mẫu dùng mật khẩu công khai, chỉ dùng để thử, không dùng cho cửa hàng thật");
         }
+        if (demoData && demoDataFull && count(ONLY_SAMPLES) == 1) {
+            loadFullDemo();
+            log.warn("Đã nạp thêm dữ liệu mẫu để trình diễn: hàng, ảnh, khách, đơn và lịch hẹn");
+        }
         if (count("SELECT count(*) FROM employees WHERE role = 'MANAGER' AND status = 'ACTIVE'") == 0) createFirstManager();
+    }
+
+    /** Dữ liệu và ảnh vào cùng một transaction, nên lỗi giữa chừng thì lần chạy sau nạp lại được từ đầu. */
+    private void loadFullDemo() throws Exception {
+        String sql = new ClassPathResource("db/demo-full.sql").getContentAsString(StandardCharsets.UTF_8);
+        Map<String, byte[]> images = new TreeMap<>();      // barcode → JPEG
+        for (Resource r : new PathMatchingResourcePatternResolver().getResources("classpath:db/demo-images/*.jpg")) {
+            images.put(r.getFilename().replace(".jpg", ""), r.getContentAsByteArray());
+        }
+        db.tx(c -> {
+            c.createStatement().execute(sql);
+            try (var ps = c.prepareStatement("SELECT id FROM products p WHERE barcode = ? AND NOT EXISTS (SELECT 1 FROM product_images i WHERE i.product_id = p.id)")) {
+                for (var image : images.entrySet()) {
+                    ps.setString(1, image.getKey());
+                    try (var rs = ps.executeQuery()) {
+                        if (rs.next()) imageDao.insert(c, rs.getInt(1), 0, image.getValue());
+                    }
+                }
+            }
+            return null;
+        });
     }
 
     /** Mật khẩu ngẫu nhiên chỉ hiện một lần ở đây, và phải đổi ngay lần đăng nhập đầu. */

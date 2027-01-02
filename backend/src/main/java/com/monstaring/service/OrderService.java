@@ -1,12 +1,14 @@
 package com.monstaring.service;
 
 import com.monstaring.log.Log;
+import com.monstaring.dao.AppointmentDao;
 import com.monstaring.dao.CashDao;
 import com.monstaring.dao.CustomerDao;
 import com.monstaring.dao.OnlineOrderDao;
 import com.monstaring.dao.OrderDao;
 import com.monstaring.dao.OrderDao.Discounts;
 import com.monstaring.dao.PackingDao;
+import com.monstaring.dao.PetServiceDao;
 import com.monstaring.dao.ReturnDao;
 import com.monstaring.db.Database;
 import com.monstaring.dto.CheckoutRequest;
@@ -15,12 +17,15 @@ import com.monstaring.http.ApiException;
 import com.monstaring.live.LiveUpdates;
 import com.monstaring.live.LiveUpdates.Topic;
 import com.monstaring.loyalty.Loyalty;
+import com.monstaring.model.Appointment;
 import com.monstaring.model.Department;
 import com.monstaring.model.LoyaltyPolicy;
 import com.monstaring.model.Order;
 import com.monstaring.model.OrderItem;
 import com.monstaring.model.OrderStatus;
 import com.monstaring.model.PaymentQr;
+import com.monstaring.model.PetService;
+import com.monstaring.model.ServiceLine;
 import com.monstaring.model.Voucher;
 import com.monstaring.payment.VietQr;
 
@@ -72,10 +77,13 @@ public class OrderService {
     private final Audit audit;
     private final InboxService inbox;
     private final PackingDao packingDao;
+    private final AppointmentDao appointmentDao;
+    private final PetServiceDao petServiceDao;
 
     public OrderService(Database db, LiveUpdates live, OrderDao orderDao, CustomerDao customerDao, Stock stock,
                         OnlineOrderDao onlineOrderDao, ReturnDao returnDao, CashDao cashDao, VoucherService vouchers, Loyalty loyalty,
-                        VietQr vietQr, Audit audit, InboxService inbox, PackingDao packingDao) {
+                        VietQr vietQr, Audit audit, InboxService inbox, PackingDao packingDao,
+                        AppointmentDao appointmentDao, PetServiceDao petServiceDao) {
         this.db = db;
         this.live = live;
         this.orderDao = orderDao;
@@ -90,12 +98,15 @@ public class OrderService {
         this.audit = audit;
         this.inbox = inbox;
         this.packingDao = packingDao;
+        this.appointmentDao = appointmentDao;
+        this.petServiceDao = petServiceDao;
     }
 
     /**
      * Thanh toán – TẤT CẢ trong một transaction:
      *  1. Trừ tồn kho từng sản phẩm (UPDATE có điều kiện, không đủ hàng -> rollback toàn bộ)
      *  2. INSERT orders, INSERT order_details
+     *     Dịch vụ thú cưng nằm ở order_services: lịch hẹn đã làm xong, hoặc bán thẳng
      *  3. Ghi inventory_transactions (SALE), trừ điểm đã đổi, cộng điểm mới, ghi tiền mặt vào ca thu ngân
      * Mã khuyến mãi và điểm được kiểm tra lại ở đây, số tiền giảm luôn do backend tính.
      * Client gửi lại cùng {@code requestId} thì nhận lại hóa đơn cũ, không bán hai lần.
@@ -107,7 +118,10 @@ public class OrderService {
     }
 
     private Order createOrder(CheckoutRequest req, int employeeId) throws SQLException {
-        if (req.items() == null || req.items().isEmpty()) throw ApiException.badRequest("Giỏ hàng đang trống");
+        List<CheckoutRequest.Line> goods = req.items() == null ? List.of() : req.items();
+        List<Long> appointments = req.appointmentIds() == null ? List.of() : req.appointmentIds();
+        List<CheckoutRequest.ServiceItem> services = req.services() == null ? List.of() : req.services();
+        if (goods.isEmpty() && appointments.isEmpty() && services.isEmpty()) throw ApiException.badRequest("Giỏ hàng đang trống");
         String payment = req.paymentMethod() == null ? "CASH"
                 : Validate.oneOf(req.paymentMethod(), "Phương thức thanh toán", "CASH", "QR", "CARD");
         BigDecimal manual = req.discount() == null ? BigDecimal.ZERO : Validate.nonNegative(req.discount(), "Giảm giá");
@@ -122,7 +136,7 @@ public class OrderService {
 
         String code = req.code() == null ? newCode() : req.code();
         if (!CODE_PATTERN.matcher(code).matches()) throw ApiException.badRequest("Mã hóa đơn không hợp lệ");
-        Map<Integer, Integer> lines = mergeLines(req.items());
+        Map<Integer, Integer> lines = mergeLines(goods);
 
         int orderId = db.tx(c -> {
             if (req.customerId() != null && customerDao.findById(c, req.customerId()).isEmpty()) {
@@ -130,7 +144,8 @@ public class OrderService {
             }
 
             List<OrderItem> items = takeStock(c, lines);
-            BigDecimal total = totalOf(items);
+            List<ServiceLine> serviceLines = serviceLines(c, appointments, services);
+            BigDecimal total = serviceLines.stream().map(ServiceLine::subtotal).reduce(totalOf(items), BigDecimal::add);
             Voucher voucher = vouchers.use(c, req.voucherCode(), req.customerId(), total);
             BigDecimal voucherDiscount = voucher == null ? BigDecimal.ZERO : voucher.discountFor(total);
             BigDecimal pointsDiscount = loyalty.discountFor(pointsUsed);
@@ -152,6 +167,8 @@ public class OrderService {
                     finalAmount, payment, "PAID", Validate.trimToNull(req.note()));
             orderDao.insertItems(c, id, items);
             recordSale(c, id, items, employeeId);
+            appointmentDao.insertOrderServices(c, id, serviceLines);
+            for (long appointment : new TreeSet<>(appointments)) appointmentDao.charge(c, appointment, id);
             if (req.customerId() != null) {
                 customerDao.addPoints(c, req.customerId(), id, -pointsUsed, "Đổi điểm lấy giảm giá");
                 customerDao.addPoints(c, req.customerId(), id, loyalty.pointsFor(finalAmount, rate), "Mua hàng");
@@ -159,7 +176,7 @@ public class OrderService {
             if ("CASH".equals(payment)) addCash(c, employeeId, id, finalAmount);
             return id;
         });
-        live.publish(Topic.ORDERS, Topic.PRODUCTS);
+        live.publish(Topic.ORDERS, Topic.PRODUCTS, Topic.SERVICES);
         Order sold = get(orderId);
         log.info("Bán hóa đơn {}: {}, {}", sold.code(), Audit.vnd(sold.finalAmount()), sold.paymentMethod());
         return sold;
@@ -188,7 +205,7 @@ public class OrderService {
             if ("CANCELLED".equals(newStatus) && !"CANCELLED".equals(o.status())) audit.record(c, "Hủy hóa đơn", o.code(), describe(o, note));
             return null;
         });
-        live.publish(Topic.ORDERS, Topic.PRODUCTS, Topic.INBOX);
+        live.publish(Topic.ORDERS, Topic.PRODUCTS, Topic.INBOX, Topic.SERVICES);
         Order after = get(id);
         log.info("Đơn {} chuyển sang: {}", after.code(), OrderStatus.labelOf(after.status()));
         return after;
@@ -214,6 +231,7 @@ public class OrderService {
             for (OrderItem it : sortedByProduct(o.items())) {
                 stock.giveBack(c, o.id(), it.productId(), it.quantity() - it.returnedQuantity(), employeeId, note);
             }
+            appointmentDao.uncharge(c, o.id());
         }
         if (o.online() && to == OrderStatus.CONFIRMED) {
             inbox.toDepartments(c, List.of(Department.PACKING), employeeId, "PACKING", "Đóng gói đơn " + o.code(), packingList(o), "/packing");
@@ -360,6 +378,29 @@ public class OrderService {
             items.add(new OrderItem(pid, null, qty, price, price.multiply(BigDecimal.valueOf(qty)), 0));
         });
         return items;
+    }
+
+    /** Dịch vụ của hóa đơn. Lịch hẹn giữ giá đã báo khách và bị khóa để hai quầy không cùng tính tiền; bán thẳng thì theo bảng giá hiện tại. */
+    private List<ServiceLine> serviceLines(Connection c, List<Long> appointmentIds, List<CheckoutRequest.ServiceItem> direct) throws SQLException {
+        List<ServiceLine> lines = new ArrayList<>();
+        for (Long id : new TreeSet<>(appointmentIds)) {
+            Appointment a = appointmentDao.lock(c, id).orElseThrow(() -> ApiException.badRequest("Lịch hẹn #" + id + " không tồn tại"));
+            if (a.orderCode() != null) throw ApiException.conflict("Dịch vụ của " + a.petName() + " đã tính tiền ở hóa đơn " + a.orderCode());
+            if (!"DONE".equals(a.status())) throw ApiException.conflict("Dịch vụ của " + a.petName() + " chưa làm xong");
+            lines.addAll(a.services());
+        }
+        for (CheckoutRequest.ServiceItem item : direct) {
+            int id = Validate.required(item.serviceId(), "Dịch vụ"), quantity = Validate.positive(item.quantity(), "Số lượng");
+            PetService s = petServiceDao.findById(c, id).orElseThrow(() -> ApiException.badRequest("Dịch vụ #" + id + " không còn nữa"));
+            String size = Validate.oneOf(item.size(), "Cỡ", "SMALL", "MEDIUM", "LARGE");
+            BigDecimal price = switch (size) {
+                case "SMALL" -> s.priceSmall();
+                case "MEDIUM" -> s.priceMedium();
+                default -> s.priceLarge();
+            };
+            lines.add(new ServiceLine(id, null, s.name(), null, quantity, price, price.multiply(BigDecimal.valueOf(quantity))));
+        }
+        return lines;
     }
 
     void recordSale(Connection c, int orderId, List<OrderItem> items, int employeeId) throws SQLException {

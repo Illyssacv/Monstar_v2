@@ -91,6 +91,20 @@ export default function ReportsPage() {
               />
             </Card>
           </div>
+          {data.services.length > 0 && (
+            <Card title="Dịch vụ thú cưng">
+              <p className="muted small">Đã trừ giảm giá. Tiền dịch vụ có trong doanh thu nhưng không tính vào lãi gộp, vì hệ thống không biết chi phí làm dịch vụ.</p>
+              <KeyedTable
+                rows={data.services}
+                rowKey={(s) => s.serviceId}
+                columns={[
+                  { header: 'Dịch vụ', cell: (s) => <span className="strong">{s.name}</span> },
+                  { header: 'Số lần', cell: (s) => number(s.quantity), numeric: true },
+                  { header: 'Doanh thu', cell: (s) => money(s.revenue), numeric: true },
+                ]}
+              />
+            </Card>
+          )}
           <LoadError of={profit} />
           {profit.data && <Profit report={profit.data} />}
         </div>

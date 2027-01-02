@@ -203,6 +203,8 @@ Thanh toán giỏ hàng POS trong **một transaction duy nhất**: trừ kho ch
   - `expectedTotal` *(tùy chọn)*: số tiền đã báo khách. Tổng tiền đã khác số này (giá hoặc khuyến mãi vừa đổi) thì trả `409`.
 - **Response `201 Created`:** đối tượng `Order` đầy đủ kèm danh sách `items`. `discount` là tổng các khoản giảm, trong đó có `voucherDiscount` và `pointsDiscount`; `pointsEarned` là điểm hóa đơn đang cộng cho khách.
 
+Tính tiền dịch vụ thú cưng: thêm `"appointmentIds": [12]` cho lịch hẹn đã làm xong, hoặc `"services": [{ "serviceId": 1, "size": "SMALL", "quantity": 1 }]` khi bán thẳng (`SMALL` dưới 5 kg, `MEDIUM` 5–15 kg, `LARGE` trên 15 kg). Hóa đơn trả về có thêm `services`. Hủy hóa đơn thì lịch hẹn quay lại chờ tính tiền.
+
 #### `GET /api/orders` *(CASHIER+)*
 Tra cứu danh sách hóa đơn.
 - **Query params:**
@@ -414,6 +416,17 @@ Doanh thu và lãi gộp trong một file Excel.
 | `GET`, `POST`, `PUT` | `/api/products/{id}/images` | `ASSISTANT` xem, `MANAGER` sửa | Mã các ảnh; `POST` gửi nguyên file JPEG hoặc PNG; `PUT` gửi thứ tự mới `[3, 1, 2]` |
 | `DELETE` | `/api/products/{id}/images/{imageId}` | `MANAGER` | Xóa một ảnh |
 | `GET`, `PUT` | `/api/reviews`, `/api/reviews/{id}/hidden` | `MANAGER` | Đánh giá của khách; `{ "hidden": true }` để ẩn |
+| `GET` | `/api/shop/services` | công khai | Dịch vụ đặt được trên web, giờ nhận khách |
+| `GET` | `/api/shop/services/{id}/slots?date=` | công khai | Các giờ trong ngày, còn chỗ hay không |
+| `GET` | `/api/shop/services/rooms?from=&to=` | công khai | Còn phòng khách sạn hay không |
+| `GET`, `POST` | `/api/shop/account/pets` | khách đăng nhập | Các bé do tài khoản này tạo; cũng có `PUT`, `DELETE` `/{id}` |
+| `GET`, `POST` | `/api/shop/account/appointments` | khách đăng nhập | Lịch hẹn; đặt xong ở trạng thái `PENDING`. Hủy: `POST /{id}/cancel` |
+| `GET`, `POST` | `/api/pets?q=&customerId=&due=` | `CASHIER` | Hồ sơ thú cưng; `PUT`, `DELETE` `/{id}`; `/{id}/vaccinations`, `/{id}/food` |
+| `GET` | `/api/services`, `/api/services/rooms` | `CASHIER` | Bảng giá và phòng; thêm, sửa, xóa cần `MANAGER` |
+| `GET` | `/api/appointments/day?date=`, `/hotel?from=&to=`, `/pending`, `/unpaid`, `/{id}` | `CASHIER` | Lịch theo ngày, khách sạn, chờ xác nhận, chờ tính tiền |
+| `POST`, `PUT` | `/api/appointments`, `/{id}` | `CASHIER` | Đặt, đổi lịch. Trùng giờ trả `409`; nhân viên nghỉ hoặc ngoài ca trả `428`, gửi lại kèm `"confirmed": true` |
+| `PUT` | `/api/appointments/{id}/status` | `CASHIER` | `PENDING` → `CONFIRMED` → `DOING` → `DONE`; hủy bằng `CANCELLED` kèm `note` |
+| `GET`, `PUT` | `/api/appointments/mine?date=`, `/{id}/work` | `ASSISTANT` | Việc của chính mình, không có thông tin liên hệ và giá |
 | `GET` | `/api/packing` | `ASSISTANT` | Đơn online đã xác nhận, chưa giao: mã đơn, các món, ai gói lúc nào. Không có thông tin khách và số tiền |
 | `PUT`, `DELETE` | `/api/packing/{orderId}` | `ASSISTANT` | Đánh dấu đã gói xong, hoặc bỏ đánh dấu (`204`). `409` nếu đơn không còn ở bước đã xác nhận |
 | `GET` | `/api/online-orders` | `CASHIER` | Tối đa 200 đơn online theo `?status=` (`OPEN` là mọi đơn chưa xong), đơn chưa xong cũ nhất lên đầu |

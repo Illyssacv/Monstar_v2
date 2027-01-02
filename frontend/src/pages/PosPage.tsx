@@ -1,8 +1,8 @@
 import { useMemo, useRef, useState, type SubmitEvent } from 'react'
-import { Link } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { Minus, Plus, Printer, X } from 'lucide-react'
 import { api, errorMessage, newRequestId, qs } from '../api/client'
-import type { CashShift, Customer, LoyaltyPolicy, Order, PaymentQr, Product, ShopInfo, Voucher } from '../api/types'
+import type { Appointment, CashShift, Customer, LoyaltyPolicy, Order, PaymentQr, PetService, Product, ShopInfo, Voucher } from '../api/types'
 import { useApi } from '../api/useApi'
 import { useFeedback } from '../components/FeedbackContext'
 import { PrintReceipt } from '../components/PrintReceipt'
@@ -12,6 +12,7 @@ import { maxPoints, voucherDiscount } from '../lib/discount'
 import type { InputChange } from '../lib/form'
 import { money, number, parseMoney, trimToNull } from '../lib/format'
 import { PAYMENT_LABELS } from '../lib/labels'
+import { priceOf, serviceNames, SIZES, type Size } from '../lib/pets'
 import { orderReceipt } from '../lib/receipt'
 
 interface Line {
@@ -19,14 +20,22 @@ interface Line {
   quantity: number
 }
 
-const EMPTY_PAYMENT = { customerId: '', voucher: '', points: '', discount: '0', paymentMethod: 'CASH', note: '' }
+/** Dịch vụ bán thẳng, không qua lịch hẹn. */
+interface ServiceItem {
+  service: PetService
+  size: Size
+  quantity: number
+}
+
+/** `customerId` null là thu ngân chưa chọn, chuỗi rỗng là khách lẻ. */
+const EMPTY_PAYMENT = { customerId: null as string | null, voucher: '', points: '', discount: '0', paymentMethod: 'CASH', note: '' }
 
 function voucherHint(voucher: Voucher | null, off: number) {
   if (!voucher) return undefined
   return off > 0 ? `Giảm ${money(off)}` : `Chỉ dùng cho đơn từ ${money(voucher.minOrder)}`
 }
 
-/** UC-05 Bán hàng: quét barcode / chọn sản phẩm -> giỏ hàng -> thanh toán. */
+/** UC-05 Bán hàng: quét barcode / chọn sản phẩm, dịch vụ -> giỏ hàng -> thanh toán. */
 export default function PosPage() {
   const feedback = useFeedback()
   const customers = useApi<Customer[]>('/customers', { live: ['orders'] })
@@ -39,7 +48,15 @@ export default function PosPage() {
   const products = useApi<Product[]>('/products' + qs({ q: query }), { live: ['products'] })
   const searchSeq = useRef(0)
 
+  const [params, setParams] = useSearchParams()
+  const unpaid = useApi<Appointment[]>('/appointments/unpaid', { live: ['services'] })
+  const services = useApi<PetService[]>('/services', { live: ['services'] })
+  const [view, setView] = useState<'products' | 'services'>('products')
+
   const [lines, setLines] = useState<Line[]>([])
+  // Mở từ lịch hẹn (?appointment=) thì lịch đó nằm sẵn trong giỏ
+  const [visitIds, setVisitIds] = useState<number[]>(() => (params.get('appointment') ? [Number(params.get('appointment'))] : []))
+  const [direct, setDirect] = useState<ServiceItem[]>([])
   const [payment, setPayment] = useState(EMPTY_PAYMENT)
   const [checked, setChecked] = useState<Voucher | null>(null) // mã khuyến mãi backend vừa xác nhận dùng được
   const [error, setError] = useState<string | null>(null)
@@ -55,6 +72,26 @@ export default function PosPage() {
     const fresh = new Map(products.data?.map((p) => [p.id, p] as const))
     return lines.map((l) => ({ ...l, product: fresh.get(l.product.id) ?? l.product }))
   }, [lines, products.data])
+
+  // Lịch vừa được quầy khác tính tiền thì tự rời giỏ
+  const visits = unpaid.data?.filter((a) => visitIds.includes(a.id)) ?? []
+  const items = cart.length + visits.length + direct.length
+
+  function toggleVisit(a: Appointment) {
+    setError(null)
+    setSold(null)
+    setVisitIds((ids) => (ids.includes(a.id) ? ids.filter((x) => x !== a.id) : [...ids, a.id]))
+  }
+
+  function addService(service: PetService, size: Size) {
+    setError(null)
+    setSold(null)
+    setDirect((list) =>
+      list.some((x) => x.service.id === service.id && x.size === size)
+        ? list.map((x) => (x.service.id === service.id && x.size === size ? { ...x, quantity: x.quantity + 1 } : x))
+        : [...list, { service, size, quantity: 1 }],
+    )
+  }
 
   async function search(e: SubmitEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -103,27 +140,32 @@ export default function PosPage() {
     setLines((lines) => lines.map((l) => (l.product.id === id ? { ...l, quantity: l.quantity + delta } : l)))
   const removeLine = (id: number) => setLines((lines) => lines.filter((l) => l.product.id !== id))
 
-  const bind = (name: keyof typeof payment) => ({
+  const bind = (name: Exclude<keyof typeof payment, 'customerId'>) => ({
     value: payment[name],
     onChange: (e: InputChange) => setPayment((p) => ({ ...p, [name]: e.target.value })),
   })
 
-  const total = cart.reduce((sum, l) => sum + l.product.sellingPrice * l.quantity, 0)
+  const total =
+    cart.reduce((sum, l) => sum + l.product.sellingPrice * l.quantity, 0) +
+    visits.reduce((sum, a) => sum + a.total, 0) +
+    direct.reduce((sum, x) => sum + priceOf(x.service, x.size) * x.quantity, 0)
   const discount = payment.discount.trim() ? parseMoney(payment.discount) : 0 // NaN khi đang gõ dở
   const voucherCode = payment.voucher.trim().toUpperCase()
   const voucher = checked?.code === voucherCode ? checked : null
   const voucherOff = voucher ? voucherDiscount(voucher, total) : 0
-  const customer = customers.data?.find((c) => String(c.id) === payment.customerId)
+  // Chưa chọn khách thì lấy chủ của bé đang tính tiền
+  const customerId = payment.customerId ?? String(visits.find((a) => a.customerId)?.customerId ?? '')
+  const customer = customers.data?.find((c) => String(c.id) === customerId)
   const points = Number(payment.points)
   const pointsOff = points * (loyalty?.pointValue ?? 0)
   const pointsMax = loyalty && customer ? maxPoints(loyalty, customer.loyaltyPoints, total - discount - voucherOff) : 0
   const payable = total - discount - voucherOff - pointsOff // NaN khi đang gõ dở
-  const discountTooBig = cart.length > 0 && payable < 0
+  const discountTooBig = items > 0 && payable < 0
 
   async function checkVoucher() {
     setError(null)
     try {
-      setChecked(await api.get<Voucher>('/vouchers/check' + qs({ code: voucherCode, customerId: payment.customerId })))
+      setChecked(await api.get<Voucher>('/vouchers/check' + qs({ code: voucherCode, customerId })))
     } catch (err) {
       setChecked(null)
       setError(errorMessage(err))
@@ -159,7 +201,7 @@ export default function PosPage() {
 
   async function pay(paidBy?: PaymentQr) {
     const body = {
-      customerId: payment.customerId ? Number(payment.customerId) : null,
+      customerId: customerId ? Number(customerId) : null,
       items: cart.map((l) => ({ productId: l.product.id, quantity: l.quantity })),
       discount,
       paymentMethod: payment.paymentMethod,
@@ -168,6 +210,8 @@ export default function PosPage() {
       expectedTotal: paidBy?.amount ?? payable,
       voucherCode: voucherCode || null,
       pointsUsed: points,
+      appointmentIds: visits.map((a) => a.id),
+      services: direct.map((x) => ({ serviceId: x.service.id, size: x.size, quantity: x.quantity })),
     }
     // Mạng rớt rồi bấm lại đúng giỏ đó: gửi cùng mã để backend không bán hai lần
     const sale = JSON.stringify(body)
@@ -177,11 +221,15 @@ export default function PosPage() {
     } finally {
       products.reload()
       customers.reload()
+      unpaid.reload()
     }
     attempt.current = null
     lastQr.current = null
     setQr(null)
     setLines([])
+    setVisitIds([])
+    setDirect([])
+    setParams({}, { replace: true })
     setPayment(EMPTY_PAYMENT)
     setChecked(null)
   }
@@ -198,7 +246,51 @@ export default function PosPage() {
             </Link>
           </Banner>
         )}
-        <form className="toolbar" onSubmit={search}>
+        {unpaid.data && unpaid.data.length > 0 && (
+          <section className="stack">
+            <h2 className="section-title">Dịch vụ đã xong, chờ tính tiền</h2>
+            <div className="tiles">
+              {unpaid.data.map((a) => (
+                <button key={a.id} type="button" className="tile" aria-pressed={visitIds.includes(a.id)} onClick={() => toggleVisit(a)}>
+                  <span className="strong">
+                    {a.petName}
+                    {a.ownerName && `, ${a.ownerName}`}
+                  </span>
+                  <span className="tile-price">{money(a.total)}</span>
+                  <span className="muted small tile-note">{serviceNames(a)}</span>
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
+        {services.data && services.data.length > 0 && (
+          <div className="segmented tabs" role="radiogroup" aria-label="Loại hàng">
+            {(['products', 'services'] as const).map((v) => (
+              <label key={v}>
+                <input type="radio" name="view" checked={view === v} onChange={() => setView(v)} />
+                <span>{v === 'products' ? 'Sản phẩm' : 'Dịch vụ'}</span>
+              </label>
+            ))}
+          </div>
+        )}
+        {view === 'services' && (
+          <ul className="service-tiles">
+            {services.data?.map((s) => (
+              <li key={s.id} className="card">
+                <strong>{s.name}</strong>
+                <div className="actions">
+                  {SIZES.map(({ size, label }) => (
+                    <button key={size} type="button" className="btn btn-ghost" aria-label={`Thêm ${s.name}, ${label}`} onClick={() => addService(s, size)}>
+                      <span className="muted small">{label}</span>
+                      {money(priceOf(s, size))}
+                    </button>
+                  ))}
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+        <form className="toolbar" hidden={view === 'services'} onSubmit={search}>
           <input
             className="grow"
             name="keyword"
@@ -214,8 +306,8 @@ export default function PosPage() {
           </button>
         </form>
         <LoadError of={products} />
-        {products.data?.length === 0 && <p className="empty">Không tìm thấy sản phẩm</p>}
-        <div className="tiles">
+        {view === 'products' && products.data?.length === 0 && <p className="empty">Không tìm thấy sản phẩm</p>}
+        <div className="tiles" hidden={view === 'services'}>
           {products.data?.map((p) => (
             <button
               key={p.id}
@@ -240,13 +332,13 @@ export default function PosPage() {
             </button>
           ))}
         </div>
-        {cart.length > 0 && (
+        {items > 0 && (
           <button
             type="button"
             className="btn btn-primary pos-jump"
             onClick={() => document.querySelector('.pos-cart')?.scrollIntoView({ block: 'start' })}
           >
-            <span>Xem giỏ hàng ({number(cart.reduce((sum, l) => sum + l.quantity, 0))})</span>
+            <span>Xem giỏ hàng ({number(cart.reduce((sum, l) => sum + l.quantity, 0) + visits.length + direct.reduce((sum, x) => sum + x.quantity, 0))})</span>
             <span>{money(total)}</span>
           </button>
         )}
@@ -254,10 +346,43 @@ export default function PosPage() {
 
       <Card title="Giỏ hàng" className="pos-cart">
         <form className="stack" onSubmit={checkout}>
-          {cart.length === 0 ? (
-            <p className="empty">Chưa có sản phẩm trong giỏ</p>
+          {items === 0 ? (
+            <p className="empty">Chưa có gì trong giỏ</p>
           ) : (
             <ul className="cart">
+              {visits.map((a) => (
+                <li key={`visit-${a.id}`}>
+                  <div className="cart-name">
+                    {serviceNames(a)}
+                    <div className="muted small">{a.petName}</div>
+                  </div>
+                  <button type="button" className="icon-btn" aria-label={`Bỏ dịch vụ của ${a.petName} khỏi giỏ`} onClick={() => toggleVisit(a)}>
+                    <X size={16} />
+                  </button>
+                  <span />
+                  <span className="cart-sub">{money(a.total)}</span>
+                </li>
+              ))}
+              {direct.map((x) => (
+                <li key={`service-${x.service.id}-${x.size}`}>
+                  <div className="cart-name">
+                    {x.service.name}
+                    <div className="muted small">
+                      {SIZES.find((s) => s.size === x.size)?.label}, {number(x.quantity)} lần
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    aria-label={`Bỏ ${x.service.name} khỏi giỏ`}
+                    onClick={() => setDirect((list) => list.filter((y) => y !== x))}
+                  >
+                    <X size={16} />
+                  </button>
+                  <span />
+                  <span className="cart-sub">{money(priceOf(x.service, x.size) * x.quantity)}</span>
+                </li>
+              ))}
               {cart.map(({ product: p, quantity }) => (
                 <li key={p.id}>
                   <div className="cart-name">
@@ -311,7 +436,7 @@ export default function PosPage() {
             hint={customer && `Hạng ${customer.tier}, có ${number(customer.loyaltyPoints)} điểm`}
           >
             <select
-              {...bind('customerId')}
+              value={customerId}
               onChange={(e) => setPayment((p) => ({ ...p, customerId: e.target.value, points: '' }))}
             >
               <option value="">Khách lẻ</option>
@@ -422,7 +547,7 @@ export default function PosPage() {
           <button
             type="submit"
             className="btn btn-primary btn-block"
-            disabled={busy || cart.length === 0 || discountTooBig}
+            disabled={busy || items === 0 || discountTooBig}
           >
             {busy ? 'Đang thanh toán...' : 'Thanh toán'}
           </button>

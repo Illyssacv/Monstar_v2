@@ -14,6 +14,7 @@ import com.monstaring.model.Order;
 import com.monstaring.model.OrderItem;
 import com.monstaring.model.OrderReturn;
 import com.monstaring.model.OrderStatus;
+import com.monstaring.model.ServiceLine;
 import com.monstaring.model.OrderUpdate;
 import com.monstaring.model.PaymentQr;
 import com.monstaring.model.Role;
@@ -27,6 +28,7 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 import javafx.util.StringConverter;
 
+import java.util.ArrayList;
 import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -185,11 +187,16 @@ public class OrdersView extends VBox {
         TableView<OrderItem> itemTable = new TableView<>();
         itemTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
         itemTable.setPrefHeight(220);
-        itemTable.getColumns().add(UiHelper.textCol("Sản phẩm", OrderItem::productName, 170));
+        itemTable.getColumns().add(UiHelper.textCol("Sản phẩm, dịch vụ", OrderItem::productName, 170));
         itemTable.getColumns().add(UiHelper.numCol("SL", i -> "x" + i.quantity() + (i.returnedQuantity() > 0 ? " (trả " + i.returnedQuantity() + ")" : ""), 80));
         itemTable.getColumns().add(UiHelper.numCol("Thành tiền", i -> FormatUtil.money(i.subtotal()), 100));
         if (d.items() != null) {
-            itemTable.setItems(FXCollections.observableArrayList(d.items()));
+            List<OrderItem> rows = new ArrayList<>(d.items());
+            // Dịch vụ thú cưng chỉ để xem ở đây; đặt lịch và tính tiền dịch vụ làm trên web nhân viên
+            for (ServiceLine s : d.services()) {
+                rows.add(new OrderItem(null, s.name() + (s.petName() == null ? "" : " (" + s.petName() + ")"), s.quantity(), s.unitPrice(), s.subtotal(), 0));
+            }
+            itemTable.setItems(FXCollections.observableArrayList(rows));
         }
 
         HBox rowTotal = new HBox(new Label("Tổng"), UiHelper.spacer(), new Label(FormatUtil.money(d.totalAmount())));

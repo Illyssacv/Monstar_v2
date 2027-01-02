@@ -38,10 +38,13 @@ public class OrderDao {
 
     private final ReturnDao returnDao;
 
+    private final AppointmentDao appointmentDao;
+
     private final Loyalty loyalty;
 
-    public OrderDao(ReturnDao returnDao, Loyalty loyalty) {
+    public OrderDao(ReturnDao returnDao, AppointmentDao appointmentDao, Loyalty loyalty) {
         this.returnDao = returnDao;
+        this.appointmentDao = appointmentDao;
         this.loyalty = loyalty;
     }
 
@@ -145,7 +148,7 @@ public class OrderDao {
         try (PreparedStatement ps = c.prepareStatement(SELECT + " AND o.id = ?")) {
             ps.setInt(1, id);
             try (ResultSet rs = ps.executeQuery()) {
-                return rs.next() ? Optional.of(map(rs).withDetails(findItems(c, id), returnDao.findByOrder(c, id))) : Optional.empty();
+                return rs.next() ? Optional.of(map(rs).withDetails(findItems(c, id), returnDao.findByOrder(c, id), appointmentDao.findOrderServices(c, id))) : Optional.empty();
             }
         }
     }
@@ -265,6 +268,6 @@ public class OrderDao {
                 rs.getString("note"),
                 rs.getObject("created_at", java.time.OffsetDateTime.class),
                 rs.getBoolean("online"),
-                null, null);
+                null, null, null);
     }
 }

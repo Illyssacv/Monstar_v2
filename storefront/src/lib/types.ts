@@ -79,3 +79,64 @@ export interface Order {
   /** Các mốc dọc đường, mới nhất trước. */
   updates: { message: string; at: string }[]
 }
+
+// ---------- Thú cưng và lịch hẹn ----------
+
+export type Species = 'DOG' | 'CAT' | 'OTHER'
+
+export interface Pet {
+  id: number
+  name: string
+  species: Species
+  breed: string | null
+  sex: 'MALE' | 'FEMALE' | null
+  birthDate: string | null
+  weightKg: number
+  neutered: boolean | null
+  allergies: string | null
+  remindVaccine: boolean
+  food: { productId: number; productName: string; remind: boolean } | null
+  dueCount: number
+}
+
+export interface PetDetail {
+  pet: Pet
+  vaccinations: { id: number; name: string; givenOn: string; nextOn: string | null; latest: boolean }[]
+  /** Các lần đã làm xong. */
+  history: Appointment[]
+}
+
+export interface PetService {
+  id: number
+  name: string
+  /** GROOM làm theo giờ, HOTEL tính theo đêm. */
+  kind: 'GROOM' | 'HOTEL'
+  minutes: number | null
+  priceSmall: number
+  priceMedium: number
+  priceLarge: number
+}
+
+export interface ShopServices {
+  services: PetService[]
+  opens: string
+  closes: string
+  /** Cửa hàng có mở đăng nhập để đặt lịch trên web không. */
+  bookable: boolean
+}
+
+export interface Appointment {
+  id: number
+  petId: number
+  petName: string
+  species: Species
+  /** Có khi là lịch khách sạn. */
+  roomId: number | null
+  startsAt: string
+  endsAt: string
+  status: 'PENDING' | 'CONFIRMED' | 'DOING' | 'DONE' | 'CANCELLED'
+  resultNote: string | null
+  cancelReason: string | null
+  services: { serviceId: number; name: string; quantity: number; unitPrice: number }[]
+  total: number
+}

@@ -98,7 +98,7 @@ export interface Voucher {
 }
 
 /** Bộ phận: lo việc gì, không cấp thêm quyền. */
-export type Department = 'SALES' | 'ONLINE' | 'PACKING' | 'STOCK' | 'DELIVERY'
+export type Department = 'SALES' | 'ONLINE' | 'PACKING' | 'STOCK' | 'DELIVERY' | 'GROOMING'
 
 export interface Employee {
   id: number
@@ -160,6 +160,7 @@ export interface Order {
   /** Chỉ có khi lấy một hóa đơn, danh sách thì null. */
   items: OrderItem[] | null
   returns: OrderReturn[] | null
+  services: ServiceLine[] | null
 }
 
 export interface PaymentQr {
@@ -366,7 +367,7 @@ export interface StaffToday {
   checkOut: string | null
 }
 
-export type InboxKind = 'ORDER' | 'LEAVE' | 'SCHEDULE' | 'ATTENDANCE' | 'CASH' | 'REPORT' | 'NOTICE' | 'PACKING' | 'STOCK' | 'REVIEW'
+export type InboxKind = 'ORDER' | 'LEAVE' | 'SCHEDULE' | 'ATTENDANCE' | 'CASH' | 'REPORT' | 'NOTICE' | 'PACKING' | 'STOCK' | 'REVIEW' | 'SERVICE'
 
 export interface InboxMessage {
   id: number
@@ -493,4 +494,136 @@ export interface SalesReport {
   summary: { orderCount: number; revenue: number; averageOrder: number }
   byDay: DailyRevenue[]
   topProducts: { productId: number; name: string; quantity: number; revenue: number }[]
+  /** Dịch vụ thú cưng, đã trừ phần giảm giá của hóa đơn. */
+  services: { serviceId: number; name: string; quantity: number; revenue: number }[]
+}
+
+// ---------- Thú cưng và dịch vụ ----------
+
+export type Species = 'DOG' | 'CAT' | 'OTHER'
+
+export interface PetFood {
+  productId: number
+  productName: string
+  /** Bao nhiêu ngày thì ăn hết. */
+  days: number
+  remind: boolean
+  lastBought: string | null
+  nextOn: string | null
+}
+
+export interface Pet {
+  id: number
+  customerId: number | null
+  ownerName: string | null
+  ownerPhone: string | null
+  name: string
+  species: Species
+  breed: string | null
+  sex: 'MALE' | 'FEMALE' | null
+  birthDate: string | null
+  weightKg: number
+  neutered: boolean | null
+  allergies: string | null
+  /** Tính cách, lưu ý; khách không thấy. */
+  staffNote: string | null
+  remindVaccine: boolean
+  food: PetFood | null
+  /** Số mũi tiêm quá hạn hoặc còn dưới 14 ngày. */
+  dueCount: number
+}
+
+export interface Vaccination {
+  id: number
+  name: string
+  givenOn: string
+  nextOn: string | null
+  /** Mũi mới nhất của loại này. */
+  latest: boolean
+}
+
+export interface PetDetail {
+  pet: Pet
+  vaccinations: Vaccination[]
+  history: Appointment[]
+  hasEmail: boolean
+  /** Số ngày trung bình giữa các lần mua, null khi chưa đủ dữ liệu. */
+  suggestedDays: number | null
+}
+
+export interface PetService {
+  id: number
+  name: string
+  /** GROOM làm theo giờ, HOTEL tính theo đêm. */
+  kind: 'GROOM' | 'HOTEL'
+  minutes: number | null
+  /** Dưới 5 kg. */
+  priceSmall: number
+  /** 5 tới 15 kg. */
+  priceMedium: number
+  /** Trên 15 kg. */
+  priceLarge: number
+  online: boolean
+}
+
+export interface HotelRoom {
+  id: number
+  name: string
+}
+
+export interface ServiceLine {
+  serviceId: number
+  appointmentId: number | null
+  name: string
+  petName: string | null
+  quantity: number
+  unitPrice: number
+  subtotal: number
+}
+
+export type AppointmentStatus = 'PENDING' | 'CONFIRMED' | 'DOING' | 'DONE' | 'CANCELLED'
+
+/** Lịch theo giờ có `employeeId`, lịch khách sạn có `roomId`. */
+export interface Appointment {
+  id: number
+  petId: number
+  petName: string
+  species: Species
+  breed: string | null
+  weightKg: number
+  allergies: string | null
+  staffNote: string | null
+  customerId: number | null
+  ownerName: string | null
+  ownerPhone: string | null
+  employeeId: number | null
+  employeeName: string | null
+  roomId: number | null
+  roomName: string | null
+  startsAt: string
+  endsAt: string
+  status: AppointmentStatus
+  /** Khách tự đặt trên web. */
+  online: boolean
+  note: string | null
+  resultNote: string | null
+  cancelReason: string | null
+  orderCode: string | null
+  services: ServiceLine[]
+  total: number
+}
+
+export interface Groomer {
+  employeeId: number
+  fullName: string
+  onLeave: boolean
+  /** Các khoảng giờ có ca làm. */
+  hours: { from: string; to: string }[]
+}
+
+export interface ServiceDay {
+  opens: string
+  closes: string
+  groomers: Groomer[]
+  appointments: Appointment[]
 }

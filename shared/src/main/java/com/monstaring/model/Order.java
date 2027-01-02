@@ -11,7 +11,7 @@ import java.util.Map;
  * discount là tổng các khoản giảm, trong đó voucherDiscount do mã {@code voucherCode} và pointsDiscount do đổi {@code pointsUsed} điểm.
  * pointRate: hệ số tích điểm theo hạng của khách lúc bán; pointsEarned: điểm hóa đơn này đang cộng cho khách.
  * finalAmount = totalAmount − discount + shippingFee, không đổi khi khách trả hàng; refundedAmount là tổng đã hoàn.
- * Danh sách hóa đơn không kèm {@code items} và {@code returns}.
+ * totalAmount gồm cả hàng và dịch vụ. Danh sách hóa đơn không kèm {@code items}, {@code returns} và {@code services}.
  */
 public record Order(
         Integer id,
@@ -37,7 +37,8 @@ public record Order(
         OffsetDateTime createdAt,
         boolean online,
         List<OrderItem> items,
-        List<OrderReturn> returns
+        List<OrderReturn> returns,
+        List<ServiceLine> services
 ) {
     /** Phần giảm giá trừ vào mỗi lần trả hàng làm tròn tới 1.000 đ, để số tiền hoàn trả được bằng tiền mặt. */
     private static final BigDecimal STEP = BigDecimal.valueOf(1000);
@@ -80,9 +81,9 @@ public record Order(
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
-    public Order withDetails(List<OrderItem> newItems, List<OrderReturn> newReturns) {
+    public Order withDetails(List<OrderItem> newItems, List<OrderReturn> newReturns, List<ServiceLine> newServices) {
         return new Order(id, code, customerId, customerName, employeeId, employeeName,
                 totalAmount, discount, voucherCode, voucherDiscount, pointsUsed, pointsDiscount, pointRate, pointsEarned, shippingFee, finalAmount, refundedAmount, paymentMethod, status, note, createdAt, online,
-                newItems, newReturns);
+                newItems, newReturns, newServices);
     }
 }

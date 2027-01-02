@@ -6,7 +6,8 @@ public enum Department {
     ONLINE("Đơn online"),
     PACKING("Đóng gói"),
     STOCK("Kiểm kho"),
-    DELIVERY("Giao hàng");
+    DELIVERY("Giao hàng"),
+    GROOMING("Chăm sóc thú cưng");
 
     private final String label;
 

@@ -22,6 +22,8 @@
   --danger-soft: rgb(239 68 68 / 16%);
   --ok-text: #8fd6a8;
   --ok-soft: rgb(74 180 110 / 16%);
+  --info-soft: rgb(96 165 250 / 18%);
+  --info-line: #6ea8ef;
   --shadow-card: none;
   --shadow-pop: 0 14px 40px rgb(0 0 0 / 55%);
   --chart: #f5a623;
@@ -50,6 +52,8 @@
   --danger-soft: rgb(220 38 38 / 10%);
   --ok-text: #17653a;
   --ok-soft: rgb(34 140 80 / 13%);
+  --info-soft: rgb(29 78 137 / 13%);
+  --info-line: #1d4e89;
   --shadow-card: 0 2px 10px rgb(28 25 23 / 4%);
   --shadow-pop: 0 14px 40px rgb(28 25 23 / 20%);
   --chart: #e08e0b;
@@ -104,6 +108,7 @@ a { color: inherit; }
 .text-danger { color: var(--danger-text); }
 .text-ok { color: var(--ok-text); }
 .grow { flex: 1; min-width: 0; }
+[hidden] { display: none !important; }
 .empty { padding: 16px 0; color: var(--text-secondary); text-align: center; }
 
 .stack {
@@ -698,6 +703,60 @@ dd.total-big .text-ok, dd.total-big .text-danger { font-size: 19px; }
 .add-image { position: relative; display: grid; align-content: center; justify-items: center; gap: 6px; width: 112px; min-height: 126px; border: 1px dashed var(--border-strong); border-radius: 12px; font-size: 13px; font-weight: 600; cursor: pointer; }
 .add-image:hover, .add-image:focus-within { border-color: var(--accent-bg); }
 .add-image input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+
+/* Thú cưng và lịch dịch vụ */
+.pet-face { display: grid; flex: none; place-items: center; border-radius: 14px; background: var(--accent-soft); color: var(--accent-soft-text); }
+.pet-head { display: flex; align-items: center; gap: 12px; }
+.with-icon { display: flex; align-items: center; gap: 8px; }
+.with-icon svg { flex: none; }
+.facts { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; overflow-wrap: anywhere; }
+.facts dt { color: var(--text-secondary); }
+.estimate { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding-top: 12px; border-top: 1px solid var(--border-subtle); }
+.estimate strong { color: var(--accent-text); font-size: 20px; font-variant-numeric: tabular-nums; }
+.pair { display: flex; gap: 8px; }
+.pair .btn { flex: 1; }
+.tags { display: flex; flex-wrap: wrap; justify-content: inherit; gap: 6px; }
+.record-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 11px 0; border-top: 1px solid var(--border-subtle); }
+.record-list .grow { flex-basis: 180px; }
+.picked-pet { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 12px; padding: 10px 14px; border-radius: var(--radius); background: var(--bg-elevated); }
+.pet-results, .pending-visits { max-height: 260px; overflow-y: auto; }
+.pet-results button, .pending-visits button { display: flex; flex-direction: column; width: 100%; min-height: 44px; padding: 8px 10px; border: 0; border-top: 1px solid var(--border-subtle); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.pet-results button:hover, .pending-visits button:hover { background: var(--bg-elevated); }
+.pet-results :focus-visible, .pending-visits :focus-visible { outline-offset: -2px; }
+.service-bar { align-items: center; justify-content: space-between; }
+.service-bar .tabs { align-self: center; }
+.day-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.day-nav label { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+.day-nav .icon-btn { border: 1px solid var(--border-strong); border-radius: var(--radius); }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 18px; color: var(--text-secondary); font-size: 13px; }
+.legend li { display: flex; align-items: center; gap: 6px; }
+.legend i { width: 13px; height: 13px; border-radius: 4px; }
+.calendar-wrap { overflow-x: auto; border: 1px solid var(--border-subtle); border-radius: var(--radius-card); background: var(--bg-surface); }
+.calendar, .hotel { display: grid; }
+.hotel { grid-auto-rows: 52px; }
+.calendar-head { display: flex; flex-direction: column; grid-row: 1; padding: 8px 10px; border-left: 1px solid var(--border-subtle); }
+.hotel .calendar-head { align-items: center; padding: 6px 2px; }
+.hotel-room { display: flex; align-items: center; grid-column: 1; padding: 0 12px; border-top: 1px solid var(--border-subtle); overflow-wrap: anywhere; }
+.calendar-hour { grid-column: 1; padding: 2px 8px 0 0; border-top: 1px solid var(--border-subtle); color: var(--text-secondary); font-size: 13px; text-align: right; }
+.calendar-slot { padding: 0; border: 0; border-top: 1px solid var(--border-subtle); border-left: 1px solid var(--border-subtle); background: none; cursor: pointer; }
+.calendar-slot:hover { background: var(--accent-soft); }
+.calendar-off { display: grid; place-items: center; margin: 2px 3px; border-radius: 10px; background: repeating-linear-gradient(135deg, var(--bg-elevated) 0 8px, var(--bg-surface) 8px 16px); color: var(--text-secondary); font-size: 13px; pointer-events: none; }
+.visit { z-index: 1; display: flex; flex-direction: column; min-width: 0; margin: 2px 3px; padding: 5px 9px; overflow: hidden; border: 0; border-radius: 10px; color: var(--text-primary); font: inherit; font-size: 13px; line-height: 1.35; text-align: left; cursor: pointer; }
+.hotel .visit { justify-content: center; margin: 5px 3px; }
+.visit strong, .visit span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.visit[aria-pressed='true'] { box-shadow: 0 0 0 2px var(--text-primary); }
+.visit-pending { border: 1.5px dashed var(--text-secondary); background: var(--bg-surface); }
+.visit-confirmed { border: 1px solid var(--info-line); background: linear-gradient(var(--info-soft), var(--info-soft)) var(--bg-surface); }
+.visit-doing { border: 1px solid var(--accent-bg); background: linear-gradient(var(--accent-soft), var(--accent-soft)) var(--bg-surface); }
+.visit-done { border: 1px solid var(--ok-text); background: linear-gradient(var(--ok-soft), var(--ok-soft)) var(--bg-surface); }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.room-list { display: flex; flex-wrap: wrap; gap: 8px; }
+.room-list li:not(.room-add) { display: flex; align-items: center; gap: 4px; min-height: 38px; padding: 0 4px 0 14px; border: 1px solid var(--border-subtle); border-radius: 19px; background: var(--bg-elevated); }
+.room-list li:not(:has(button)) { padding-right: 14px; }
+.tile[aria-pressed='true'] { border-color: var(--accent-bg); background: var(--accent-soft); }
+.tile .tile-note { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.service-tiles { display: grid; gap: 10px; }
+.service-tiles li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; padding: 12px 16px; }
 
 /* Xếp người thay ca */
 .cover { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }

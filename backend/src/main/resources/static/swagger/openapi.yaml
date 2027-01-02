@@ -30,6 +30,8 @@ tags:
   - name: Schedules
   - name: Reports
   - name: Packing
+  - name: Pets
+  - name: Appointments
   - name: Shop
   - name: CashShifts
   - name: Events
@@ -1320,6 +1322,305 @@ paths:
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Review' } } } }
         '404': { $ref: '#/components/responses/NotFound' }
+  # ---------------- Thú cưng và dịch vụ ----------------
+  /pets:
+    get:
+      tags: [Pets]
+      summary: Tìm hồ sơ thú cưng – CASHIER
+      parameters:
+        - { name: q, in: query, required: false, schema: { type: string } }
+        - { name: customerId, in: query, required: false, schema: { type: integer } }
+        - { name: due, in: query, required: false, schema: { type: boolean } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Pet' } } } } }
+    post:
+      tags: [Pets]
+      summary: Thêm hồ sơ – CASHIER
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/PetRequest' } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/PetDetail' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+  /pets/{id}:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    get:
+      tags: [Pets]
+      summary: Hồ sơ, sổ tiêm và lịch sử dịch vụ – CASHIER
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/PetDetail' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [Pets]
+      summary: Sửa hồ sơ; đổi cân nặng thì tính lại giá các lịch chưa làm xong – CASHIER
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/PetRequest' } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/PetDetail' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [Pets]
+      summary: Xóa hồ sơ, bị chặn khi còn lịch chưa xong – CASHIER
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /pets/{id}/food:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    put:
+      tags: [Pets]
+      summary: Thức ăn quen dùng và chu kỳ mua lại; productId null là bỏ – CASHIER
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { productId: { type: integer, nullable: true }, days: { type: integer, minimum: 5, maximum: 365 }, remind: { type: boolean } } } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/PetDetail' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /pets/{id}/vaccinations:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    post:
+      tags: [Pets]
+      summary: Ghi mũi tiêm – CASHIER
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [name, givenOn], properties: { name: { type: string }, givenOn: { type: string, format: date }, nextOn: { type: string, format: date, nullable: true } } } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/PetDetail' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /pets/{id}/vaccinations/{vaccinationId}:
+    parameters: [ { $ref: '#/components/parameters/Id' }, { name: vaccinationId, in: path, required: true, schema: { type: integer, format: int64 } } ]
+    delete:
+      tags: [Pets]
+      summary: Xóa mũi ghi nhầm – CASHIER
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/PetDetail' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /services:
+    get:
+      tags: [Pets]
+      summary: Bảng giá dịch vụ – CASHIER
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/PetService' } } } } }
+    post:
+      tags: [Pets]
+      summary: Thêm dịch vụ – MANAGER
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/PetService' } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/PetService' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /services/{id}:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    put:
+      tags: [Pets]
+      summary: Sửa dịch vụ, không đổi được loại; lịch đã đặt giữ giá cũ – MANAGER
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/PetService' } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/PetService' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    delete:
+      tags: [Pets]
+      summary: Xóa dịch vụ – MANAGER
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /services/rooms:
+    get:
+      tags: [Pets]
+      summary: Phòng khách sạn thú cưng – CASHIER
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/HotelRoom' } } } } }
+    post:
+      tags: [Pets]
+      summary: Thêm phòng – MANAGER
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [name], properties: { name: { type: string, maxLength: 50 } } } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/HotelRoom' } } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /services/rooms/{id}:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    delete:
+      tags: [Pets]
+      summary: Xóa phòng, bị chặn khi còn bé ở hoặc đã đặt – MANAGER
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/HotelRoom' } } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /appointments:
+    post:
+      tags: [Appointments]
+      summary: Đặt lịch ở quầy, xác nhận luôn – CASHIER
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/AppointmentRequest' } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Appointment' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '428': { description: 'Nhân viên nghỉ hoặc ngoài ca, gửi lại kèm confirmed = true nếu vẫn muốn đặt' }
+  /appointments/day:
+    get:
+      tags: [Appointments]
+      summary: Lịch trong ngày, mỗi người chăm sóc một cột – CASHIER
+      parameters:
+        - { name: date, in: query, required: true, schema: { type: string, format: date } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/ServiceDay' } } } }
+  /appointments/hotel:
+    get:
+      tags: [Appointments]
+      summary: Phòng và lịch ở, tối đa 62 ngày – CASHIER
+      parameters:
+        - { name: from, in: query, required: true, schema: { type: string, format: date } }
+        - { name: to, in: query, required: true, schema: { type: string, format: date } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { rooms: { type: array, items: { $ref: '#/components/schemas/HotelRoom' } }, stays: { type: array, items: { $ref: '#/components/schemas/Appointment' } } } } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+  /appointments/pending:
+    get:
+      tags: [Appointments]
+      summary: Khách đặt trên web, chờ xác nhận – CASHIER
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Appointment' } } } } }
+  /appointments/unpaid:
+    get:
+      tags: [Appointments]
+      summary: Đã làm xong, chưa tính tiền – CASHIER
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Appointment' } } } } }
+  /appointments/mine:
+    get:
+      tags: [Appointments]
+      summary: Việc của người đang đăng nhập và các bé ở khách sạn; không có tên, số điện thoại chủ và giá – ASSISTANT
+      parameters:
+        - { name: date, in: query, required: true, schema: { type: string, format: date } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Appointment' } } } } }
+  /appointments/{id}:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    get:
+      tags: [Appointments]
+      summary: Một lịch hẹn – CASHIER
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Appointment' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [Appointments]
+      summary: Đổi giờ, người làm, phòng, dịch vụ; tính lại giá – CASHIER
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/AppointmentRequest' } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Appointment' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '428': { description: 'Nhân viên nghỉ hoặc ngoài ca, gửi lại kèm confirmed = true nếu vẫn muốn đặt' }
+  /appointments/{id}/status:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    put:
+      tags: [Appointments]
+      summary: Chuyển bước; hủy phải có note là lý do – CASHIER
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [status], properties: { status: { type: string, enum: [CONFIRMED, DOING, DONE, CANCELLED] }, note: { type: string, nullable: true, maxLength: 200 } } } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Appointment' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /appointments/{id}/work:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    put:
+      tags: [Appointments]
+      summary: Người làm bấm bắt đầu và làm xong cho lịch của mình – ASSISTANT
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [status], properties: { status: { type: string, enum: [DOING, DONE] }, note: { type: string, nullable: true, maxLength: 200 } } } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Appointment' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /shop/services:
+    get:
+      tags: [Shop]
+      summary: Dịch vụ đặt được trên web và giờ nhận khách – công khai
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { services: { type: array, items: { $ref: '#/components/schemas/PetService' } }, opens: { type: string }, closes: { type: string }, bookable: { type: boolean, description: Cửa hàng đã cài email nên khách đăng nhập đặt lịch được } } } } } }
+  /shop/services/{id}/slots:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    get:
+      tags: [Shop]
+      summary: Các giờ bắt đầu trong ngày, còn chỗ hay không – công khai
+      parameters:
+        - { name: date, in: query, required: true, schema: { type: string, format: date } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { type: object, properties: { time: { type: string }, free: { type: boolean } } } } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+  /shop/services/rooms:
+    get:
+      tags: [Shop]
+      summary: Còn phòng khách sạn trong những ngày này không – công khai
+      parameters:
+        - { name: from, in: query, required: true, schema: { type: string, format: date } }
+        - { name: to, in: query, required: true, schema: { type: string, format: date } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { free: { type: boolean } } } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+  /shop/account/pets:
+    get:
+      tags: [Shop]
+      summary: Các bé do tài khoản này tạo
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/PetDetail' } } } } }
+        '401': { description: 'Chưa đăng nhập hoặc phiên đã hết hạn' }
+    post:
+      tags: [Shop]
+      summary: Thêm bé, tối đa 10; tài khoản phải có họ tên và số điện thoại
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/PetRequest' } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/PetDetail' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { description: 'Chưa đăng nhập hoặc phiên đã hết hạn' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /shop/account/pets/{id}:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    put:
+      tags: [Shop]
+      summary: Sửa hồ sơ bé
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/PetRequest' } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/PetDetail' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { description: 'Chưa đăng nhập hoặc phiên đã hết hạn' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [Shop]
+      summary: Xóa hồ sơ bé
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object } } } }
+        '401': { description: 'Chưa đăng nhập hoặc phiên đã hết hạn' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /shop/account/appointments:
+    get:
+      tags: [Shop]
+      summary: 50 lịch hẹn gần nhất của tài khoản
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Appointment' } } } } }
+        '401': { description: 'Chưa đăng nhập hoặc phiên đã hết hạn' }
+    post:
+      tags: [Shop]
+      summary: Đặt lịch, chờ cửa hàng xác nhận; tối đa 3 lịch chưa xong, trước ít nhất 2 tiếng
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/AppointmentRequest' } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Appointment' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { description: 'Chưa đăng nhập hoặc phiên đã hết hạn' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /shop/account/appointments/{id}/cancel:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    post:
+      tags: [Shop]
+      summary: Khách tự hủy khi chưa tới giờ hẹn
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Appointment' } } } }
+        '401': { description: 'Chưa đăng nhập hoặc phiên đã hết hạn' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
   /packing:
     get:
       tags: [Packing]
@@ -1720,6 +2021,151 @@ components:
         createdAt: { type: string, format: date-time }
         orderCode: { type: string, nullable: true, description: Chỉ gửi cho nhân viên }
         hidden: { type: boolean, nullable: true, description: Chỉ gửi cho nhân viên }
+    Pet:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        customerId: { type: integer, nullable: true }
+        ownerName: { type: string, nullable: true, description: Web khách luôn nhận null }
+        ownerPhone: { type: string, nullable: true, description: Web khách luôn nhận null }
+        name: { type: string }
+        species: { type: string, enum: [DOG, CAT, OTHER] }
+        breed: { type: string, nullable: true }
+        sex: { type: string, nullable: true, enum: [MALE, FEMALE, null] }
+        birthDate: { type: string, format: date, nullable: true }
+        weightKg: { type: number }
+        neutered: { type: boolean, nullable: true }
+        allergies: { type: string, nullable: true }
+        staffNote: { type: string, nullable: true, description: 'Lưu ý nội bộ; web khách luôn nhận null' }
+        remindVaccine: { type: boolean }
+        food:
+          type: object
+          nullable: true
+          properties:
+            productId: { type: integer }
+            productName: { type: string }
+            days: { type: integer, description: Bao nhiêu ngày thì ăn hết }
+            remind: { type: boolean }
+            lastBought: { type: string, format: date, nullable: true }
+            nextOn: { type: string, format: date, nullable: true }
+        dueCount: { type: integer, description: Số mũi tiêm quá hạn hoặc còn dưới 14 ngày }
+    PetDetail:
+      type: object
+      properties:
+        pet: { $ref: '#/components/schemas/Pet' }
+        vaccinations:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: integer, format: int64 }
+              name: { type: string }
+              givenOn: { type: string, format: date }
+              nextOn: { type: string, format: date, nullable: true }
+              latest: { type: boolean, description: Mũi mới nhất của loại này }
+        history: { type: array, items: { $ref: '#/components/schemas/Appointment' } }
+        hasEmail: { type: boolean }
+        suggestedDays: { type: integer, nullable: true, description: Số ngày trung bình giữa các lần mua thức ăn }
+    PetRequest:
+      type: object
+      required: [name, species, weightKg]
+      properties:
+        customerId: { type: integer, nullable: true, description: 'Bắt buộc khi thêm ở quầy; web khách gửi thì bị bỏ qua' }
+        name: { type: string, maxLength: 50 }
+        species: { type: string, enum: [DOG, CAT, OTHER] }
+        breed: { type: string, nullable: true, maxLength: 50 }
+        sex: { type: string, nullable: true, enum: [MALE, FEMALE, null] }
+        birthDate: { type: string, format: date, nullable: true }
+        weightKg: { type: number, maximum: 150 }
+        neutered: { type: boolean, nullable: true }
+        allergies: { type: string, nullable: true, maxLength: 200 }
+        staffNote: { type: string, nullable: true, maxLength: 200, description: 'null là giữ nguyên; web khách gửi thì bị bỏ qua' }
+        remindVaccine: { type: boolean, nullable: true }
+        remindFood: { type: boolean, nullable: true, description: Chỉ dùng cho web khách }
+    PetService:
+      type: object
+      required: [name, kind, priceSmall, priceMedium, priceLarge]
+      properties:
+        id: { type: integer, readOnly: true }
+        name: { type: string, maxLength: 100 }
+        kind: { type: string, enum: [GROOM, HOTEL], description: 'GROOM làm theo giờ, HOTEL tính theo đêm' }
+        minutes: { type: integer, nullable: true, minimum: 15, maximum: 480, description: 'Chia hết cho 15; null với khách sạn' }
+        priceSmall: { type: number, description: Dưới 5 kg }
+        priceMedium: { type: number, description: 5 tới 15 kg }
+        priceLarge: { type: number, description: Trên 15 kg }
+        online: { type: boolean, description: Khách đặt được trên web }
+    HotelRoom:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string }
+    ServiceLine:
+      type: object
+      properties:
+        serviceId: { type: integer }
+        appointmentId: { type: integer, format: int64, nullable: true }
+        name: { type: string }
+        petName: { type: string, nullable: true }
+        quantity: { type: integer, description: Số đêm với khách sạn }
+        unitPrice: { type: number, nullable: true }
+        subtotal: { type: number, nullable: true }
+    Appointment:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        petId: { type: integer, format: int64 }
+        petName: { type: string }
+        species: { type: string, enum: [DOG, CAT, OTHER] }
+        breed: { type: string, nullable: true }
+        weightKg: { type: number }
+        allergies: { type: string, nullable: true }
+        staffNote: { type: string, nullable: true }
+        customerId: { type: integer, nullable: true }
+        ownerName: { type: string, nullable: true }
+        ownerPhone: { type: string, nullable: true }
+        employeeId: { type: integer, nullable: true, description: Có khi làm theo giờ }
+        employeeName: { type: string, nullable: true }
+        roomId: { type: integer, nullable: true, description: Có khi là khách sạn }
+        roomName: { type: string, nullable: true }
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time }
+        status: { type: string, enum: [PENDING, CONFIRMED, DOING, DONE, CANCELLED] }
+        online: { type: boolean, description: Khách tự đặt trên web }
+        note: { type: string, nullable: true }
+        resultNote: { type: string, nullable: true }
+        cancelReason: { type: string, nullable: true }
+        orderCode: { type: string, nullable: true, description: Hóa đơn đã tính tiền }
+        services: { type: array, items: { $ref: '#/components/schemas/ServiceLine' } }
+        total: { type: number, nullable: true }
+    AppointmentRequest:
+      type: object
+      required: [petId, serviceIds, date]
+      properties:
+        petId: { type: integer, format: int64 }
+        serviceIds: { type: array, minItems: 1, items: { type: integer }, description: Khách sạn thì chỉ một dịch vụ }
+        date: { type: string, format: date, description: Ngày làm, hoặc ngày nhận bé vào khách sạn }
+        time: { type: string, nullable: true, example: '09:00', description: 'Chia hết cho 15 phút; bỏ trống với khách sạn' }
+        endDate: { type: string, format: date, nullable: true, description: Ngày trả, chỉ dùng cho khách sạn }
+        employeeId: { type: integer, nullable: true, description: 'null là người rảnh bất kỳ; web khách gửi thì bị bỏ qua' }
+        roomId: { type: integer, nullable: true, description: 'null là phòng trống bất kỳ; web khách gửi thì bị bỏ qua' }
+        note: { type: string, nullable: true, maxLength: 255 }
+        requestId: { type: string, nullable: true, maxLength: 40, description: Gửi lại cùng mã thì không đặt hai lần }
+        confirmed: { type: boolean, nullable: true, description: Vẫn đặt dù nhân viên nghỉ hoặc ngoài ca }
+    ServiceDay:
+      type: object
+      properties:
+        opens: { type: string }
+        closes: { type: string }
+        groomers:
+          type: array
+          items:
+            type: object
+            properties:
+              employeeId: { type: integer }
+              fullName: { type: string }
+              onLeave: { type: boolean }
+              hours: { type: array, items: { type: object, properties: { from: { type: string }, to: { type: string } } } }
+        appointments: { type: array, items: { $ref: '#/components/schemas/Appointment' } }
     PackingOrder:
       type: object
       properties:
@@ -1877,12 +2323,13 @@ components:
 
     CheckoutRequest:
       type: object
-      required: [items, paymentMethod]
+      required: [paymentMethod]
       properties:
         customerId: { type: integer, nullable: true, description: null = khách lẻ }
         items:
           type: array
-          minItems: 1
+          nullable: true
+          description: Phải có ít nhất một sản phẩm hoặc dịch vụ
           items:
             type: object
             required: [productId, quantity]
@@ -1897,6 +2344,18 @@ components:
         requestId: { type: string, nullable: true, maxLength: 64, description: Mã client sinh; gửi lại cùng mã thì không bán hai lần }
         code: { type: string, nullable: true, description: Mã nhận từ /orders/qr }
         expectedTotal: { type: number, nullable: true, description: Số tiền đã báo khách; khác tổng hiện tại thì trả 409 }
+        appointmentIds: { type: array, nullable: true, items: { type: integer, format: int64 }, description: 'Lịch hẹn đã làm xong cần tính tiền, theo giá đã đặt' }
+        services:
+          type: array
+          nullable: true
+          description: Dịch vụ bán thẳng, không qua lịch hẹn
+          items:
+            type: object
+            required: [serviceId, size, quantity]
+            properties:
+              serviceId: { type: integer }
+              size: { type: string, enum: [SMALL, MEDIUM, LARGE] }
+              quantity: { type: integer, minimum: 1 }
     Order:
       type: object
       properties:
@@ -1946,6 +2405,7 @@ components:
                     productId: { type: integer }
                     productName: { type: string }
                     quantity: { type: integer }
+        services: { type: array, nullable: true, items: { $ref: '#/components/schemas/ServiceLine' }, description: Dịch vụ thú cưng trong hóa đơn }
     CashShift:
       type: object
       properties:
@@ -2008,7 +2468,7 @@ components:
         createdAt: { type: string, format: date-time }
     Department:
       type: string
-      enum: [SALES, ONLINE, PACKING, STOCK, DELIVERY]
+      enum: [SALES, ONLINE, PACKING, STOCK, DELIVERY, GROOMING]
       description: Bán hàng, Đơn online, Đóng gói, Kiểm kho, Giao hàng. Không cấp thêm quyền
     EmployeeRequest:
       type: object
@@ -2089,7 +2549,7 @@ components:
             type: object
             properties:
               id: { type: integer, format: int64 }
-              kind: { type: string, enum: [ORDER, LEAVE, SCHEDULE, ATTENDANCE, CASH, REPORT, NOTICE, PACKING, STOCK, REVIEW] }
+              kind: { type: string, enum: [ORDER, LEAVE, SCHEDULE, ATTENDANCE, CASH, REPORT, NOTICE, PACKING, STOCK, REVIEW, SERVICE] }
               title: { type: string }
               body: { type: string, nullable: true }
               link: { type: string, nullable: true, description: Đường dẫn trên web nhân viên }
@@ -2184,3 +2644,4 @@ components:
               name: { type: string }
               quantity: { type: integer }
               revenue: { type: number }
+        services: { type: array, description: 'Dịch vụ thú cưng, đã trừ giảm giá', items: { type: object, properties: { serviceId: { type: integer }, name: { type: string }, quantity: { type: integer }, revenue: { type: number } } } }

@@ -21,6 +21,13 @@ Trong sơ đồ: `PK` khóa chính, `FK` khóa ngoại, `UK` không trùng. Bả
 | `order_returns` | Mỗi lần khách trả hàng và số tiền đã hoàn. Hóa đơn gốc giữ nguyên |
 | `order_return_items` | Món và số lượng của mỗi lần trả |
 | `product_images` | Ảnh sản phẩm đã tải lên (JPEG, đã thu nhỏ). `position` nhỏ nhất là ảnh chính |
+| `order_services` | Dịch vụ thú cưng trong hóa đơn, tên và giá lúc bán. `orders.total_amount` gồm cả phần này |
+| `services` | Bảng giá dịch vụ theo ba mức cân nặng. `GROOM` làm theo giờ, `HOTEL` tính theo đêm |
+| `hotel_rooms` | Phòng khách sạn thú cưng |
+| `pets` | Hồ sơ thú cưng, gắn với khách ở quầy (`customer_id`), tài khoản web đã tạo (`account_id`), hoặc cả hai |
+| `pet_vaccinations` | Sổ tiêm. `reminded_at` là lúc đã gửi email nhắc |
+| `appointments` | Lịch hẹn, có đúng một trong `employee_id` hoặc `room_id`. Ràng buộc `EXCLUDE` không cho hai lịch chưa xong của cùng người hoặc cùng phòng chồng giờ |
+| `appointment_services` | Dịch vụ của lịch hẹn, giá đã báo khách |
 | `product_reviews` | Đánh giá từ đơn online đã giao, mỗi món trong đơn một dòng |
 | `shop_accounts` | Tài khoản khách trên web, theo email. Không nối với `customers` vì số điện thoại chưa xác minh |
 | `shop_sessions` | Phiên đăng nhập của khách, chỉ lưu SHA-256 của token |
@@ -41,6 +48,19 @@ erDiagram
     employees |o--o{ online_orders : "packed_by"
     shop_accounts |o--o{ online_orders : "account_id"
     shop_accounts ||--o{ shop_sessions : "account_id"
+    shop_accounts |o--o{ pets : "account_id"
+    shop_accounts |o--o{ appointments : "account_id"
+    customers |o--o{ pets : "customer_id"
+    products |o--o{ pets : "food_product_id"
+    pets ||--o{ pet_vaccinations : "pet_id"
+    pets ||--o{ appointments : "pet_id"
+    employees |o--o{ appointments : "employee_id"
+    hotel_rooms |o--o{ appointments : "room_id"
+    orders |o--o{ appointments : "order_id"
+    appointments ||--o{ appointment_services : "appointment_id"
+    services ||--o{ appointment_services : "service_id"
+    orders ||--o{ order_services : "order_id"
+    services ||--o{ order_services : "service_id"
     products ||--o{ product_images : "product_id"
     products ||--o{ product_reviews : "product_id"
     online_orders ||--o{ product_reviews : "order_id"
@@ -139,6 +159,80 @@ erDiagram
         varchar(255) address
         timestamptz created_at
         timestamptz last_login_at
+    }
+    pets {
+        bigint id PK
+        integer customer_id FK
+        bigint account_id FK
+        varchar(50) name
+        varchar(10) species
+        varchar(50) breed
+        numeric weight_kg
+        varchar(200) allergies
+        varchar(200) staff_note
+        boolean remind_vaccine
+        integer food_product_id FK
+        integer food_days
+        boolean remind_food
+        boolean deleted
+    }
+    pet_vaccinations {
+        bigint id PK
+        bigint pet_id FK
+        varchar(100) name
+        date given_on
+        date next_on
+        integer employee_id FK
+        timestamptz reminded_at
+        boolean deleted
+    }
+    services {
+        integer id PK
+        varchar(100) name
+        varchar(10) kind
+        integer minutes
+        numeric price_small
+        numeric price_medium
+        numeric price_large
+        boolean online
+        boolean deleted
+    }
+    hotel_rooms {
+        integer id PK
+        varchar(50) name
+        boolean deleted
+    }
+    appointments {
+        bigint id PK
+        bigint pet_id FK
+        bigint account_id FK
+        integer employee_id FK
+        integer room_id FK
+        timestamptz starts_at
+        timestamptz ends_at
+        varchar(10) status
+        varchar(255) note
+        varchar(255) result_note
+        varchar(200) cancel_reason
+        integer order_id FK
+        varchar(64) request_id UK
+    }
+    appointment_services {
+        bigint appointment_id PK
+        integer service_id PK
+        integer quantity
+        numeric unit_price
+    }
+    order_services {
+        bigint id PK
+        integer order_id FK
+        integer service_id FK
+        bigint appointment_id FK
+        varchar(150) name
+        varchar(50) pet_name
+        integer quantity
+        numeric unit_price
+        numeric subtotal
     }
     shop_sessions {
         character(64) token_hash PK

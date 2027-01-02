@@ -10,6 +10,7 @@ import { OrdersProvider } from './components/OrdersProvider'
 import { ShopProvider } from './components/ShopProvider'
 import { logUnhandledErrors } from './lib/logger'
 import AccountPage from './pages/AccountPage'
+import BookingPage from './pages/BookingPage'
 import CartPage from './pages/CartPage'
 import CheckoutPage from './pages/CheckoutPage'
 import HomePage from './pages/HomePage'
@@ -38,6 +39,7 @@ createRoot(root).render(
                   <Route path="checkout" element={<CheckoutPage />} />
                   <Route path="orders" element={<OrdersPage />} />
                   <Route path="orders/:token" element={<OrderPage />} />
+                  <Route path="booking" element={<BookingPage />} />
                   <Route path="login" element={<LoginPage />} />
                   <Route path="account" element={<AccountPage />} />
                   <Route path="*" element={<Navigate to="/" replace />} />

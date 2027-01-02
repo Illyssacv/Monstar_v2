@@ -1,4 +1,5 @@
 import { useState, type SubmitEvent } from 'react'
+import { Link } from 'react-router'
 import { Plus } from 'lucide-react'
 import { api, errorMessage, qs } from '../api/client'
 import type { Customer } from '../api/types'
@@ -100,6 +101,9 @@ export default function CustomersPage() {
                 <button type="button" className="btn btn-ghost btn-small" onClick={() => setViewing(c)}>
                   Lịch sử
                 </button>
+                <Link className="btn btn-ghost btn-small" to={`/pets?customerId=${c.id}`}>
+                  Thú cưng
+                </Link>
               </RowActions>
             ),
           },
