@@ -244,7 +244,8 @@ function TimeStep({ service, pet, onBack, onBooked }: { service: PetService; pet
   const [version, setVersion] = useState(0)
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null) // lỗi lúc đặt
+  const [lookupError, setLookupError] = useState<{ key: string; text: string } | null>(null) // lỗi lúc tra giờ, tra phòng
   const attempt = useRef<{ content: string; requestId: string } | null>(null) // lần gửi chưa rõ kết quả
 
   const stayNights = nights(date, endDate)
@@ -258,7 +259,7 @@ function TimeStep({ service, pet, onBack, onBooked }: { service: PetService; pet
       : api.get<{ time: string; free: boolean }[]>(`/shop/services/${service.id}/slots?date=${date}`).then((slots) => ({ key, slots, room: false }))
     request.then(
       (result) => !stale && setFound(result),
-      (err: unknown) => !stale && setError(errorMessage(err)),
+      (err: unknown) => !stale && setLookupError({ key, text: errorMessage(err) }),
     )
     return () => {
       stale = true
@@ -266,6 +267,7 @@ function TimeStep({ service, pet, onBack, onBooked }: { service: PetService; pet
   }, [hotel, date, endDate, service.id, key, valid])
 
   const current = valid && found?.key === key ? found : null
+  const problem = error ?? (lookupError?.key === key ? lookupError.text : null)
   const ready = hotel ? Boolean(current?.room) : time !== null
   const total = priceFor(service, pet.weightKg) * (hotel ? stayNights : 1)
 
@@ -301,13 +303,22 @@ function TimeStep({ service, pet, onBack, onBooked }: { service: PetService; pet
               onChange={(e) => {
                 setDate(e.target.value)
                 if (e.target.value && e.target.value >= endDate) setEndDate(addDays(e.target.value, 1))
+                setError(null)
               }}
             />
             <small>Nhận bé từ 14:00</small>
           </label>
           <label>
             Ngày trả
-            <input type="date" value={endDate} min={date && addDays(date, 1)} onChange={(e) => setEndDate(e.target.value)} />
+            <input
+              type="date"
+              value={endDate}
+              min={date && addDays(date, 1)}
+              onChange={(e) => {
+                setEndDate(e.target.value)
+                setError(null)
+              }}
+            />
             <small>Đón bé trước 12:00</small>
           </label>
           <p className="wide" role="status">
@@ -354,9 +365,9 @@ function TimeStep({ service, pet, onBack, onBooked }: { service: PetService; pet
           <input value={note} maxLength={255} onChange={(e) => setNote(e.target.value)} />
         </label>
       </div>
-      {error && (
+      {problem && (
         <div className="notice notice-error" role="alert">
-          {error}
+          {problem}
         </div>
       )}
       <div className="booking-foot">
